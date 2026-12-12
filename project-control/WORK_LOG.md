@@ -115,3 +115,7 @@ Verified the sibling was absent and the workspace parent outside Git. Created ma
 ### P3-06 — authorized Android import
 
 Compared all 220 source files with the historical working source via diff -qr before committing 0454f50. The only change in 1feb4b6 is versionCode 151 → 152. Started a clean unsigned build from git archive using the verified installed builder ID. Experimental signing uses a separate offline container with a new test-only RSA key stored outside the project. Fleet download proceeds independently. No production key, historical credential or device access.
+
+### P3-01 — upstream pin
+
+Read-only ls-remote and direct shallow fetch of refs/tags/fleet-v4.96.0 from the official URL agreed on 74050d0ebf40a13febb3b1a1d9273072a9a9a9a0. Verified tree 0eaee3e0aad2b1bb0749015d01bb8c738f58275b and git fsck --full --no-dangling FETCH_HEAD. No project remote. Before any composition, a clean Git archive of go.mod, go.sum and four native package directories passed Go 1.27.3 go test -mod=readonly -count=1 ./pkg/rawjson ./pkg/str ./pkg/secure ./server/contexts/token. This is a focused smoke test. Full upstream and runtime suites remain unexecuted.

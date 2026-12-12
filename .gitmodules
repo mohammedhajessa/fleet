@@ -1,0 +1,4 @@
+[submodule "fleet"]
+	path = upstream/fleet
+	url = https://github.com/fleetdm/fleet.git
+	shallow = true
