@@ -1,5 +1,7 @@
 # Android DPC production release and transition
 
+> Current scope under D-035/036 supersedes the earlier Gate 2 hold and binary-only guidance below. v151 is reference evidence only. Use a fresh experimental build from imported source. No production signing or deployment.
+
 **Proposed future procedure.** Owner approval is required for key creation, APK signing, provisioning changes, device transition, and production rollout. Use [the v151 test artifact](../phase-1/dpc-v151-compatibility.md) unchanged during design and approved compatibility testing. Historical experimental certificates are acceptable for development; actual installed cohorts still constrain in-place updates.
 
 ## Android production signing

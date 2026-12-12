@@ -1,5 +1,7 @@
 # Android APK signing — future production procedure
 
+> Current scope under D-035/036 supersedes the earlier Gate 2 hold and binary-only guidance below. v151 is reference evidence only. Use a fresh experimental build from imported source. No production signing or deployment.
+
 **Design only.** No keys, keystores, signed files or APK builds were created here. The selected experimental binary and verified metadata are in the [v151 contract](../phase-1/dpc-v151-compatibility.md). Production signing is a future release requirement; it does not block Phase 1 review.
 
 ## What identifies the application

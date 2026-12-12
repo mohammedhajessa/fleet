@@ -1,5 +1,7 @@
 # Phase 3 work plan — platform foundation
 
+> Current scope under D-035/036 supersedes the earlier Gate 2 hold and binary-only guidance below. v151 is reference evidence only. Use a fresh experimental build from imported source. No production signing or deployment.
+
 **Planning only.** Stop at Gate 2. Record the owner's acceptance of patch dispositions and the feature migration map, then obtain explicit authorization to begin Phase 3. Neither workflow approval nor completion of analysis authorizes repository creation.
 
 ## Work package 1 — independent repository and Git activation

@@ -213,7 +213,7 @@ Do not add `notifications`.
 
 ### Android DPC requirements to preserve
 
-- Adopt the existing **Android DPC v151 APK** as the initial baseline; reuse exact development/test bytes documented in [v151 compatibility](docs/phase-1/dpc-v151-compatibility.md). Preserve its app ID, admin receiver, identity and protocol. Preserve existing source organization; adapt the backend rather than rebuilding the APK by default.
+- D-036 authorizes a fresh experimental build from android-dpc/. Use [v151](docs/phase-1/dpc-v151-compatibility.md) as a functional reference only. Preserve package, receiver, identity and protocol.
 - Enrollment requests **Employee ID only**; do not ask for employee name. Preserve `assignment_to` and existing values. The v151 APK's English `Assignment-To` prompt is a known limitation; do not rename that resource without separate owner approval.
 - Enrollment prompt text remains English.
 - Employee ID remains visible in the agreed Dashboard location.
@@ -449,7 +449,7 @@ Do not store live data, backups, secrets, generated images, or production artifa
 | Worker | Bounded tasks within Fleet |
 | MySQL | Official prebuilt image, pinned to an approved version/digest |
 | Redis Fleet | Official prebuilt image, pinned |
-| Android DPC | Existing approved v151 APK; separate future production signing, no runtime image |
+| Android DPC | New experimental APK from imported Android source. Production signing deferred. No runtime image. |
 | Dashboard | Prefer integration with the existing Dashboard build/delivery path; no separate image unless required |
 
 Never use `latest` in production. Pin approved versions and immutable digests.
@@ -740,7 +740,7 @@ Follow the [Phase 2 work plan](docs/phase-2-work-plan.md). Classify every patch 
 
 Preserve Git state across the planning workspace and historical repositories. Allow read-only lineage inspection. No initialization, configuration changes, branches, commits, tags, remotes, pushes or Gitlink updates. Keep the implementation directory absent.
 
-**Gate 2:** Present patch dispositions and the feature migration map. Stop for owner approval and separate explicit Phase 3 authorization.
+**Gate 2 approved.** D-035 authorizes Phase 3. D-036 adds an experimental Android build.
 
 ### Phase 3 — Platform foundation
 
