@@ -9,6 +9,33 @@ import (
 // Synthetic lease admission only. A real gateway must query current authority.
 type fakeGateway struct{ current contracts.Host }
 
+type lookup struct {
+	Hosts
+	rows []Target
+}
+
+func (l lookup) Resolve(context.Context, uint64) ([]Target, error) { return l.rows, nil }
+
+func TestResolveDPCCollisions(t *testing.T) {
+	want := contracts.Host{ID: 2, UUID: "shared", Team: 2, Generation: 3}
+	valid := Target{Host: want, Provider: DPC}
+	native := Target{Host: want, Provider: AMAPI}
+	for name, rows := range map[string][]Target{
+		"deleted": nil, "native": {native}, "ambiguous": {valid, native},
+		"duplicate":  {valid, valid},
+		"other team": {{Host: contracts.Host{ID: 2, UUID: "shared", Team: 3, Generation: 3}, Provider: DPC}},
+		"reused id":  {{Host: contracts.Host{ID: 2, UUID: "new", Team: 2, Generation: 3}, Provider: DPC}},
+		"stale":      {{Host: contracts.Host{ID: 2, UUID: "shared", Team: 2, Generation: 4}, Provider: DPC}},
+	} {
+		if got, err := ResolveDPC(t.Context(), lookup{rows: rows}, want); err != contracts.ErrDenied || got != (contracts.Host{}) {
+			t.Errorf("%s: exposed target %+v, error %v", name, got, err)
+		}
+	}
+	if got, err := ResolveDPC(t.Context(), lookup{rows: []Target{valid}}, want); err != nil || got != want {
+		t.Fatal(got, err)
+	}
+}
+
 func (g *fakeGateway) Admit(ctx context.Context, l Lease) error {
 	if err := ctx.Err(); err != nil {
 		return err

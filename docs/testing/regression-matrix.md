@@ -31,6 +31,17 @@ Use Go unit, race and integration fixtures, frontend component and asset tests, 
 
 Missing fixtures include a sanitized representative journal and matched backup, authorized role and license combinations, real signed-device exchanges across supported OEMs and management modes, and a reference workload. Data owner sets retention and recovery objectives. Security approves lease and revocation limits. Platform owner approves latency, error, resource and drain thresholds before tests. Unset thresholds block acceptance.
 
+## Extraction fixture inventory
+
+| Scope | Available baseline | Acceptance still required |
+|---|---|---|
+| TL / TX | v4.96.0 74050d0; D-041 HTTP controls and frozen Dashboard build; ledger holds A01/B01/C01/P01/P36/P37/P42 | Licensing and Security reviewers: authorized tier/role fixtures, native route/UI comparison, advisory and vector review. B-003 port claims excluded. |
+| TV / TE | Pinned native host SELECT on synthetic rows and Go adapter collision checks; experimental 152 and reference 151 | Fleet and Identity reviewers: MySQL/provider and Play exchanges, approved device pair and lab scope. The native UUID preference is not identity authority. |
+| TD / TN | Disposable SQL only | DBA and data owner: representative matched cut, retention, recovery limits and archive disposition. |
+| TW / TH / TR / TF | Source estimate below | Platform and Security owners: workload revision, p95/p99, errors, resource ceilings, drain time, lease and revocation limits. |
+
+Review roles are not named approvals. Owner must supply named reviewers, fixture revisions and thresholds before accepting affected cases.
+
 ## TW and TH load gate
 
 `HeartbeatService.kt:104,145–154,333–341` in the [client analysis](../android/dpc-v151-compatibility.md) indicates persistent 5–6 second successful idle polling during unhealthy wake. **600 / 6 to 600 / 5 gives 100–120 requests/s**, a source estimate only. A slower server interval cannot guarantee bounded fallback. Preserve durable work and prioritize results under pressure. Require bounded connection pools, queues, payloads, per-device concurrency and retry budgets, with observable overload and no acknowledgment before commit.
