@@ -127,3 +127,7 @@ Added a pinned manifest, temporary Git index and disposable checkout, with a sin
 ### P3-03 — configuration and authorization
 
 Standalone Go 1.27.3 tests pass for invalid origins and timeouts, missing identity, operator and device action separation, team and host mismatch, rejected grants, canceled context, stale generations and audit redaction. These contracts consume verified identity and a current host. No new authentication scheme.
+
+### P3-04 — Fleet adapter boundaries
+
+Added typed ports for host identity, provider selection, scope, activity and transport with one registration guard. Go tests with fakes reject duplicate startup, missing dependencies, ambiguous, stale and AMAPI host selection. No live Fleet calls or mounts.
