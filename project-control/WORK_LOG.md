@@ -123,3 +123,7 @@ Read-only ls-remote and direct shallow fetch of refs/tags/fleet-v4.96.0 from the
 ### P3-02 — composition guard
 
 Added a pinned manifest, temporary Git index and disposable checkout, with a single allowed source overlay. No production hook or patch. Four negative test groups passed via python3 -m unittest discover -s tests -v. Dry run against committed packages follows P3-05. Go package checks enforce a standard-library boundary and explicit allowed imports.
+
+### P3-03 — configuration and authorization
+
+Standalone Go 1.27.3 tests pass for invalid origins and timeouts, missing identity, operator and device action separation, team and host mismatch, rejected grants, canceled context, stale generations and audit redaction. These contracts consume verified identity and a current host. No new authentication scheme.
