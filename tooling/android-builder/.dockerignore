@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!.dockerignore
+!install_sdk.py
+!platform-package.xml
+!build-tools-package.xml
+!android-sdk-license.txt
+!LICENSE_SOURCE.txt
+
+!resolute-packages.lock

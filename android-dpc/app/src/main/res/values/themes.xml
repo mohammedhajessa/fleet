@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FleetDpc" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/fleet_green</item>
+        <item name="android:navigationBarColor">@color/fleet_black</item>
+        <item name="android:statusBarColor">@color/fleet_off_white</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/fleet_off_white</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!--
+      The theme for the keyguard-dismissal activity, which exists only to give
+      Android a window it will accept a dismissal request from. It must draw
+      nothing: the activity is invisible by design, and anything the user sees
+      would be a window appearing over their lock screen with no explanation.
+      It is deliberately not windowNoDisplay, because an activity that never
+      draws may never be considered visible, which is the very thing the request
+      depends on.
+    -->
+    <style name="Theme.FleetDpc.Keyguard" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fleet</string>
+    <string name="fleet">Fleet</string>
+    <string name="device_management">Device management</string>
+    <string name="set_up_device">Set up this device</string>
+    <string name="setup_description">Connect this device to your organization. After enrollment, this screen becomes your managed app catalog.</string>
+    <string name="fleet_server_url">Fleet server URL</string>
+    <string name="server_url_hint">https://fleet.example.com</string>
+    <string name="enrollment_token">Enrollment token</string>
+    <string name="enrollment_token_hint">Paste the token from Fleet</string>
+    <string name="assignment_to">Assignment-To</string>
+    <string name="assignment_to_hint">Unique name for this device</string>
+    <string name="enroll_work_profile">Set up a work profile</string>
+    <string name="connect_to_fleet">Connect to Fleet</string>
+    <string name="enroll_company_device">Set up a company-owned device</string>
+    <string name="apps">Apps</string>
+    <string name="apps_description">Apps approved for this managed profile</string>
+    <string name="kiosk_paused">New kiosk sessions are temporarily disabled. Exit and recovery remain available through Fleet for existing owned sessions.</string>
+    <string name="refresh">Refresh</string>
+    <string name="search_apps_hint">Search apps</string>
+    <string name="section_updates">Updates available</string>
+    <string name="section_not_installed">Not installed</string>
+    <string name="section_installed">Installed</string>
+    <string name="no_apps">No apps are available for this device yet.</string>
+    <string name="no_apps_match">No apps match your search.</string>
+    <string name="enter_server_url">Enter the Fleet server URL.</string>
+    <string name="enter_server_url_with_scheme">The server address must start with https:// (for example https://fleet.example.com).</string>
+    <string name="enter_enrollment_token">Enter the enrollment token.</string>
+    <string name="enter_assignment_to">Enter a unique Assignment-To for this device.</string>
+    <string name="invalid_enrollment_link">This Fleet enrollment link is invalid.</string>
+    <string name="already_enrolled">This device is already connected to Fleet.</string>
+    <string name="work_profile_connected">Work profile connected to Fleet</string>
+    <string name="company_device_connected">Company-owned device connected to Fleet</string>
+    <string name="management_label_work_profile">Work profile</string>
+    <string name="management_label_device">This device</string>
+    <!-- Shown in place of the enrollment form, on a device that is still enrolled,
+         when Fleet has not accepted a heartbeat for a while. The screen stays on
+         the managed layout: being late to report is not being un-enrolled, and
+         replacing the whole screen with a token field used to send administrators
+         off to re-enroll a working device and leave the original host behind. -->
+    <string name="management_not_reporting">%1$s is enrolled, but is not reporting to Fleet.\n\nLast contact %2$s ago. It is still enrolled and will carry on by itself as soon as Fleet is reachable. Commands sent in the meantime will be waiting.</string>
+    <!-- Why the most recent attempt failed, in the app rather than in logcat, so
+         that whoever is standing at the tablet can tell a dead schedule from an
+         unreachable server without attaching a cable to it. -->
+    <string name="management_last_attempt_failed">Last attempt failed: %1$s</string>
+    <string name="management_never_reported">%1$s is enrolled, but has never reached Fleet, so no commands can reach it.\n\nIt is still enrolled. Check the Fleet server address below if this persists — re-entering the token is only needed after the server has actually rejected this device.</string>
+    <string name="enrollment_needs_attention">Enrollment needs attention. Set up this device again.</string>
+    <!-- Shown when Fleet stops accepting this device, e.g. the host was deleted in
+         the dashboard. The device is not wiped and the app is no longer reporting,
+         so re-enrollment is the only way to manage it again. -->
+    <string name="enrollment_ended_removed">This device is no longer enrolled in Fleet (server replied %1$d). Nothing was erased. To manage it again, enter a new enrollment token below.</string>
+    <!-- Shown when the device is marked enrolled but Fleet has not heard from it.
+         The enrollment form is presented alongside: silence means the stored state
+         cannot be trusted, so it must not be the only thing on screen. -->
+    <string name="enrollment_unreachable">Fleet has not heard from this device. It may have been removed in Fleet, or the connection is down. Nothing on the device was erased.</string>
+    <string name="enrollment_never_reported">This device is set up but has never reported to Fleet, so no commands can reach it. Enroll again, or check the Fleet server address.</string>
+    <string name="reset_enrollment">Reset enrollment</string>
+    <string name="reset_enrollment_confirm_connected">Stop managing this device (%1$s) and show the enrollment form again? Nothing is erased from the device. Fleet keeps whatever it already has for it until you delete the host there.</string>
+    <string name="reset_enrollment_confirm_idle">Clear the stored Fleet details on this device and show the enrollment form again? Nothing is erased.</string>
+    <string name="enrollment_reset_done">Local enrollment cleared. Enter a server address and token to enroll again.</string>
+    <string name="loading_apps">Checking for available apps…</string>
+    <string name="catalog_load_failed">Couldn’t load apps. Check your connection, then try again.</string>
+    <string name="install">Install</string>
+    <string name="update">Update</string>
+    <string name="installed">Installed</string>
+    <string name="open">Open</string>
+    <string name="status_update_available">Update available</string>
+    <string name="status_not_installed">Not installed</string>
+    <string name="installing">Installing…</string>
+    <string name="installing_app">Installing %1$s…</string>
+    <string name="installed_app">Installed %1$s.</string>
+    <string name="downloading">Downloading…</string>
+    <string name="download_percent">Downloading… %1$d%%</string>
+    <string name="install_failed">Couldn’t install %1$s: %2$s</string>
+    <string name="unknown_error">Unknown error</string>
+    <string name="version_size">Version %1$s • %2$s</string>
+    <string name="enrolling">Connecting to Fleet…</string>
+    <string name="enrollment_complete">Enrollment completed.</string>
+    <string name="enrollment_failed">Enrollment failed: %1$s</string>
+    <string name="provisioning_unavailable">Provisioning is unavailable: %1$s</string>
+    <string name="company_enrollment_instructions">Company-owned enrollment starts during Android setup. Factory-reset the device, tap the welcome screen six times, then scan the Fleet provisioning QR code.</string>
+    <string name="company_enrollment_toast">Use setup-wizard QR enrollment on the company device.</string>
+    <string name="work_profile_provisioned">Work profile setup completed. Open Fleet in the work profile to view approved apps.</string>
+    <string name="work_profile_not_provisioned">Work profile setup was not completed.</string>
+    <string name="work_profile_created_title">Work profile created successfully</string>
+    <string name="work_profile_created_description">Fleet is managing the work profile on this device. Open the Fleet app inside your work profile to view and install approved apps.</string>
+    <string name="open_failed">Couldn\'t open %1$s on this device.</string>
+    <!-- Accessibility service description shown in Android Settings > Accessibility.
+         This is the only user-visible trace of the remote session subsystem. -->
+    <string name="accessibility_service_description">Allows Fleet to capture the screen and inject input for remote support sessions. When the app-control restriction is assigned, it also attempts to cancel recognized Reset app preferences confirmation dialogs. This extra protection is best-effort, not guaranteed.</string>
+    <string name="reset_preferences_cancel_requested">Fleet requested cancellation of Reset app preferences.</string>
+    <string name="reset_preferences_guard_ready">Reset app preferences guard: accessibility connected; best-effort protection for recognized English confirmation dialogs only. Reset prevention is not verified.</string>
+    <string name="reset_preferences_guard_accessibility_unavailable">Reset app preferences guard unavailable: Fleet accessibility is not connected. Android reports the app-control restriction applied, but reset prevention is not verified.</string>
+    <string name="reset_preferences_guard_restriction_unavailable">Reset app preferences guard inactive: Device Owner or app-control restriction read-back does not match. Reset prevention is not verified.</string>
+    <string name="reset_preferences_guard_check_unavailable">Reset app preferences guard status unavailable. Do not assume the reset is blocked.</string>
+    <string name="config_update_invalid">That configuration link is not valid.</string>
+    <string name="config_update_applied">Server configuration updated. The device will reconnect to the new address.</string>
+    <string name="config_update_no_change">That configuration link names the address this device already uses.</string>
+    <string name="config_update_refused">Configuration not applied: %1$s</string>
+</resources>

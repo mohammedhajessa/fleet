@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <force-lock />
+        <wipe-data />
+        <reset-password />
+        <!-- Required by setPasswordQuality, setPasswordMinimumLength,
+             setPasswordHistoryLength, setPasswordExpirationTimeout,
+             setMaximumFailedPasswordsForWipe and setRequiredPasswordComplexity.
+             Android rejects every one of those calls with "did not specify
+             uses-policy for: limit-password" when it is missing, which left
+             Fleet's password policies silently unapplied and made the
+             clear-passcode command fail outright. -->
+        <limit-password />
+    </uses-policies>
+</device-admin>

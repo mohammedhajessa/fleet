@@ -1,0 +1,110 @@
+package com.fleet.dpc
+
+import com.fleet.dpc.core.network.HeartbeatHttp
+import com.fleet.dpc.core.network.HttpError
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Loopback HTTP only; it does not use an enrolled device or a production server. */
+class HeartbeatHttpContractTest {
+    private fun withServer(status: Int, answer: String, run: (String, AtomicReference<String>) -> Unit) {
+        val request = AtomicReference("")
+        val server = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0)); soTimeout = 5000 }
+        val worker = Thread {
+            server.accept().use { socket ->
+                socket.soTimeout = 5000
+                val input = socket.getInputStream().bufferedReader(StandardCharsets.UTF_8)
+                val route = input.readLine().split(' ')
+                val headers = mutableMapOf<String, String>()
+                while (true) {
+                    val line = input.readLine()
+                    if (line.isNullOrEmpty()) break
+                    val (name, value) = line.split(':', limit = 2)
+                    headers[name.lowercase()] = value.trim()
+                }
+                val count = headers["content-length"]?.toInt() ?: 0
+                val chars = CharArray(count)
+                var offset = 0
+                while (offset < count) {
+                    val read = input.read(chars, offset, count - offset)
+                    if (read < 0) error("unexpected EOF in request")
+                    offset += read
+                }
+                request.set("${route[0]}|${route[1]}|${headers["content-type"]}")
+                val response = answer.toByteArray(StandardCharsets.UTF_8)
+                socket.getOutputStream().apply {
+                    write("HTTP/1.1 $status Test\r\nContent-Type: application/json\r\n".toByteArray())
+                    write("Content-Length: ${response.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    write(response)
+                    flush()
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        try {
+            run("http://127.0.0.1:${server.localPort}/", request)
+        } finally {
+            server.close()
+            worker.join(5000)
+        }
+    }
+
+    @Test
+    fun onlyHeartbeatAndResultCallsUseTheBoundedControlClient() {
+        assertTrue(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/heartbeat"))
+        assertTrue(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/results"))
+        assertFalse(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/catalog"))
+        assertFalse(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/enroll"))
+    }
+
+    @Test
+    fun rejectedReportKeepsTheHttpStatusWithoutEchoingAProxyBody() {
+        withServer(403, "<html>gateway forbidden</html>") { url, _ ->
+            val failure = assertThrows(HttpError::class.java) {
+                HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
+            }
+            assertEquals(403, failure.code)
+            assertEquals("Fleet replied HTTP 403", failure.message)
+        }
+    }
+
+    @Test
+    fun successfulReportAndResultSubmissionUseJsonAndTheExactRoute() {
+        withServer(200, """{"heartbeat_interval_seconds":5}""") { url, observed ->
+            val response = HeartbeatHttp().post(
+                url,
+                "/api/v1/fleet/android_dpc/heartbeat",
+                JSONObject().put("device_identifier", "device-1"),
+            )
+            assertEquals(5, response.getInt("heartbeat_interval_seconds"))
+            val pieces = observed.get().split('|', limit = 3)
+            assertEquals("POST", pieces[0])
+            assertEquals("/api/v1/fleet/android_dpc/heartbeat", pieces[1])
+            assertTrue(pieces[2].startsWith("application/json"))
+        }
+        withServer(200, """{"ok":true}""") { url, observed ->
+            val response = HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/results", JSONObject())
+            assertTrue(response.getBoolean("ok"))
+            val pieces = observed.get().split('|', limit = 3)
+            assertEquals("POST", pieces[0])
+            assertEquals("/api/v1/fleet/android_dpc/results", pieces[1])
+            assertTrue(pieces[2].startsWith("application/json"))
+        }
+    }
+
+    @Test
+    fun nonJsonSuccessCannotSilentlyDeliverCommands() {
+        withServer(200, "The upstream did not return JSON") { url, _ ->
+            assertThrows(org.json.JSONException::class.java) {
+                HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
+            }
+        }
+    }
+}

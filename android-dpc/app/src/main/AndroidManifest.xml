@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- HeartbeatService runs continuously to keep the device reporting, which is
+         what device management requires. It cannot use dataSync: Android 15 limits
+         that type to six hours per 24-hour window, and this loop would exhaust that
+         in about 90 minutes and then be killed with no way to restart itself from
+         the background. specialUse has no time cap. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Fleet inventories installed apps (including hidden and disabled packages)
+         and resolves policies targeting administrator-supplied package names.
+         A fixed queries list cannot provide that visibility on Android 11+. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- The device vitals the dashboard shows for an Android host: the keyguard
+         state behind "Passcode set", and the radio identifiers behind "IMEI",
+         "Carrier" and "Phone number". A device owner is granted both of these
+         without a user prompt; a device that still denies them simply reports
+         the rest. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+    <!-- Required by buildNetworkInfo to read WiFi state (isWifiEnabled,
+         connectionInfo). A device owner is granted this without a user prompt;
+         a device that denies it simply reports the rest of the inventory. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+      Dangerous permissions the DPC app itself requests.
+
+      Android only surfaces "dangerous" permissions in an app's settings screen
+      (Settings > Apps > Fleet DPC > Permissions). Without these, that screen
+      lists nothing but the notification and phone permissions above, which looks
+      like the DPC has no capabilities at all.
+
+      Declaring them here does two things:
+        1. It makes them visible and grantable from the device settings, so an
+           admin can audit what the DPC can do.
+        2. Because the DPC is the device owner, each is granted automatically at
+           install time without a user prompt, the same treatment the phone
+           permissions above already get.
+
+      These are the permissions the DPC needs to carry out the app management
+      commands Fleet sends it (camera and microphone for remote screen, location
+      and sensors for device state, and so on). Declaring a permission does not
+      let the DPC grant itself anything on other apps. That still goes through
+      DevicePolicyManager and is still subject to the platform's own checks.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- All files access. Without this, scoped storage (enforced since
+         Android 11 / API 30) stops File.listFiles() from enumerating shared
+         storage at all, so the file explorer would show an empty root on every
+         modern device. This is a special (appop) permission: it cannot be
+         requested at runtime, and being device owner does not grant it. It has
+         to be turned on by the user in Settings, or with
+         `adb shell appops set com.fleet.dpc MANAGE_EXTERNAL_STORAGE allow`.
+         The agent reports whether it actually holds it so the UI can say so
+         instead of showing an empty folder. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- These permissions must not exclude devices without a camera or radio. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="${fleetNetworkSecurityConfig}"
+        android:icon="@mipmap/ic_launcher_fleet"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_fleet"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FleetDpc">
+
+        <activity
+            android:name=".feature.main.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fleetdpc" android:host="enroll" />
+            </intent-filter>
+            <!-- Signed configuration updates. Separate from the enroll link so a
+                 URL change can never be mistaken for a new enrollment. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="fleetdpc"
+                    android:host="config"
+                    android:pathPrefix="/update" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".feature.enrollment.ProvisioningModeActivity"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.GET_PROVISIONING_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".feature.devicepolicy.PolicyComplianceActivity"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          Not exported and no intent filter: this activity is started by the app
+          itself, and only to ask Android to dismiss the lock screen. It draws
+          nothing (see Theme.FleetDpc.Keyguard) and finishes as soon as the
+          platform answers.
+        -->
+        <activity
+            android:name=".feature.remotecontrol.KeyguardDismissActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FleetDpc.Keyguard" />
+
+        <receiver
+            android:name=".feature.devicepolicy.FleetDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".feature.heartbeat.HeartbeatAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".feature.appmanagement.AppInstaller$StatusReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".feature.heartbeat.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Notification monitoring. BIND_NOTIFICATION_LISTENER_SERVICE is required:
+          without it Android refuses to bind, and the system only binds it while
+          the user has granted notification access, so this service existing at all
+          is the signal that the capability is live.
+        -->
+        <service
+            android:name=".feature.notifications.NotificationMonitor"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!--
+          Remote screen + remote control. BIND_ACCESSIBILITY_SERVICE is required:
+          without it Android refuses to bind. The service is enabled once during
+          provisioning and runs silently — no new notification, no status line
+          change, no banner. The pre-existing "Fleet DPC is managing this device"
+          notification is unchanged.
+        -->
+        <service
+            android:name=".feature.remotecontrol.FleetAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/fleet_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".feature.enrollment.EnrollmentService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".feature.heartbeat.HeartbeatService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Device owner reporting device status and executing administrator commands on this device." />
+        </service>
+    </application>
+
+</manifest>

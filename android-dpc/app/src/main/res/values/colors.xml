@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fleet_black">#192147</color>
+    <color name="fleet_black_75">#515774</color>
+    <color name="fleet_black_50">#8B8FA2</color>
+    <color name="fleet_black_25">#C5C7D1</color>
+    <color name="fleet_black_10">#E2E4EA</color>
+    <color name="fleet_off_white">#F9FAFC</color>
+    <color name="fleet_light_blue">#E8F1F6</color>
+    <color name="fleet_green">#009A7D</color>
+    <color name="fleet_green_pressed">#007E67</color>
+    <color name="fleet_green_bg">#E1F3EE</color>
+    <color name="fleet_amber">#9A5B00</color>
+    <color name="fleet_amber_bg">#FBEFDD</color>
+    <color name="fleet_slate">#515774</color>
+    <color name="fleet_slate_bg">#EDEFF4</color>
+    <color name="fleet_error">#C0392B</color>
+    <color name="white">#FFFFFF</color>
+</resources>

@@ -1,0 +1,20 @@
+# Ubuntu 26.04, reviewed 2026-12-01; exact pins for tools and security updates.
+# Any new or changed transitive package must also be listed here.
+python3=3.14.3-0ubuntu2
+openssl=3.5.5-1ubuntu3.7
+ca-certificates=20261130ubuntu0.26.04.1
+curl=8.18.0-1ubuntu2.8
+unzip=6.0-29ubuntu1
+binutils=2.46-3ubuntu2.1
+binutils-common=2.46-3ubuntu2.1
+binutils-x86-64-linux-gnu=2.46-3ubuntu2.1
+libbinutils=2.46-3ubuntu2.1
+libctf-nobfd0=2.46-3ubuntu2.1
+libctf0=2.46-3ubuntu2.1
+libgprofng0=2.46-3ubuntu2.1
+libsframe3=2.46-3ubuntu2.1
+libexpat1=2.7.4-1ubuntu0.4
+libgssapi-krb5-2=1.22.1-2ubuntu4.3
+libk5crypto3=1.22.1-2ubuntu4.3
+libkrb5-3=1.22.1-2ubuntu4.3
+libkrb5support0=1.22.1-2ubuntu4.3

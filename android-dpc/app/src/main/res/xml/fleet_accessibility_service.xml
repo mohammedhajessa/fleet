@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Accessibility service configuration for remote screen + remote control.
+
+  This service is the capture and control transport for Fleet's remote session
+  feature. It uses AccessibilityService.takeScreenshot() (API 30+) for capture
+  and node actions / dispatchGesture() for input injection. No MediaProjection.
+
+  The service is enabled once during provisioning and runs silently — no
+  notification, no status line change, no banner. The pre-existing
+  "Fleet DPC is managing this device" notification is unchanged.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagRequestTouchExplorationMode"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="100" />

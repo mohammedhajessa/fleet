@@ -1,0 +1,1 @@
+Android SDK package metadata and license text copied from https://dl.google.com/android/repository/repository2-3.xml on 2026-11-12. SDK license acceptance remains required.
