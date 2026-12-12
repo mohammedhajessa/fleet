@@ -38,3 +38,7 @@ D-035 and D-036 supersede earlier phase holds. B-009 is resolved for the indepen
 ## Cross-agent continuity
 
 - **B-013 — Resolved under D-044.** Authenticated two-way fixture, denied operations, staged preservation, competing writer and normal teardown passed. See [pilot evidence](WORK_LOG.md#authenticated-handoff). The lock is cooperative; retain scoped permissions and verify children on every transfer.
+
+## Extraction
+
+- **B-014 — P4-03 identity and lost-response handling.** `EnrollmentWorker.kt:86–108,239–272` sends no device ID at bootstrap; subsequent enrollment can use a shared build fingerprint hash when Android ID is absent. A fresh bootstrap can change token. Neither assignment nor identifier proves the original caller. Identity and Security owners must review I1–I4/I6 and approve a verified retry binding, encrypted response-retention limit and ambiguous-case recovery using both approved device fixtures. Until then keep activation and credential replay disconnected. B-005/011/012 and the [fixture inventory](../docs/testing/regression-matrix.md#extraction-fixture-inventory) still apply.
