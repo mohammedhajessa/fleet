@@ -330,7 +330,7 @@ android {
         // Whole-profile schedules use server-resolved UTC timelines and a monotonic anchor.
 
         // Stable project v1.0.0 must still update devices on development builds through v146.
-        versionCode = 151
+        versionCode = 152
         versionName = "1.0.0"
     }
 
