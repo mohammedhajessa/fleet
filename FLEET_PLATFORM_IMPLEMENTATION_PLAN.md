@@ -781,4 +781,4 @@ Maintain this plan and [status](project-control/STATUS.md), [decisions](project-
 
 ## 17. Active assignment
 
-Complete the Gate 3 merge and milestone, then implement and validate the cross-agent continuity protocol for owner review.
+D-041 closes Gate 3 with all validation conditions carried forward. D-042 authorizes cross-agent continuity before Phase 4. Use the existing [session protocol](AGENTS.md#7-session-protocol), [Git workflow](docs/development/git-workflow.md) and [validation job procedure](README.md#detached-validation-jobs). The owner reviews the disposable evidence and the two-way client handoff before authorizing Phase 4.

@@ -99,34 +99,20 @@ For cross-domain tasks, read all relevant skills. Skills do not override the pro
 ## 7. Session Protocol
 
 ### Start
-- Where a repository exists, inspect it read-only with `git --no-optional-locks status`. Do not initialize a missing repository.
-- Read project-control files.
-- Confirm the active phase and approved task.
-- Identify files and systems that may be changed.
-- State the intended plan before broad or risky changes.
 
-### During work
-- Work in small, reviewable steps.
-- Keep upstream source immutable.
-- Use deterministic scripts and pinned versions.
-- Record commands and outputs.
-- Add tests with behavior changes.
-- Stop on unexplained regressions.
-- Do not widen scope.
+Start in the Fleet Platform Git root. Confirm the repository, branch, HEAD, Fleet Gitlink and checked-out Fleet revision with read-only Git commands. Inspect staged and unstaged diffs and list non-ignored untracked paths. Read the records in section 1. Confirm the specific owner decision, task, permitted paths and side effects before a write. If the task or approval is ambiguous, stay read-only and resolve it. A tool approval, old session, work log or Git tag cannot grant project authority.
 
-### End
-Update:
-- `project-control/STATUS.md`
-- `project-control/WORK_LOG.md`
-- `project-control/BLOCKERS.md`
-- `project-control/DECISIONS.md` if a decision was made
+Acquire the WSL writer lock before editing files, the index or Git refs. Use the same lock for linked worktrees and Windows-launched clients. Other sessions may inspect a stable snapshot read-only. Follow the [writer lock and handoff procedure](docs/development/git-workflow.md#writer-lock-and-handoff).
 
-Report:
-- What changed and what did not.
-- Tests and exact outcomes.
-- Whether production was touched.
-- Remaining risks.
-- Exact next task.
+### Checkpoint during work
+
+Update the task entry in `project-control/WORK_LOG.md` after a meaningful change or test, before a long job and before handing off. Record the task ID, decision reference, HEAD, affected paths and staging state, job ID or verified result, open issue and exact next action. Update status, decisions and blockers when their contents change. Use small reviewed commits on the authorized feature branch. Preserve partial work in the existing checkout, including its index, unstaged edits and untracked files.
+
+Run long builds and tests as [detached WSL jobs](README.md#detached-validation-jobs) over immutable inputs. Record a result only when its receipt matches the inputs and expected outputs. Keep credentials, raw logs, keys, private snapshots and sensitive artifacts outside Git, tool transcripts and shared reports. Publish sanitized results and hashes.
+
+### Handoff and recovery
+
+Stop edits and confirm tool children with write access have stopped before releasing the lock. Record any continuing detached validation job and its private receipt location or job ID. The next agent re-reads owner decisions, compares the checkpoint with Git and the worktree, and checks for active writers and jobs. If evidence disagrees, preserve all changes and resolve the discrepancy before writing. Never reset, clean, stash or apply a snapshot merely to make the handoff clean. Review existing artifacts with read-only commands before resuming or rerunning a job.
 
 ## 8. Phase Control
 
@@ -142,10 +128,6 @@ The owner supports in-process modules in principle. ADR-001 compares the options
 - A separate Custom API process using supported Fleet APIs/contracts.
 
 Use recorded ADR decision states when classifying dependencies. Escalate unresolved decisions in the Gate 3 review.
-
-## 10. Work resumption
-
-Start from `project-control/STATUS.md` and the most recent entry in `WORK_LOG.md`. Do not repeat accepted Phase 0 investigation unless needed to verify a new design claim. Record official sources and historical receipts separately from Phase 1 checks or proposed behavior.
 
 ## Documentation policy
 

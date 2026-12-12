@@ -39,3 +39,31 @@ go test -race -count=1 -mod=readonly ./server/fleetcustom/...
 ```
 
 Use a private network without published ports, empty MySQL 8.4 schemas and Redis 7.4. Separate runtime and migration users per schema. Run `fleet prepare db --no-prompt` twice on disposable fleet_core as core_ddl. For `fleet serve`, set Fleet MySQL and Redis addresses to mysql:3306 and redis:6379, use core_app on fleet_core and supply the fleet_custom custom_app password via FOUNDATION_TEST_PASSWORD. Use temporary credentials only. See [the recorded checks](project-control/WORK_LOG.md#isolated-foundation-validation) for assertions and limits.
+
+## Detached validation jobs
+
+Start long builds and tests from a separate WSL shell outside the writer lease. Use a disposable export of the exact reviewed inputs on the Linux filesystem. Record the task, source revision or snapshot hash, upstream pin, command, tool or image identity and fixture IDs in the work log or job metadata. Only sanitized results belong in Git.
+
+The example uses a Go check. Set `source_dir` to the disposable export and replace the example command with the approved check and pinned toolchain.
+
+```bash
+umask 077
+jobs="$HOME/.local/state/fleet-jobs"
+mkdir -p -m 700 -- "$jobs"
+test "$(stat -Lc '%u:%a' "$jobs")" = "$(id -u):700" || exit 1
+job=$(mktemp -d "$jobs/job.XXXXXXXX") || exit 1
+tmux -S "$job/tmux.sock" new-session -d -s check -c "$source_dir" \
+  /usr/bin/bash -c '
+    umask 077
+    dir=$1
+    shift
+    "$@" >"$dir/output.log" 2>&1
+    result=$?
+    printf "%s\n" "$result" >"$dir/result.tmp" &&
+      mv -- "$dir/result.tmp" "$dir/result" || exit 125
+    exit "$result"
+  ' _ "$job" go test -count=1 ./...
+printf '%s\n' "$job"
+```
+
+Check `tmux -S "$job/tmux.sock" has-session -t check`, the private log and the final `result`. Verify expected artifacts and their hashes. A live session can be reattached. A missing result with an absent session means the outcome is unknown. Check for remaining children or test resources before retrying from the last verified input. Use a new job directory for a retry. WSL shutdown terminates the job, while files written to disk remain available subject to normal host recovery.
