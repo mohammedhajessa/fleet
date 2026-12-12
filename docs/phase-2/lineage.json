@@ -1,0 +1,2513 @@
+{
+  "sources": [
+    {
+      "path": "patches/series.json",
+      "sha256": "81b9a27806ba6dd45c4155cd9ccb49a27d9dc6eaeb93844e9e5371e4dadc3c1d",
+      "entries_field": "patches",
+      "patch_directory": "patches",
+      "count": 51
+    },
+    {
+      "path": "compatibility/baseline.json",
+      "sha256": "657da1222f43b816de7a205f9d2994309ee8ed076c877e90068dbfb0604b217d",
+      "entries_field": "security_patches",
+      "patch_directory": "patches",
+      "count": 9
+    },
+    {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "sha256": "f72e3d02b27d10acb5b167b5dfa5d11beeec7bca319c0f9ace70817f387d6ad3",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "count": 17,
+      "replacement_count": 11,
+      "followup_count": 6
+    },
+    {
+      "path": "compatibility/7e7d17b75abd7a81f8320ca75531b47f0933bc1b/series.json",
+      "sha256": "121905bd9297e9e6b0129ff4e9a4d66ca85cdc07325f3f3014fd15e1a609d683",
+      "reuse_inputs": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "count": 0
+    },
+    {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "sha256": "7a7398f83987875fbf8e5511825ed8a5f7af07935f0184f076317fb6be8dd4eb",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "count": 19,
+      "replacement_count": 11,
+      "followup_count": 8
+    },
+    {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "sha256": "ce1978e844465604e9d6d55cfdc32d5e84129590908765c3dbfb4ae414dd3ae0",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "count": 28,
+      "replacement_count": 19,
+      "followup_count": 9
+    }
+  ],
+  "verified_receipt": [
+    "A01",
+    "P02",
+    "P03",
+    "A04",
+    "P05",
+    "P06",
+    "P07",
+    "P08",
+    "P09",
+    "P10",
+    "P11",
+    "P12",
+    "P13",
+    "P14",
+    "P15",
+    "P16",
+    "P17",
+    "P18",
+    "P19",
+    "P20",
+    "P21",
+    "P22",
+    "P23",
+    "P24",
+    "P25",
+    "A26",
+    "P27",
+    "P28",
+    "P29",
+    "P30",
+    "P31",
+    "P32",
+    "P33",
+    "A34",
+    "A35",
+    "P36",
+    "P37",
+    "A38",
+    "A39",
+    "P40",
+    "P41",
+    "P42",
+    "P43",
+    "A44",
+    "A45",
+    "P46",
+    "P47",
+    "P48",
+    "P49",
+    "A50",
+    "A51",
+    "AF1",
+    "AF2",
+    "AF3",
+    "AF4",
+    "AF5",
+    "AF6",
+    "P52",
+    "P53",
+    "P54",
+    "P55",
+    "P56",
+    "P57",
+    "P58",
+    "P59",
+    "P60"
+  ],
+  "manifest_groups": {
+    "patches/series.json": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P09",
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15",
+      "P16",
+      "P17",
+      "P18",
+      "P19",
+      "P20",
+      "P21",
+      "P22",
+      "P23",
+      "P24",
+      "P25",
+      "P26",
+      "P27",
+      "P28",
+      "P29",
+      "P30",
+      "P31",
+      "P32",
+      "P33",
+      "P34",
+      "P35",
+      "P36",
+      "P37",
+      "P38",
+      "P39",
+      "P40",
+      "P41",
+      "P42",
+      "P43",
+      "P44",
+      "P45",
+      "P46",
+      "P47",
+      "P48",
+      "P49",
+      "P50",
+      "P51"
+    ],
+    "compatibility/baseline.json": [
+      "P52",
+      "P53",
+      "P54",
+      "P55",
+      "P56",
+      "P57",
+      "P58",
+      "P59",
+      "P60"
+    ],
+    "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1",
+      "AF2",
+      "AF3",
+      "AF4",
+      "AF5",
+      "AF6"
+    ],
+    "compatibility/7e7d17b75abd7a81f8320ca75531b47f0933bc1b/series.json": [],
+    "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3",
+      "BF4",
+      "BF5",
+      "BF6",
+      "BF7",
+      "BF8"
+    ],
+    "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CF5",
+      "CF6",
+      "CF7",
+      "CF8",
+      "C52",
+      "C53",
+      "C54",
+      "C55",
+      "C56",
+      "C57",
+      "C58",
+      "C59",
+      "CF9"
+    ]
+  },
+  "same_bytes": [
+    [
+      "A04",
+      "B04",
+      "C04"
+    ],
+    [
+      "A34",
+      "B34",
+      "C34"
+    ],
+    [
+      "A35",
+      "B35",
+      "C35"
+    ],
+    [
+      "A44",
+      "B44",
+      "C44"
+    ],
+    [
+      "AF2",
+      "BF2",
+      "CF2"
+    ],
+    [
+      "AF3",
+      "BF3",
+      "CF3"
+    ],
+    [
+      "AF4",
+      "BF4",
+      "CF4"
+    ],
+    [
+      "AF6",
+      "BF5",
+      "CF5"
+    ],
+    [
+      "B26",
+      "C26"
+    ],
+    [
+      "B38",
+      "C38"
+    ],
+    [
+      "B39",
+      "C39"
+    ],
+    [
+      "B45",
+      "C45"
+    ],
+    [
+      "B50",
+      "C50"
+    ],
+    [
+      "B51",
+      "C51"
+    ],
+    [
+      "BF6",
+      "CF6"
+    ],
+    [
+      "BF7",
+      "CF7"
+    ]
+  ],
+  "same_edits": [
+    [
+      "P44",
+      "A44",
+      "B44",
+      "C44"
+    ],
+    [
+      "P45",
+      "A45",
+      "B45",
+      "C45"
+    ],
+    [
+      "A04",
+      "B04",
+      "C04"
+    ],
+    [
+      "A34",
+      "B34",
+      "C34"
+    ],
+    [
+      "A35",
+      "B35",
+      "C35"
+    ],
+    [
+      "A38",
+      "B38",
+      "C38"
+    ],
+    [
+      "A50",
+      "B50",
+      "C50"
+    ],
+    [
+      "AF2",
+      "BF2",
+      "CF2"
+    ],
+    [
+      "AF3",
+      "BF3",
+      "CF3"
+    ],
+    [
+      "AF4",
+      "BF4",
+      "CF4"
+    ],
+    [
+      "AF6",
+      "BF5",
+      "CF5"
+    ],
+    [
+      "B26",
+      "C26"
+    ],
+    [
+      "B39",
+      "C39"
+    ],
+    [
+      "B51",
+      "C51"
+    ],
+    [
+      "BF1",
+      "CF1"
+    ],
+    [
+      "BF6",
+      "CF6"
+    ],
+    [
+      "BF7",
+      "CF7"
+    ],
+    [
+      "BF8",
+      "CF8"
+    ]
+  ],
+  "originals": [
+    "P01",
+    "P02",
+    "P03",
+    "P04",
+    "P05",
+    "P06",
+    "P07",
+    "P08",
+    "P09",
+    "P10",
+    "P11",
+    "P12",
+    "P13",
+    "P14",
+    "P15",
+    "P16",
+    "P17",
+    "P18",
+    "P19",
+    "P20",
+    "P21",
+    "P22",
+    "P23",
+    "P24",
+    "P25",
+    "P26",
+    "P27",
+    "P28",
+    "P29",
+    "P30",
+    "P31",
+    "P32",
+    "P33",
+    "P34",
+    "P35",
+    "P36",
+    "P37",
+    "P38",
+    "P39",
+    "P40",
+    "P41",
+    "P42",
+    "P43",
+    "P44",
+    "P45",
+    "P46",
+    "P47",
+    "P48",
+    "P49",
+    "P50",
+    "P51"
+  ],
+  "inputs": {
+    "P01": {
+      "path": "patches/fleet-0001-7332e4f1efa0.patch",
+      "sha256": "dba0999ed0645695ed0c1bf8c6b90b2e8d26e7a8f445eb43d751afdbe0a92536",
+      "bytes": 1039553,
+      "manifest": "patches/series.json",
+      "position": 1,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "7332e4f1efa06ae7691701b678cd9e0efbace6f7",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A01",
+        "B01",
+        "C01"
+      ],
+      "receipt_position": null
+    },
+    "P02": {
+      "path": "patches/fleet-0002-23d6c77baff6.patch",
+      "sha256": "780a434289c2600bbc8d6228a928df6747a13e318f28a487ee35e195c9aafbf0",
+      "bytes": 28600,
+      "manifest": "patches/series.json",
+      "position": 2,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "23d6c77baff6034038ff80a1e5e7f48256d8bf50",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 2
+    },
+    "P03": {
+      "path": "patches/fleet-0003-ea261659111f.patch",
+      "sha256": "3840eee101598c5b8f0d48e10e73bb8698042ab72dad8bde19ba9fc9f5ac8d33",
+      "bytes": 47601,
+      "manifest": "patches/series.json",
+      "position": 3,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "ea261659111feff0d17dea2e895f912376253314",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 3
+    },
+    "P04": {
+      "path": "patches/fleet-0004-248a3814bf3b.patch",
+      "sha256": "372dd92b35bf78b41b6bdd8c5e08d09bed1bb8b06b2b369afe9035a5d4b9bdd3",
+      "bytes": 16154,
+      "manifest": "patches/series.json",
+      "position": 4,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "248a3814bf3b7163b1a92e0ee139fe417feca22f",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A04",
+        "B04",
+        "C04"
+      ],
+      "receipt_position": null
+    },
+    "P05": {
+      "path": "patches/fleet-0005-34c5ab4c428f.patch",
+      "sha256": "7b16a8e96803b8ee7390d905d1df1440427bdc5c63065a299a547c2a1cf91faf",
+      "bytes": 6902,
+      "manifest": "patches/series.json",
+      "position": 5,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "34c5ab4c428f090eaa7ee648afd0b8953c2ba13b",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 5
+    },
+    "P06": {
+      "path": "patches/fleet-0006-4b7942cc2142.patch",
+      "sha256": "9e72e112254a10638817db6f02724b501b06c41dadf12a87d1593a2d5c4401c8",
+      "bytes": 13491,
+      "manifest": "patches/series.json",
+      "position": 6,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "4b7942cc2142e17124bf02205d3e5c974f2ab37c",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 6
+    },
+    "P07": {
+      "path": "patches/fleet-0007-bf1751ea3f1b.patch",
+      "sha256": "7b0fba2b0ba9b37f6185217626a29333223f6f63fe6f43a485df967464666ba6",
+      "bytes": 9980,
+      "manifest": "patches/series.json",
+      "position": 7,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "bf1751ea3f1b3447a15e185a11f3c52fbb2c25e9",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 7
+    },
+    "P08": {
+      "path": "patches/fleet-0008-3502b86b2cbf.patch",
+      "sha256": "4e4c9e1789560f4a947653bb5691753ff60c4819028da41789f44e1d33af58f6",
+      "bytes": 11228,
+      "manifest": "patches/series.json",
+      "position": 8,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "3502b86b2cbf74fbe471f2c25be05458932656fb",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 8
+    },
+    "P09": {
+      "path": "patches/fleet-0009-8fd333d48892.patch",
+      "sha256": "45959977efba5d1f7837bcdd8ddda9b68eec3f553eb5712e0d831f293c4fe712",
+      "bytes": 24799,
+      "manifest": "patches/series.json",
+      "position": 9,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "8fd333d48892e4e69cc4244323839f13f0964b22",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 9
+    },
+    "P10": {
+      "path": "patches/fleet-0010-143b6b140537.patch",
+      "sha256": "3202185b5f50b8aeaa69f361d8807d4dac4f225df67af94b2c842d44ba788fb9",
+      "bytes": 24031,
+      "manifest": "patches/series.json",
+      "position": 10,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "143b6b140537e96a9d47a0228636e0d9f8a69a1f",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 10
+    },
+    "P11": {
+      "path": "patches/fleet-0011-90576460dae7.patch",
+      "sha256": "348a6383a799c80e96dd83453dcff6f6785a438021c094d823454443a7d76281",
+      "bytes": 1227,
+      "manifest": "patches/series.json",
+      "position": 11,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "90576460dae7a5833b4df4f2d9d08875ba17e2c1",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 11
+    },
+    "P12": {
+      "path": "patches/fleet-0012-aaaeb76c8180.patch",
+      "sha256": "5f172bf59df12393a8e7dbe64dc7f5c2f2b15ea9c3a8f9ac497171fa1455ef9e",
+      "bytes": 26244,
+      "manifest": "patches/series.json",
+      "position": 12,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "aaaeb76c8180950fe0d80b2bf29789f9634bcd34",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 12
+    },
+    "P13": {
+      "path": "patches/fleet-0013-40393abd4210.patch",
+      "sha256": "bb65a6c567acc5f3b94532909bdc7c1c0c83229e464536e9a333562bf51e4db4",
+      "bytes": 11482,
+      "manifest": "patches/series.json",
+      "position": 13,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "40393abd4210a298e54517dda32baad17e1cabf5",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 13
+    },
+    "P14": {
+      "path": "patches/fleet-0014-321ae43db4ca.patch",
+      "sha256": "10918a8128f22c1f09caafd6640d71ae476fb6777ff4f5c9b945d8251feb30ca",
+      "bytes": 5347,
+      "manifest": "patches/series.json",
+      "position": 14,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "321ae43db4ca9314b7208742f3f28f1c77cd6b70",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 14
+    },
+    "P15": {
+      "path": "patches/fleet-0015-97354ee05528.patch",
+      "sha256": "28b1f1784768b129e9b969dee8388e484a87d1d0e1957d00b12ced817433cad3",
+      "bytes": 40436,
+      "manifest": "patches/series.json",
+      "position": 15,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "97354ee055289d0767ed305812f2ca6cbc188e89",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 15
+    },
+    "P16": {
+      "path": "patches/fleet-0016-eff93a9bef3f.patch",
+      "sha256": "3969c5f57c239831f48d44ea94c219a0d4980dc2a35c9164cb6b6abb47a963ae",
+      "bytes": 5956,
+      "manifest": "patches/series.json",
+      "position": 16,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "eff93a9bef3f9d407221804d278c7b46c3119f1e",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 16
+    },
+    "P17": {
+      "path": "patches/fleet-0017-b684a910c2ec.patch",
+      "sha256": "c7789f1b1d768d4a0255f319fb2140ab9eee399baa4d3c2698d41a16a6e0936f",
+      "bytes": 16980,
+      "manifest": "patches/series.json",
+      "position": 17,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "b684a910c2ec92469e890a446f91efdf25b7167d",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 17
+    },
+    "P18": {
+      "path": "patches/fleet-0018-6c1c631a0ee1.patch",
+      "sha256": "d835020ae3b1c2f897b079e1d8e640246a3fa47c8eb9d77592e5da0f8c8e2daf",
+      "bytes": 6520,
+      "manifest": "patches/series.json",
+      "position": 18,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "6c1c631a0ee1d269752baeef901f71a871b559da",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 18
+    },
+    "P19": {
+      "path": "patches/fleet-0019-2aa5f4ad3a65.patch",
+      "sha256": "0748696bd77f241e1f8a3340d0f7a2804557a61ccdb3b4d88e4bee4b56fe5a50",
+      "bytes": 16229,
+      "manifest": "patches/series.json",
+      "position": 19,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "2aa5f4ad3a65b23f0fbe5a891a21b5ed43afbd95",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 19
+    },
+    "P20": {
+      "path": "patches/fleet-0020-12712adffaf3.patch",
+      "sha256": "48dfacc5e5ca4264f71238bfa8f7542e82d427ddba16ac49f78c7f9a388b4295",
+      "bytes": 68409,
+      "manifest": "patches/series.json",
+      "position": 20,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "12712adffaf3456857922a07c60a0c380afe9da2",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 20
+    },
+    "P21": {
+      "path": "patches/fleet-0021-172ebada9af6.patch",
+      "sha256": "c92ef594a2124b0a29dcf521b7f8121d8ef8c2dc3db046ff799696b72523657a",
+      "bytes": 17570,
+      "manifest": "patches/series.json",
+      "position": 21,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "172ebada9af649febb0c76fb1722db839a245929",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 21
+    },
+    "P22": {
+      "path": "patches/fleet-0022-bf83ecde9e5d.patch",
+      "sha256": "ef5254135d916dc1118434b5eaf10c3f2c7f8df692355a6d81122176adc39264",
+      "bytes": 16651,
+      "manifest": "patches/series.json",
+      "position": 22,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "bf83ecde9e5d8601ce2272b844de7817e6d1d4c6",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 22
+    },
+    "P23": {
+      "path": "patches/fleet-0023-25763c7d63a3.patch",
+      "sha256": "5e518c613e7737b5d953deea433c7eb7006eac10735ed42dffa38a15938d531d",
+      "bytes": 6504,
+      "manifest": "patches/series.json",
+      "position": 23,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "25763c7d63a3deb7097fecf5b119bd053149ade4",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 23
+    },
+    "P24": {
+      "path": "patches/fleet-0024-b1486ecb990e.patch",
+      "sha256": "065c5e002abebb38a90d7fc5971a3edd29df611a22276db79ba6c12e0674da21",
+      "bytes": 14063,
+      "manifest": "patches/series.json",
+      "position": 24,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "b1486ecb990e0338d94eaa2e96b4371f2b1a749f",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 24
+    },
+    "P25": {
+      "path": "patches/fleet-0025-12eb085c0632.patch",
+      "sha256": "144b33d0b17eb4e9e6591f2eea4574639f2abb890d7cec3138efcf9d146fb1e8",
+      "bytes": 19252,
+      "manifest": "patches/series.json",
+      "position": 25,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "12eb085c0632fb52b33b0b0f6bb59383ba0ab474",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 25
+    },
+    "P26": {
+      "path": "patches/fleet-0026-d2ea0b32f453.patch",
+      "sha256": "8fe7a99e9c39434171d8d3cefedcfde6a7a6b9e46de3f649b045ef00e40407fe",
+      "bytes": 945481,
+      "manifest": "patches/series.json",
+      "position": 26,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "d2ea0b32f453a6a81781d7187b49c3790d9a3cad",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A26",
+        "B26",
+        "C26"
+      ],
+      "receipt_position": null
+    },
+    "P27": {
+      "path": "patches/fleet-0027-e7feca50b337.patch",
+      "sha256": "0211363c3fa0175cbc09b4fe373cfc4021d504783c43d6720e58f870b609e5cd",
+      "bytes": 8696,
+      "manifest": "patches/series.json",
+      "position": 27,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "e7feca50b33772ca0a024116e67f7710d889dab8",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 27
+    },
+    "P28": {
+      "path": "patches/fleet-0028-4c973ed03c13.patch",
+      "sha256": "3d2d22ab0c0d6a8f794fb0589b6103651ff04e126dde878ea68a63e284e5facb",
+      "bytes": 2551,
+      "manifest": "patches/series.json",
+      "position": 28,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "4c973ed03c13878a9de1fefc2cc45dc1a6c5fb98",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 28
+    },
+    "P29": {
+      "path": "patches/fleet-0029-80032ca1baf4.patch",
+      "sha256": "1958321b8ed9638d2f1c5942cb9f4951e45129671826f8da35065db0ad596a7a",
+      "bytes": 26625,
+      "manifest": "patches/series.json",
+      "position": 29,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "80032ca1baf48e98f28198d59ef042242bf92a39",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 29
+    },
+    "P30": {
+      "path": "patches/fleet-0030-73ce04fd758d.patch",
+      "sha256": "09c91b9931f7ffa95e18d9b06ed3d4b462bb6d29f2e9dd0cb62650b428053243",
+      "bytes": 1233,
+      "manifest": "patches/series.json",
+      "position": 30,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "73ce04fd758d9f087c5b553df85c892a62fb78eb",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 30
+    },
+    "P31": {
+      "path": "patches/fleet-0031-a1ea55cdbfb1.patch",
+      "sha256": "0b315a6abfda2c5a22522d8a6c5ba9da472b78806db76ab64f95b229190ac022",
+      "bytes": 2225,
+      "manifest": "patches/series.json",
+      "position": 31,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "a1ea55cdbfb1143df7c37da81ce62228473ea90f",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 31
+    },
+    "P32": {
+      "path": "patches/fleet-0032-82a97f1cef41.patch",
+      "sha256": "e35c2e645b20e7c5303fff00ad76d2b0c240c99244a4b0a588108d56a4e612d5",
+      "bytes": 14597,
+      "manifest": "patches/series.json",
+      "position": 32,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "82a97f1cef41bca64681473a9ba47fdc1b6b742d",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 32
+    },
+    "P33": {
+      "path": "patches/fleet-0033-a4c5a610fb61.patch",
+      "sha256": "80d4db0ba8895050c62f1b5770c2cbdf90c6497cfc9789e28f5d6fb33c97de0d",
+      "bytes": 326916,
+      "manifest": "patches/series.json",
+      "position": 33,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "a4c5a610fb614e4b6fdb3ca35013ac4e686c8620",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 33
+    },
+    "P34": {
+      "path": "patches/fleet-0034-0d8a572684ac.patch",
+      "sha256": "499a368192c485545d080dbd57312ff904b33ca84f1a1daed3ad72d2bdc3fd67",
+      "bytes": 25268,
+      "manifest": "patches/series.json",
+      "position": 34,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "0d8a572684acf1aafc6c4ed5dd0dc6c1b53f9b86",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A34",
+        "B34",
+        "C34"
+      ],
+      "receipt_position": null
+    },
+    "P35": {
+      "path": "patches/fleet-0035-33089032a4d7.patch",
+      "sha256": "1ed2150180d9124db69bcca2bb06214a476b13f3f4d35f436294868bcea5c16d",
+      "bytes": 6056,
+      "manifest": "patches/series.json",
+      "position": 35,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "33089032a4d78b073a3bf3d26cf9f7baa7494410",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A35",
+        "B35",
+        "C35"
+      ],
+      "receipt_position": null
+    },
+    "P36": {
+      "path": "patches/fleet-0036-85e2fa04bfe3.patch",
+      "sha256": "fa2ce756a43a6b56b0bd5dcc4ea2f3b38f99c5d31dc037c36ee9b98c2c19c359",
+      "bytes": 8194,
+      "manifest": "patches/series.json",
+      "position": 36,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "85e2fa04bfe3ee66b223d7d01fed79a7c0dd63ea",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 36
+    },
+    "P37": {
+      "path": "patches/fleet-0037-8ea68a9676f5.patch",
+      "sha256": "fced51b9165496017876bcbc0b1245fe430cb35e75a2ff538a530632d5268d0f",
+      "bytes": 2203,
+      "manifest": "patches/series.json",
+      "position": 37,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "8ea68a9676f5aa46d1ae1ae66380eac7147402d9",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 37
+    },
+    "P38": {
+      "path": "patches/fleet-0038-2a9658c0e75d.patch",
+      "sha256": "829c68aed0315134537ec46a46c2252ad1ea5f5b8e4d199279b011f87db1bcc7",
+      "bytes": 1523,
+      "manifest": "patches/series.json",
+      "position": 38,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "2a9658c0e75daf0e4e782589468da5aab6a4164d",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A38",
+        "B38",
+        "C38"
+      ],
+      "receipt_position": null
+    },
+    "P39": {
+      "path": "patches/fleet-0039-45928bc65933.patch",
+      "sha256": "24cee9e6afe200af7b9a6e81949cab1080339c3bedb60931e96041e4f459f4e9",
+      "bytes": 22124,
+      "manifest": "patches/series.json",
+      "position": 39,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "45928bc659338f38dec5e3406e12edc649d4d42a",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A39",
+        "B39",
+        "C39"
+      ],
+      "receipt_position": null
+    },
+    "P40": {
+      "path": "patches/fleet-0040-03f32425fcd9.patch",
+      "sha256": "4c8dc2899da14d65b6a1b631dd17359b184141318acdd4af3735824e038799be",
+      "bytes": 2363,
+      "manifest": "patches/series.json",
+      "position": 40,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "03f32425fcd970d25e880c1f28ff76c8f7250ed4",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 40
+    },
+    "P41": {
+      "path": "patches/fleet-0041-26da6e11bf15.patch",
+      "sha256": "8e6fc28050b82d2875e5807ce78ec77cd632dec85dcabd9380bde52c03b12cc1",
+      "bytes": 18347,
+      "manifest": "patches/series.json",
+      "position": 41,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "26da6e11bf15ff73ac9f4d961e2421fdb7993d18",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 41
+    },
+    "P42": {
+      "path": "patches/fleet-0042-56e589f1fe.patch",
+      "sha256": "c9bd9e5ab4080ef30d1fc8686e59094ef7ca4224f6df745bcbe5a67ab32d0c30",
+      "bytes": 2645,
+      "manifest": "patches/series.json",
+      "position": 42,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "56e589f1fe1ee3ffbee245079d05624387dbe916",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 42
+    },
+    "P43": {
+      "path": "patches/fleet-0043-21798e917f.patch",
+      "sha256": "7b327f70b24bcccd5cb28621c5acfed1b5da8f1a8dedca8399e030bb7ee32092",
+      "bytes": 2062,
+      "manifest": "patches/series.json",
+      "position": 43,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "21798e917f56f014d228c9cbb1ca6436db94ebdb",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 43
+    },
+    "P44": {
+      "path": "patches/fleet-0044-111d1b2770.patch",
+      "sha256": "058d1396564034fffd73be082e9390065c8d26ce0693e91b2c9928ca31b9605f",
+      "bytes": 13017,
+      "manifest": "patches/series.json",
+      "position": 44,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "111d1b277087f347611cb45a391451f0e1b2c42a",
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "A44",
+        "B44",
+        "C44"
+      ],
+      "replaced_by": [
+        "A44",
+        "B44",
+        "C44"
+      ],
+      "receipt_position": null
+    },
+    "P45": {
+      "path": "patches/fleet-0045-30b10698a7.patch",
+      "sha256": "8ce516f5c823ddb5e1112cc1a456462dec817beecf0182ead3e259b0e4e7c391",
+      "bytes": 55838,
+      "manifest": "patches/series.json",
+      "position": 45,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "6cec0ff2c6b7d7f2996dcb726f0e318d535ee10e",
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "A45",
+        "B45",
+        "C45"
+      ],
+      "replaced_by": [
+        "A45",
+        "B45",
+        "C45"
+      ],
+      "receipt_position": null
+    },
+    "P46": {
+      "path": "patches/fleet-0046-245883fccb.patch",
+      "sha256": "3261e0f65d228e775ccd0628fe8a17de95d37cb8db3ffc32c9cca1728f44e13e",
+      "bytes": 61750,
+      "manifest": "patches/series.json",
+      "position": 46,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "245883fccb0937162ba456bac120dde2afc1abce",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 46
+    },
+    "P47": {
+      "path": "patches/fleet-0047-c53afc64dd.patch",
+      "sha256": "05b50cd4f697b4e8ddf7d13cdc8d07a313fae9da9b5258f57dd0e9f5900e8e99",
+      "bytes": 31957,
+      "manifest": "patches/series.json",
+      "position": 47,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "c53afc64dd0185cb9f4e7c194cfc2c703012d2d9",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 47
+    },
+    "P48": {
+      "path": "patches/fleet-0048-cabfd63753.patch",
+      "sha256": "9f72cba42a9baa59c3614a64000115b9b6fed5a2315a0657cd0fa59af5434131",
+      "bytes": 29816,
+      "manifest": "patches/series.json",
+      "position": 48,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "cabfd637537d547fddcbbc2a97c3ff86e92db410",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 48
+    },
+    "P49": {
+      "path": "patches/fleet-0049-e98543d17e.patch",
+      "sha256": "890f6ac1d9830661c239bef9c1fea33a294a47a9ec0de268826c2f7bd371e02a",
+      "bytes": 17387,
+      "manifest": "patches/series.json",
+      "position": 49,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "e98543d17e0cb30c6d9276ed3d5ae9334a524a65",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 49
+    },
+    "P50": {
+      "path": "patches/fleet-0050-a0fa90913b.patch",
+      "sha256": "f51835d5ed956440591913f5a491572e2bcf1b473e4459fd11613284a8d7ac1b",
+      "bytes": 61947,
+      "manifest": "patches/series.json",
+      "position": 50,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "a0fa90913bea679758bebdd76838c53e014bd229",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A50",
+        "B50",
+        "C50"
+      ],
+      "receipt_position": null
+    },
+    "P51": {
+      "path": "patches/fleet-0051-a8b27c31d140.patch",
+      "sha256": "94f5721ea38a2215fae115337c0f1b035865ca68d5fd76ab5efc7d8079bf5a60",
+      "bytes": 101712,
+      "manifest": "patches/series.json",
+      "position": 51,
+      "replaces": null,
+      "base": "da7f44c4c8045e6d62991e8b636db2760b6e8bfd",
+      "commit": "a8b27c31d140bd08db5188d1cbce118ca697b41d",
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "A51",
+        "B51",
+        "C51"
+      ],
+      "receipt_position": null
+    },
+    "P52": {
+      "path": "patches/fleet-0052-go-dependency-security-remediation.patch",
+      "sha256": "538e389792df69a441eb8fbb8eebdc5a66e2083958807a1d07956a3430292ff0",
+      "bytes": 24820,
+      "manifest": "compatibility/baseline.json",
+      "position": 1,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C52"
+      ],
+      "receipt_position": 58
+    },
+    "P53": {
+      "path": "patches/fleet-0053-dashboard-dependency-security-remediation.patch",
+      "sha256": "a4d0a95f35ca7970cebddadb53faf7e05e2e04738f9c7a7e44a61d7b4138e183",
+      "bytes": 16892,
+      "manifest": "compatibility/baseline.json",
+      "position": 2,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C53"
+      ],
+      "receipt_position": 59
+    },
+    "P54": {
+      "path": "patches/fleet-0054-remove-legacy-openpgp-dependencies.patch",
+      "sha256": "531417355b4ea7f321cd221ac90092f5267f8c6219d50f588b735e61f80e2c78",
+      "bytes": 15993,
+      "manifest": "compatibility/baseline.json",
+      "position": 3,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C54"
+      ],
+      "receipt_position": 60
+    },
+    "P55": {
+      "path": "patches/fleet-0055-replace-deb-archive-reader.patch",
+      "sha256": "d0b08736d5264954803cf2924aba6faafc23bac44a943e7bfb325086f1c80e6a",
+      "bytes": 7056,
+      "manifest": "compatibility/baseline.json",
+      "position": 4,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C55"
+      ],
+      "receipt_position": 61
+    },
+    "P56": {
+      "path": "patches/fleet-0056-migrate-jose-v4-and-smallstep.patch",
+      "sha256": "d80ebb0160df1ae685bb3063531a3fb45f273d585bba70fa4d1896da6aa598d7",
+      "bytes": 53395,
+      "manifest": "compatibility/baseline.json",
+      "position": 5,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C56"
+      ],
+      "receipt_position": 62
+    },
+    "P57": {
+      "path": "patches/fleet-0057-remove-legacy-docker-module.patch",
+      "sha256": "2af656e82aee218c397e2718beeefc002c07fae49d40278db1c2ead1a280928c",
+      "bytes": 65479,
+      "manifest": "compatibility/baseline.json",
+      "position": 6,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C57"
+      ],
+      "receipt_position": 63
+    },
+    "P58": {
+      "path": "patches/fleet-0058-remove-eslint-browser-crypto-polyfills.patch",
+      "sha256": "cb2bbafed5663bd7aeeafa52fd57e985e1300a7ace93a2151f25c0ce5b3869b1",
+      "bytes": 39479,
+      "manifest": "compatibility/baseline.json",
+      "position": 7,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C58"
+      ],
+      "receipt_position": 64
+    },
+    "P59": {
+      "path": "patches/fleet-0059-preserve-android-policy-scope.patch",
+      "sha256": "4d5d4145ed220a0563032480aa6e08705c255528bdb9de27eb418cc82e409427",
+      "bytes": 4856,
+      "manifest": "compatibility/baseline.json",
+      "position": 8,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [
+        "C59"
+      ],
+      "receipt_position": 65
+    },
+    "P60": {
+      "path": "patches/fleet-0060-preserve-android-policy-update-mask.patch",
+      "sha256": "570a8fd5e412fdbe2c354d67efa5967a75ad89a3dcec442d8d85b0a2120983b6",
+      "bytes": 1501,
+      "manifest": "compatibility/baseline.json",
+      "position": 9,
+      "replaces": null,
+      "base": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 66
+    },
+    "A01": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0001.patch",
+      "sha256": "2d6d96a515b4721e6f36d9264c5a96ae2b7ccb979cdfe96261b284ee676df7b6",
+      "bytes": 932508,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 1,
+      "replaces": "P01",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 1
+    },
+    "A04": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0004.patch",
+      "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+      "bytes": 15890,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 2,
+      "replaces": "P04",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "B04",
+        "C04"
+      ],
+      "same_ordered_edits": [
+        "B04",
+        "C04"
+      ],
+      "replaced_by": [],
+      "receipt_position": 4
+    },
+    "A26": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0026.patch",
+      "sha256": "a239888b2a952e2653521e0b45ba63f3002d056502414870ec5891f32bdab4b1",
+      "bytes": 941054,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 3,
+      "replaces": "P26",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 26
+    },
+    "A34": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0034.patch",
+      "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+      "bytes": 24623,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 4,
+      "replaces": "P34",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "B34",
+        "C34"
+      ],
+      "same_ordered_edits": [
+        "B34",
+        "C34"
+      ],
+      "replaced_by": [],
+      "receipt_position": 34
+    },
+    "A35": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0035.patch",
+      "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+      "bytes": 5368,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 5,
+      "replaces": "P35",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "B35",
+        "C35"
+      ],
+      "same_ordered_edits": [
+        "B35",
+        "C35"
+      ],
+      "replaced_by": [],
+      "receipt_position": 35
+    },
+    "A38": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0038.patch",
+      "sha256": "58c920a670a4f19317f68392f385656b97969ccb8ef0a7e0b9a1ece691acc41c",
+      "bytes": 1497,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 6,
+      "replaces": "P38",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "B38",
+        "C38"
+      ],
+      "replaced_by": [],
+      "receipt_position": 38
+    },
+    "A39": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0039.patch",
+      "sha256": "934d3a7a47c076f6eb6690324af84d60fb0a008790581b12a4cf7121083b2b66",
+      "bytes": 22071,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 7,
+      "replaces": "P39",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 39
+    },
+    "A44": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0044.patch",
+      "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+      "bytes": 13000,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 8,
+      "replaces": "P44",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "B44",
+        "C44"
+      ],
+      "same_ordered_edits": [
+        "P44",
+        "B44",
+        "C44"
+      ],
+      "replaced_by": [],
+      "receipt_position": 44
+    },
+    "A45": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0045.patch",
+      "sha256": "98f6a5775647c217ec7579d500c07dde528502027abcabb1e55e36bd4aea5374",
+      "bytes": 55745,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 9,
+      "replaces": "P45",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "P45",
+        "B45",
+        "C45"
+      ],
+      "replaced_by": [],
+      "receipt_position": 45
+    },
+    "A50": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0050.patch",
+      "sha256": "e824385fc79705bd9aeecdc4cf18eb36430d25ef84b693fbedb46f7ad02aa455",
+      "bytes": 60773,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 10,
+      "replaces": "P50",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "B50",
+        "C50"
+      ],
+      "replaced_by": [],
+      "receipt_position": 50
+    },
+    "A51": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0051.patch",
+      "sha256": "2ef133afef804ada67c1ba118acd4cbda5fe91750ef9b5c19f7ccfccce1f2c87",
+      "bytes": 90447,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 11,
+      "replaces": "P51",
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 51
+    },
+    "AF1": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-reviewed-history.patch",
+      "sha256": "3f3fa9058cdbe3a7b99d8d8fd534787742815bc14530062e22229f87658771cf",
+      "bytes": 21759,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 12,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 52
+    },
+    "AF2": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-profile-fixture.patch",
+      "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+      "bytes": 1232,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 13,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "BF2",
+        "CF2"
+      ],
+      "same_ordered_edits": [
+        "BF2",
+        "CF2"
+      ],
+      "replaced_by": [],
+      "receipt_position": 53
+    },
+    "AF3": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-mobile-heartbeats.patch",
+      "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+      "bytes": 7290,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 14,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "BF3",
+        "CF3"
+      ],
+      "same_ordered_edits": [
+        "BF3",
+        "CF3"
+      ],
+      "replaced_by": [],
+      "receipt_position": 54
+    },
+    "AF4": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-android-enum-fixture.patch",
+      "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+      "bytes": 802,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 15,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "BF4",
+        "CF4"
+      ],
+      "same_ordered_edits": [
+        "BF4",
+        "CF4"
+      ],
+      "replaced_by": [],
+      "receipt_position": 55
+    },
+    "AF5": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-android-version-fallback.patch",
+      "sha256": "019fdbe2391d7d506d1a92d24af58819efef8bb07896f44efefcd383142b703c",
+      "bytes": 1270,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 16,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": 56
+    },
+    "AF6": {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-reset-policy-fixture.patch",
+      "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+      "bytes": 1216,
+      "manifest": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "position": 17,
+      "replaces": null,
+      "base": "7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "commit": null,
+      "same_bytes": [
+        "BF5",
+        "CF5"
+      ],
+      "same_ordered_edits": [
+        "BF5",
+        "CF5"
+      ],
+      "replaced_by": [],
+      "receipt_position": 57
+    },
+    "B01": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0001.patch",
+      "sha256": "2eefe111f49a8021fb644f40bf7011b158202dea3400913bf540baafbd68f6e9",
+      "bytes": 890439,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 1,
+      "replaces": "P01",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B04": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0004.patch",
+      "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+      "bytes": 15890,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 2,
+      "replaces": "P04",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "A04",
+        "C04"
+      ],
+      "same_ordered_edits": [
+        "A04",
+        "C04"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B26": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0026.patch",
+      "sha256": "8ec953383ff6b2d96dc44cce2b5096cd8eb62c969b6ccb22b898e0665f2bf956",
+      "bytes": 941349,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 3,
+      "replaces": "P26",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C26"
+      ],
+      "same_ordered_edits": [
+        "C26"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B34": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0034.patch",
+      "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+      "bytes": 24623,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 4,
+      "replaces": "P34",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "A34",
+        "C34"
+      ],
+      "same_ordered_edits": [
+        "A34",
+        "C34"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B35": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0035.patch",
+      "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+      "bytes": 5368,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 5,
+      "replaces": "P35",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "A35",
+        "C35"
+      ],
+      "same_ordered_edits": [
+        "A35",
+        "C35"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B38": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0038.patch",
+      "sha256": "712f424584399ccdaa44090119f298d5010c84185b205133613902bb42877c3c",
+      "bytes": 1542,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 6,
+      "replaces": "P38",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C38"
+      ],
+      "same_ordered_edits": [
+        "A38",
+        "C38"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B39": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0039.patch",
+      "sha256": "75f328b4b7f0990b10fb9f3c4b79fb9fea2b2170372f9356199c512f65b86991",
+      "bytes": 22188,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 7,
+      "replaces": "P39",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C39"
+      ],
+      "same_ordered_edits": [
+        "C39"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B44": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0044.patch",
+      "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+      "bytes": 13000,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 8,
+      "replaces": "P44",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "A44",
+        "C44"
+      ],
+      "same_ordered_edits": [
+        "P44",
+        "A44",
+        "C44"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B45": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0045.patch",
+      "sha256": "2b3f6434da711a3f23af21e09efa2c45bff7e49fb5ef75cb9a735ae3495abba0",
+      "bytes": 55723,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 9,
+      "replaces": "P45",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C45"
+      ],
+      "same_ordered_edits": [
+        "P45",
+        "A45",
+        "C45"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B50": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0050.patch",
+      "sha256": "58f8726f46a2f9747ed80fcb2386a08d8a6450f3eb9af1098444a579a3557d86",
+      "bytes": 60761,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 10,
+      "replaces": "P50",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C50"
+      ],
+      "same_ordered_edits": [
+        "A50",
+        "C50"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "B51": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0051.patch",
+      "sha256": "2881de3e479f7f6b1ee5bdcf53197286521ef0486eba50aa80a9338c5b1cd975",
+      "bytes": 90092,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 11,
+      "replaces": "P51",
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "C51"
+      ],
+      "same_ordered_edits": [
+        "C51"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF1": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-reviewed-history.patch",
+      "sha256": "7e81d4a2a86224e2f98fbcc5e2a29a01b6b84e90a0143ce77ee3b71524fe1b99",
+      "bytes": 23216,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 12,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "CF1"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF2": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-profile-fixture.patch",
+      "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+      "bytes": 1232,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 13,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "AF2",
+        "CF2"
+      ],
+      "same_ordered_edits": [
+        "AF2",
+        "CF2"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF3": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-mobile-heartbeats.patch",
+      "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+      "bytes": 7290,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 14,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "AF3",
+        "CF3"
+      ],
+      "same_ordered_edits": [
+        "AF3",
+        "CF3"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF4": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-android-enum-fixture.patch",
+      "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+      "bytes": 802,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 15,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "AF4",
+        "CF4"
+      ],
+      "same_ordered_edits": [
+        "AF4",
+        "CF4"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF5": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-reset-policy-fixture.patch",
+      "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+      "bytes": 1216,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 16,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "AF6",
+        "CF5"
+      ],
+      "same_ordered_edits": [
+        "AF6",
+        "CF5"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF6": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-android-app-reconcile.patch",
+      "sha256": "2d1b671138a1fe429cc90f8885b8e8a1aa2a74b06993b623759de7e5553def90",
+      "bytes": 19092,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 17,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "CF6"
+      ],
+      "same_ordered_edits": [
+        "CF6"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF7": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-backend-fixtures.patch",
+      "sha256": "d4088709e6ea705489bed998c2671b618b3eabf35a949d43ee3e754dd17483bb",
+      "bytes": 4779,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 18,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [
+        "CF7"
+      ],
+      "same_ordered_edits": [
+        "CF7"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "BF8": {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-relay-test.patch",
+      "sha256": "e44d56cf3bb532e6e040bd7109d20c34ff45ac8812696c1a54e7e3f9f4e5df6f",
+      "bytes": 2586,
+      "manifest": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "position": 19,
+      "replaces": null,
+      "base": "5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "CF8"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C01": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0001.patch",
+      "sha256": "2729e07232bb31ba37f6834f73ef7a2c7a5c39150e434539f4a5e7f536770f4e",
+      "bytes": 890412,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 1,
+      "replaces": "P01",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C04": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0004.patch",
+      "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+      "bytes": 15890,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 2,
+      "replaces": "P04",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "A04",
+        "B04"
+      ],
+      "same_ordered_edits": [
+        "A04",
+        "B04"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C26": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0026.patch",
+      "sha256": "8ec953383ff6b2d96dc44cce2b5096cd8eb62c969b6ccb22b898e0665f2bf956",
+      "bytes": 941349,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 3,
+      "replaces": "P26",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B26"
+      ],
+      "same_ordered_edits": [
+        "B26"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C34": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0034.patch",
+      "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+      "bytes": 24623,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 4,
+      "replaces": "P34",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "A34",
+        "B34"
+      ],
+      "same_ordered_edits": [
+        "A34",
+        "B34"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C35": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0035.patch",
+      "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+      "bytes": 5368,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 5,
+      "replaces": "P35",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "A35",
+        "B35"
+      ],
+      "same_ordered_edits": [
+        "A35",
+        "B35"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C38": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0038.patch",
+      "sha256": "712f424584399ccdaa44090119f298d5010c84185b205133613902bb42877c3c",
+      "bytes": 1542,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 6,
+      "replaces": "P38",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B38"
+      ],
+      "same_ordered_edits": [
+        "A38",
+        "B38"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C39": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0039.patch",
+      "sha256": "75f328b4b7f0990b10fb9f3c4b79fb9fea2b2170372f9356199c512f65b86991",
+      "bytes": 22188,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 7,
+      "replaces": "P39",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B39"
+      ],
+      "same_ordered_edits": [
+        "B39"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C44": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0044.patch",
+      "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+      "bytes": 13000,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 8,
+      "replaces": "P44",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "A44",
+        "B44"
+      ],
+      "same_ordered_edits": [
+        "P44",
+        "A44",
+        "B44"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C45": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0045.patch",
+      "sha256": "2b3f6434da711a3f23af21e09efa2c45bff7e49fb5ef75cb9a735ae3495abba0",
+      "bytes": 55723,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 9,
+      "replaces": "P45",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B45"
+      ],
+      "same_ordered_edits": [
+        "P45",
+        "A45",
+        "B45"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C50": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0050.patch",
+      "sha256": "58f8726f46a2f9747ed80fcb2386a08d8a6450f3eb9af1098444a579a3557d86",
+      "bytes": 60761,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 10,
+      "replaces": "P50",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B50"
+      ],
+      "same_ordered_edits": [
+        "A50",
+        "B50"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C51": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0051.patch",
+      "sha256": "2881de3e479f7f6b1ee5bdcf53197286521ef0486eba50aa80a9338c5b1cd975",
+      "bytes": 90092,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 11,
+      "replaces": "P51",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "B51"
+      ],
+      "same_ordered_edits": [
+        "B51"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF1": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-reviewed-history.patch",
+      "sha256": "1f8d74712293f9e9e4ad8b7879ea05a74d1c8f9d26d7545bd2e921df6025bd85",
+      "bytes": 23215,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 12,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "BF1"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF2": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-profile-fixture.patch",
+      "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+      "bytes": 1232,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 13,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "AF2",
+        "BF2"
+      ],
+      "same_ordered_edits": [
+        "AF2",
+        "BF2"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF3": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-mobile-heartbeats.patch",
+      "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+      "bytes": 7290,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 14,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "AF3",
+        "BF3"
+      ],
+      "same_ordered_edits": [
+        "AF3",
+        "BF3"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF4": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-android-enum-fixture.patch",
+      "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+      "bytes": 802,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 15,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "AF4",
+        "BF4"
+      ],
+      "same_ordered_edits": [
+        "AF4",
+        "BF4"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF5": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-reset-policy-fixture.patch",
+      "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+      "bytes": 1216,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 16,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "AF6",
+        "BF5"
+      ],
+      "same_ordered_edits": [
+        "AF6",
+        "BF5"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF6": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-android-app-reconcile.patch",
+      "sha256": "2d1b671138a1fe429cc90f8885b8e8a1aa2a74b06993b623759de7e5553def90",
+      "bytes": 19092,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 17,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "BF6"
+      ],
+      "same_ordered_edits": [
+        "BF6"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF7": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-backend-fixtures.patch",
+      "sha256": "d4088709e6ea705489bed998c2671b618b3eabf35a949d43ee3e754dd17483bb",
+      "bytes": 4779,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 18,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [
+        "BF7"
+      ],
+      "same_ordered_edits": [
+        "BF7"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF8": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-relay-test.patch",
+      "sha256": "7c511d0f732b7695baae8136a8185205232d8e6bf25db7a9a229d953b0c2ff6e",
+      "bytes": 2586,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 19,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [
+        "BF8"
+      ],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C52": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0052.patch",
+      "sha256": "8cb4c51be4df61ec6c013b10cd4b1f567be11b1c2893ef8169fe9bfa19e9ab7c",
+      "bytes": 31758,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 20,
+      "replaces": "P52",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C53": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0053.patch",
+      "sha256": "215152c963839ae2229b662f1d91d955145de2a4d7157deb6a493926eb04c65f",
+      "bytes": 12312,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 21,
+      "replaces": "P53",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C54": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0054.patch",
+      "sha256": "89b46307afa93a68b07360863cdcabe07e0bc862be0358d5444109ca842976ca",
+      "bytes": 18387,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 22,
+      "replaces": "P54",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C55": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0055.patch",
+      "sha256": "8a04c686e8bb3757402051f08f492a50eacb3abb3d5a7760fad051a1d66d19b8",
+      "bytes": 6376,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 23,
+      "replaces": "P55",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C56": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0056.patch",
+      "sha256": "ab8a8c286db57bb802fd2ec6a951d184aad602b6d74942210997161761e06554",
+      "bytes": 44659,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 24,
+      "replaces": "P56",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C57": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0057.patch",
+      "sha256": "cac1d734f2afd651247072862af7963044dadcbb13b2727f762d87d75aa6c9e2",
+      "bytes": 71980,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 25,
+      "replaces": "P57",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C58": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0058.patch",
+      "sha256": "19fabb14a6375cbae8d5cf6319e99bf0a4ba5734abc444d7c2cc47ae125e0964",
+      "bytes": 39982,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 26,
+      "replaces": "P58",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "C59": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0059.patch",
+      "sha256": "c63f7e38780b1e48b1464ad7e45c84f3fcf79bdc2ed5d6f582f8506bce5772b9",
+      "bytes": 5009,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 27,
+      "replaces": "P59",
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    },
+    "CF9": {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/dashboard-tests.patch",
+      "sha256": "b5eb668de095c8ba91764c5b1538ca30dcecccf9c56949b3a4803d825051bccd",
+      "bytes": 2483,
+      "manifest": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "position": 28,
+      "replaces": null,
+      "base": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "commit": null,
+      "same_bytes": [],
+      "same_ordered_edits": [],
+      "replaced_by": [],
+      "receipt_position": null
+    }
+  }
+}

@@ -1,0 +1,38 @@
+# Regression and acceptance matrix
+
+All cases are planned. Use the same clean v4.96.0 and candidate fixtures for native comparisons. Join each row to all inputs in the [feature map](feature-map.md) and their historical test files and changed test declarations in [the ledger](patch-ledger.json) and [evidence](source-evidence.json). Empty test lists mean the input itself supplies no test path. Require a dedicated case even when historical tests exist.
+
+| Test | Fixture, stimulus and required observation |
+|---|---|
+| TE | Race duplicate bootstrap/enroll and deletion across token reservation, host creation and lost response. One live mapping and recoverable credential, revoked device denied after delete. Verify QR download digest. |
+| TH | Drop response after commit, repeat command UUID with mixed file results and omit baseline sections. One terminal effect, accepted sections retained, mismatches request full inventory. |
+| TA | Use global admin and maintainer, denied team and observer catalog writes, wrong-device download, interrupted resume and superseded host action. Exact digest and one intended package state, no Library call. |
+| TM | Compare list, detail and count across two teams and page boundaries. Refresh clock offline, restore fresh heartbeat. Unknown differs from false, no stale success or unauthorized count. |
+| TR | Exercise start, placeholder, rotation, input, denied capture, stop and reconnect during concurrent writes. One active slot, ordered frames, no stale token access, leaked peers or ACK prerequisite. |
+| TU | Cold load prefixed deep links, expired session and stale chunk then retry. Verify SPA and native MFA, role menus, no duplicate mounts or denied API success. |
+| TV | Deliver duplicate Pub/Sub and partial imports beside DPC, change team and Play install mode. One correct native assignment and policy, no cross-provider writes, default and zero-touch flows preserved. |
+| TD | Test empty, gap, changed digest and orphan snapshots. Fail mid-DDL and restore. Reject ambiguous states, prove matched rows, identities, journal sets and artifact hashes before reopening. |
+| TN | Restore legacy rows and delete host. Verify approved retention or quarantine, zero active surfaces, processing or unintended cascades. |
+| TX | Compare pinned and proposed module graphs, frozen frontend resolution, lint aliases, SAML, JOSE vectors, RPM and deb metadata. Reject invalid archives and policy expansions. Require reviewed dependency and advisory delta. |
+| TL | Compare missing, invalid, expired and authorized keys against clean Fleet. Assert matching server, direct route and UI decisions for every tier and role. |
+| TK | Test existing kiosk recovery and passcode status with stale capability evidence and denied operator. No new start or passcode action surfaced. Verify recovery after offline retry. |
+| TP | Exercise Brave coexistence, keyguard flags, strict reset booleans and conflicting settings. Reject invalid profiles. Require current DPM read-back before verified state after retry. |
+| TC | Verify authorized settings and target proof with experimental fixtures. Reject tampered or stale envelopes. Interrupted handoff preserves prior identity and server until confirmed. |
+| TF | Expire grant during transfer, duplicate request ID, interrupt ZIP and resume ranges. Verify hash, offset, cache isolation, bounded queue, audit and zero post-revocation bytes. |
+| TW | Disconnect all 600 clients, rotate leases and reconnect together. Durable queue drains without lost accepted commands, unbounded growth or cross-device delivery. |
+| TS | Exercise overlapping boundaries, expiry, offline fallback, stale nonce and per-device exception. One valid whole profile per state, consistent checksum and deterministic recovery. |
+| TZ | Inspect tracked files and runtime inventory. No proxy service or generated chunks tracked. Verify platform ignore rules after activation. |
+
+## Mandatory variants and evidence
+
+For every applicable row, run a permitted case and a denied case with a wrong team, expired credential, disallowed tier or invalid input. Repeat after timeout, concurrent duplicate and injected failure, then recover with and without process restart. Expect no unauthorized disclosure or state change, no extra committed effect and a consistent result or explicit quarantine. For read-only views require stable scope and ordering. For tooling repeat from clean inputs and reject drift. Record response status, normalized payload, state delta, audit correlation and resource cleanup. Redact secrets and personal data.
+
+Use Go unit, race and integration fixtures, frontend component and asset tests, MySQL recovery snapshots and physical v151 trials as appropriate. Reuse assertions such as P14 TestTransitionBindsTheSessionUUIDIntoTheWhereClause, P16 TestReconcileReclaimsAStaleConnectingSession, P25 TestBrowserAppEvidenceRequiresActualDPMReadback, P29 TestFourPolicyReadbackContract and P50 TestAndroidMonitoringHostDataPreservesUnknownAndFalse. Compare with native TestReconcileAndroidApps and TestBatchAndroidApps. Report fixture provenance, commit/tree, environment, expected versus actual outcome and reviewer. Require every applicable assertion to pass. Document historical results separately from new runs.
+
+Missing fixtures include a sanitized representative journal and matched backup, authorized role and license combinations, real signed-device exchanges across supported OEMs and management modes, and a reference workload. Data owner sets retention and recovery objectives. Security approves lease and revocation limits. Platform owner approves latency, error, resource and drain thresholds before tests. Unset thresholds block acceptance.
+
+## TW and TH load gate
+
+`HeartbeatService.kt:104,145–154,333–341` in the [client analysis](../phase-1/dpc-v151-compatibility.md) indicates persistent 5–6 second successful idle polling during unhealthy wake. **600 / 6 to 600 / 5 gives 100–120 requests/s**, a source estimate only. A slower server interval cannot guarantee bounded fallback. Preserve durable work and prioritize results under pressure. Require bounded connection pools, queues, payloads, per-device concurrency and retry budgets, with observable overload and no acknowledgment before commit.
+
+Follow the [outage protocol](../phase-1/test-strategy.md#widespread-wake-outage-acceptance). Compare healthy 600-device operation with total wake loss for at least two inventory periods at both rates, synchronized recovery, an HTTPS failure window and concurrent full inventory, commands, sessions and file work. Measure interarrival, p95/p99 latency, errors, CPU, memory, DB wait/locks, backlog, reconnect peaks, drain and physical-device battery separately. No lost accepted work, duplicate effects or unbounded queue growth. Do not equate synthetic traffic with device observations.

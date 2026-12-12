@@ -1,0 +1,86 @@
+{
+  "scope": "phase-0-read-only-evidence",
+  "path_base": "../../../fleet-old-resourse",
+  "patch_files_verified": 124,
+  "patch_files_missing_unlisted_or_hash_mismatched": 0,
+  "sources": [
+    {
+      "path": "patches/series.json",
+      "sha256": "81b9a27806ba6dd45c4155cd9ccb49a27d9dc6eaeb93844e9e5371e4dadc3c1d",
+      "entries_field": "patches",
+      "patch_directory": "patches",
+      "count": 51
+    },
+    {
+      "path": "compatibility/baseline.json",
+      "sha256": "657da1222f43b816de7a205f9d2994309ee8ed076c877e90068dbfb0604b217d",
+      "entries_field": "security_patches",
+      "patch_directory": "patches",
+      "count": 9
+    },
+    {
+      "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "sha256": "f72e3d02b27d10acb5b167b5dfa5d11beeec7bca319c0f9ace70817f387d6ad3",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f",
+      "count": 17,
+      "replacement_count": 11,
+      "followup_count": 6
+    },
+    {
+      "path": "compatibility/7e7d17b75abd7a81f8320ca75531b47f0933bc1b/series.json",
+      "sha256": "121905bd9297e9e6b0129ff4e9a4d66ca85cdc07325f3f3014fd15e1a609d683",
+      "reuse_inputs": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/series.json",
+      "count": 0
+    },
+    {
+      "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/series.json",
+      "sha256": "7a7398f83987875fbf8e5511825ed8a5f7af07935f0184f076317fb6be8dd4eb",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d",
+      "count": 19,
+      "replacement_count": 11,
+      "followup_count": 8
+    },
+    {
+      "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/series.json",
+      "sha256": "ce1978e844465604e9d6d55cfdc32d5e84129590908765c3dbfb4ae414dd3ae0",
+      "entries_field": "patches",
+      "patch_directory": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+      "count": 28,
+      "replacement_count": 19,
+      "followup_count": 9
+    }
+  ],
+  "archive": {
+    "matching_patch_copies": 334,
+    "go_sdk_patch_files": 9,
+    "review_diffs_directory": ".state/android-v1-validation/tmp/v4941-evidence",
+    "review_diffs": {
+      "all-security-go-jose-step-mod-review.diff": "7be88833676f1b78f8e0f8ce2f124bec005e25d89de3f18040f73634d1162183",
+      "completion-deb-size-review.diff": "9c48afd4c6e06b46ef2b7052920021c0bc6e7ccc3ede7240f523d9be5dd40712",
+      "completion-go-compat-review.diff": "dab2f7d60325a43d35c1874fba7772bd00f380e2dde761709ed41eab3a131591",
+      "completion-go-review-consideration.diff": "3a6e1e49837cbe8afaa4f6fb1673ed23e554a09613c297af62cd75da2dfd0419",
+      "completion-yarn-review-consideration.diff": "ebe958632bed509cb3fc1e96989146061669cd342ccbb4e16a86eff873e8b300",
+      "integrated-openpgp-v86-review.diff": "5ac6891016344a1357e7e1343d7a2e6b04cd541083803f7dc7ee6e4c6c235ad7",
+      "integrated-test-tmp/remaining/54.diff": "a25c45386117859e17ef2fea4536300858388facc71f8ce10aaadc7bed373275",
+      "integrated-test-tmp/remaining/55.diff": "fed3f4ceb37472ca3c5bc22a39c7a9d2de63200a564f1efab43de26752330554"
+    }
+  },
+  "effective_baseline_evidence": {
+    "version": "v4.94.1",
+    "official_commit": "7e7d17b75abd7a81f8320ca75531b47f0933bc1b",
+    "official_tree": "95fe27e2ae65107b2abefa1c761f180632d618a1",
+    "custom_commit": "f71cb963f40c393d03d8851c710610262048e1cd",
+    "custom_tree": "3581cdec039730eaa0ec3c4415e58b5d97cec33f",
+    "order_source": ".state/workspaces/20261211144641-658582/patch-replay.json",
+    "entries_field": "effective_stack.entries",
+    "results_field": "replayed",
+    "effective_stack_sha256": "ef3745c6f669d120b9a42e8f9506be2f9ae2ceda32db89aa7ea3dd2a8e5dcfd2",
+    "numbered_originals_applied": 49,
+    "replaced_slots": [1, 4, 26, 34, 35, 38, 39, 44, 45, 50, 51],
+    "ordered_followup_count": 6,
+    "effective_entry_count": 66,
+    "fresh_replay_run": false
+  }
+}

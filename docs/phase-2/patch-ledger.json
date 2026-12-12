@@ -1,0 +1,5808 @@
+{
+  "P01": {
+    "path": "patches/fleet-0001-7332e4f1efa0.patch",
+    "sha256": "dba0999ed0645695ed0c1bf8c6b90b2e8d26e7a8f445eb43d751afdbe0a92536",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Split provider, host persistence, worker, remote sessions and UI from tier mutations. Quarantine licensing changes.",
+    "confidence": "high",
+    "reviewer": "Licensing",
+    "depends_on": [],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW",
+      "E": "REFACTOR",
+      "H": "REFACTOR",
+      "A": "REFACTOR",
+      "M": "REFACTOR",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR",
+      "D": "REFACTOR",
+      "N": "BLOCKED",
+      "X": "REFACTOR",
+      "K": "REFACTOR",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "L": "unchanged Fleet",
+      "E": "android + adapters/identity",
+      "H": "android",
+      "A": "apk-management + dashboard",
+      "M": "monitoring + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet",
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only",
+      "X": "build and upstream review",
+      "K": "policies + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9",
+      "IL"
+    ],
+    "tests": [
+      "TL",
+      "TE",
+      "TH",
+      "TA",
+      "TM",
+      "TR",
+      "TU",
+      "TV",
+      "TD",
+      "TN",
+      "TX",
+      "TK",
+      "TP"
+    ],
+    "test_files": [
+      "cmd/fleet/http_middleware_test.go",
+      "frontend/components/AddHostsModal/AddHostsModal.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/android_dpc_notifications_test.go",
+      "server/datastore/mysql/hosts_hostrefs_test.go",
+      "server/datastore/mysql/hosts_test.go",
+      "server/datastore/mysql/migrations/tables/20260917175616_AddAndroidDPCAppAssignments_test.go",
+      "server/datastore/mysql/migrations/tables/20261006000000_AddAndroidDPCRemoteSessions_test.go",
+      "server/mdm/android/dpc/service/notifications_access_test.go",
+      "server/mdm/android/dpc/service/notifications_delete_test.go",
+      "server/mdm/android/dpc/service/notifications_dismiss_test.go",
+      "server/mdm/android/dpc/service/notifications_read_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/passcode_test.go",
+      "server/mdm/android/dpc/service/remote_sessions_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/unlock_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/mdm/android/service/import_devices_test.go",
+      "server/mdm/android/service/pubsub_partial_enrollment_test.go",
+      "server/service/frontend_test.go",
+      "server/service/integration_android_software_test.go",
+      "server/service/integration_mdm_setup_experience_test.go",
+      "server/worker/software_worker_test.go"
+    ],
+    "official_before_after_total": [
+      121,
+      0,
+      302
+    ]
+  },
+  "P02": {
+    "path": "patches/fleet-0002-23d6c77baff6.patch",
+    "sha256": "780a434289c2600bbc8d6228a928df6747a13e318f28a487ee35e195c9aafbf0",
+    "primary": "EXTRACT",
+    "rationale": "Isolate frame worker, coordinate transforms and typed session client.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      5
+    ]
+  },
+  "P03": {
+    "path": "patches/fleet-0003-ea261659111f.patch",
+    "sha256": "3840eee101598c5b8f0d48e10e73bb8698042ab72dad8bde19ba9fc9f5ac8d33",
+    "primary": "REFACTOR",
+    "rationale": "Separate viewer lifecycle and worker packaging from lazy route wiring.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P02"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR",
+      "TU"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts"
+    ],
+    "official_before_after_total": [
+      4,
+      0,
+      23
+    ]
+  },
+  "P04": {
+    "path": "patches/fleet-0004-248a3814bf3b.patch",
+    "sha256": "372dd92b35bf78b41b6bdd8c5e08d09bed1bb8b06b2b369afe9035a5d4b9bdd3",
+    "primary": "KEEP",
+    "rationale": "Retain only host action and router mounts. Move capability checks and APK client out.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "KEEP",
+      "R": "REFACTOR",
+      "A": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "U": "dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "A": "apk-management + dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TU",
+      "TR",
+      "TA",
+      "TK"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      13
+    ]
+  },
+  "P05": {
+    "path": "patches/fleet-0005-34c5ab4c428f.patch",
+    "sha256": "7b16a8e96803b8ee7390d905d1df1440427bdc5c63065a299a547c2a1cf91faf",
+    "primary": "BLOCKED",
+    "rationale": "Development proxy listener excluded. Reopen only on owner scope change.",
+    "confidence": "high",
+    "reviewer": "Platform",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "Z": "BLOCKED"
+    },
+    "targets": {
+      "Z": "future local build rules only"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TZ"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "P06": {
+    "path": "patches/fleet-0006-4b7942cc2142.patch",
+    "sha256": "9e72e112254a10638817db6f02724b501b06c41dadf12a87d1593a2d5c4401c8",
+    "primary": "EXTRACT",
+    "rationale": "Preserve pre-upgrade token rejection and binary header parsing in gateway.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      8
+    ]
+  },
+  "P07": {
+    "path": "patches/fleet-0007-bf1751ea3f1b.patch",
+    "sha256": "7b0fba2b0ba9b37f6185217626a29333223f6f63fe6f43a485df967464666ba6",
+    "primary": "EXTRACT",
+    "rationale": "Normalize numeric viewer host parameter before session lookup.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      7
+    ]
+  },
+  "P08": {
+    "path": "patches/fleet-0008-3502b86b2cbf.patch",
+    "sha256": "4e4c9e1789560f4a947653bb5691753ff60c4819028da41789f44e1d33af58f6",
+    "primary": "REFACTOR",
+    "rationale": "Couple renewal eligibility and positive TTL to authoritative state. Surface failures in viewer.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P03",
+      "P06"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/datastore/mysql/android_dpc_remote_sessions_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      5
+    ]
+  },
+  "P09": {
+    "path": "patches/fleet-0009-8fd333d48892.patch",
+    "sha256": "45959977efba5d1f7837bcdd8ddda9b68eec3f553eb5712e0d831f293c4fe712",
+    "primary": "REFACTOR",
+    "rationale": "Separate origin resolution from guarded session transition SQL.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P08"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/gatewaySocketBase.tests.ts",
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      13
+    ]
+  },
+  "P10": {
+    "path": "patches/fleet-0010-143b6b140537.patch",
+    "sha256": "3202185b5f50b8aeaa69f361d8807d4dac4f225df67af94b2c842d44ba788fb9",
+    "primary": "EXTRACT",
+    "rationale": "Test the actual gateway mux and control handler registration.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P09"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      10
+    ]
+  },
+  "P11": {
+    "path": "patches/fleet-0011-90576460dae7.patch",
+    "sha256": "348a6383a799c80e96dd83453dcff6f6785a438021c094d823454443a7d76281",
+    "primary": "REFACTOR",
+    "rationale": "Define platform ignores for orphan webpack chunks only after repository creation.",
+    "confidence": "medium",
+    "reviewer": "Platform",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "Z": "REFACTOR"
+    },
+    "targets": {
+      "Z": "future local build rules only"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TZ"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      1,
+      0,
+      1
+    ]
+  },
+  "P12": {
+    "path": "patches/fleet-0012-aaaeb76c8180.patch",
+    "sha256": "5f172bf59df12393a8e7dbe64dc7f5c2f2b15ea9c3a8f9ac497171fa1455ef9e",
+    "primary": "REFACTOR",
+    "rationale": "Split placeholder handling, guarded start timestamp and reclaim logic.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P09",
+      "P10"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/frameHeader.tests.ts",
+      "server/mdm/android/dpc/remote/gateway_test.go",
+      "server/mdm/android/dpc/service/remote_sessions_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      17
+    ]
+  },
+  "P13": {
+    "path": "patches/fleet-0013-40393abd4210.patch",
+    "sha256": "bb65a6c567acc5f3b94532909bdc7c1c0c83229e464536e9a333562bf51e4db4",
+    "primary": "REFACTOR",
+    "rationale": "Keep nullable revoked digests aligned with selection and expiry semantics.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P12"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/datastore/mysql/android_dpc_remote_sessions_test.go",
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      7
+    ]
+  },
+  "P14": {
+    "path": "patches/fleet-0014-321ae43db4ca.patch",
+    "sha256": "10918a8128f22c1f09caafd6640d71ae476fb6777ff4f5c9b945d8251feb30ca",
+    "primary": "EXTRACT",
+    "rationale": "Move transition argument ordering and UUID predicate regression together.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P13"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/datastore/mysql/android_dpc_remote_sessions_transition_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      2
+    ]
+  },
+  "P15": {
+    "path": "patches/fleet-0015-97354ee05528.patch",
+    "sha256": "28b1f1784768b129e9b969dee8388e484a87d1d0e1957d00b12ced817433cad3",
+    "primary": "REFACTOR",
+    "rationale": "Separate peer claims, metrics and terminal state polling from durable decisions.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P14"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      20
+    ]
+  },
+  "P16": {
+    "path": "patches/fleet-0016-eff93a9bef3f.patch",
+    "sha256": "3969c5f57c239831f48d44ea94c219a0d4980dc2a35c9164cb6b6abb47a963ae",
+    "primary": "EXTRACT",
+    "rationale": "Preserve stale connecting reclamation test. Drop incidental formatting from feature scope.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P15"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR",
+      "TK"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/reconcile_stale_connecting_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/unlock_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      6
+    ]
+  },
+  "P17": {
+    "path": "patches/fleet-0017-b684a910c2ec.patch",
+    "sha256": "c7789f1b1d768d4a0255f319fb2140ab9eee399baa4d3c2698d41a16a6e0936f",
+    "primary": "EXTRACT",
+    "rationale": "Preserve single resume across viewer remounts.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P15"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      10
+    ]
+  },
+  "P18": {
+    "path": "patches/fleet-0018-6c1c631a0ee1.patch",
+    "sha256": "d835020ae3b1c2f897b079e1d8e640246a3fa47c8eb9d77592e5da0f8c8e2daf",
+    "primary": "EXTRACT",
+    "rationale": "Preserve placeholder sequence treatment across viewer and wire contract.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P12",
+      "P17"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "P19": {
+    "path": "patches/fleet-0019-2aa5f4ad3a65.patch",
+    "sha256": "0748696bd77f241e1f8a3340d0f7a2804557a61ccdb3b4d88e4bee4b56fe5a50",
+    "primary": "EXTRACT",
+    "rationale": "Isolate zoom and wheel handling with coordinate tests.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P18"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      8
+    ]
+  },
+  "P20": {
+    "path": "patches/fleet-0020-12712adffaf3.patch",
+    "sha256": "48dfacc5e5ca4264f71238bfa8f7542e82d427ddba16ac49f78c7f9a388b4295",
+    "primary": "EXTRACT",
+    "rationale": "Keep keyboard translation, pointer gestures and worker lifecycle together.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P19"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/keyboardInput.tests.ts",
+      "frontend/test/test-setup.ts"
+    ],
+    "official_before_after_total": [
+      1,
+      0,
+      30
+    ]
+  },
+  "P21": {
+    "path": "patches/fleet-0021-172ebada9af6.patch",
+    "sha256": "c92ef594a2124b0a29dcf521b7f8121d8ef8c2dc3db046ff799696b72523657a",
+    "primary": "BLOCKED",
+    "rationale": "ACK UI and connection changes reversed by P22. Require new protocol evidence and owner approval to revive.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P20"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "BLOCKED"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      17
+    ]
+  },
+  "P22": {
+    "path": "patches/fleet-0022-bf83ecde9e5d.patch",
+    "sha256": "ef5254135d916dc1118434b5eaf10c3f2c7f8df692355a6d81122176adc39264",
+    "primary": "REFACTOR",
+    "rationale": "Retain reversal as negative regression. Test write safety separately without restoring ACK dependency.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P21"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "R": "REFACTOR"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      17
+    ]
+  },
+  "P23": {
+    "path": "patches/fleet-0023-25763c7d63a3.patch",
+    "sha256": "5e518c613e7737b5d953deea433c7eb7006eac10735ed42dffa38a15938d531d",
+    "primary": "REFACTOR",
+    "rationale": "Separate signed handoff presentation from import and partial Pub/Sub enrollment fixtures.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "C": "REFACTOR",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "C": "android + dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TC",
+      "TV"
+    ],
+    "test_files": [
+      "server/mdm/android/service/import_devices_test.go",
+      "server/mdm/android/service/pubsub_partial_enrollment_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      3
+    ]
+  },
+  "P24": {
+    "path": "patches/fleet-0024-b1486ecb990e.patch",
+    "sha256": "065c5e002abebb38a90d7fc5971a3edd29df611a22276db79ba6c12e0674da21",
+    "primary": "REFACTOR",
+    "rationale": "Separate keyguard flag parsing from native AMAPI normalization.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "P": "REFACTOR",
+      "V": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TP",
+      "TV",
+      "TK"
+    ],
+    "test_files": [
+      "server/fleet/android_keyguard_test.go",
+      "server/mdm/android/dpc/service/keyguard_profiles_test.go",
+      "server/mdm/android/service/keyguard_profiles_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "P25": {
+    "path": "patches/fleet-0025-12eb085c0632.patch",
+    "sha256": "144b33d0b17eb4e9e6591f2eea4574639f2abb890d7cec3138efcf9d146fb1e8",
+    "primary": "EXTRACT",
+    "rationale": "Preserve Brave schema, package coexistence and actual device read-back tests.",
+    "confidence": "high",
+    "reviewer": "Policy",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "P": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TP",
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_brave_browser_test.go",
+      "server/fleet/android_package_coexistence_test.go",
+      "server/mdm/android/dpc/service/browser_app_contract_test.go",
+      "server/mdm/android/dpc/service/browser_verification_pending_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "P26": {
+    "path": "patches/fleet-0026-d2ea0b32f453.patch",
+    "sha256": "8fe7a99e9c39434171d8d3cefedcfde6a7a6b9e46de3f649b045ef00e40407fe",
+    "primary": "REFACTOR",
+    "rationale": "Split grants, file operations, touch control, kiosk ordering, signed config, profile and historical schema edits.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P20",
+      "P23",
+      "P24",
+      "P25"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "REFACTOR",
+      "K": "REFACTOR",
+      "C": "EXTRACT",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "A": "EXTRACT",
+      "D": "REFACTOR",
+      "H": "REFACTOR",
+      "V": "REFACTOR",
+      "S": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies",
+      "K": "policies + dashboard",
+      "C": "android + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "A": "apk-management + dashboard",
+      "D": "custom schema migrator + recovery tooling",
+      "H": "android",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TP",
+      "TK",
+      "TC",
+      "TR",
+      "TU",
+      "TA",
+      "TD",
+      "TH",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/components/DpcServerConfig/DpcServerConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/FileExplorer.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/kiosk.tests.ts",
+      "server/datastore/mysql/android_dpc_apply_profile_claim_test.go",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/android_dpc_file_requests_test.go",
+      "server/datastore/mysql/android_test.go",
+      "server/datastore/mysql/software_test.go",
+      "server/fleet/android_browser_app_test.go",
+      "server/fleet/android_kiosk_test.go",
+      "server/fleet/android_test.go",
+      "server/mdm/android/dpc/config_update_keys_test.go",
+      "server/mdm/android/dpc/config_update_test.go",
+      "server/mdm/android/dpc/remote/gateway_test.go",
+      "server/mdm/android/dpc/service/brave_browser_contract_test.go",
+      "server/mdm/android/dpc/service/config_update_test.go",
+      "server/mdm/android/dpc/service/file_requests_test.go",
+      "server/mdm/android/dpc/service/kiosk_reporting_test.go",
+      "server/mdm/android/dpc/service/kiosk_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/remote_gateway_url_test.go",
+      "server/mdm/android/dpc/service/results_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/side_effects_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/service/frontend_test.go"
+    ],
+    "official_before_after_total": [
+      15,
+      4,
+      271
+    ]
+  },
+  "P27": {
+    "path": "patches/fleet-0027-e7feca50b337.patch",
+    "sha256": "0211363c3fa0175cbc09b4fe373cfc4021d504783c43d6720e58f870b609e5cd",
+    "primary": "REFACTOR",
+    "rationale": "Keep transfer queue and progress accounting separate from root template changes.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TF",
+      "TU"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      3
+    ]
+  },
+  "P28": {
+    "path": "patches/fleet-0028-4c973ed03c13.patch",
+    "sha256": "3d2d22ab0c0d6a8f794fb0589b6103651ff04e126dde878ea68a63e284e5facb",
+    "primary": "REFACTOR",
+    "rationale": "Re-home file audit under custom journal. Timestamp precedes grants despite later patch position.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "REFACTOR",
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TD"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "P29": {
+    "path": "patches/fleet-0029-80032ca1baf4.patch",
+    "sha256": "1958321b8ed9638d2f1c5942cb9f4951e45129671826f8da35065db0ad596a7a",
+    "primary": "EXTRACT",
+    "rationale": "Separate explorer state from stale or incomplete policy evidence rejection tests.",
+    "confidence": "high",
+    "reviewer": "Files",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "EXTRACT",
+      "H": "EXTRACT"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies",
+      "H": "android"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TF",
+      "TP",
+      "TH"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/policy_verification_test.go",
+      "server/mdm/android/dpc/service/profiles_contract_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      3
+    ]
+  },
+  "P30": {
+    "path": "patches/fleet-0030-73ce04fd758d.patch",
+    "sha256": "09c91b9931f7ffa95e18d9b06ed3d4b462bb6d29f2e9dd0cb62650b428053243",
+    "primary": "EXTRACT",
+    "rationale": "Move kiosk feature layout with its policy component subject to visibility limits.",
+    "confidence": "high",
+    "reviewer": "Policy",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "K": "EXTRACT"
+    },
+    "targets": {
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I6"
+    ],
+    "tests": [
+      "TK"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "P31": {
+    "path": "patches/fleet-0031-a1ea55cdbfb1.patch",
+    "sha256": "0b315a6abfda2c5a22522d8a6c5ba9da472b78806db76ab64f95b229190ac022",
+    "primary": "EXTRACT",
+    "rationale": "Bind grant client to scoped endpoints and expiry.",
+    "confidence": "high",
+    "reviewer": "Files",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TF"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "P32": {
+    "path": "patches/fleet-0032-82a97f1cef41.patch",
+    "sha256": "e35c2e645b20e7c5303fff00ad76d2b0c240c99244a4b0a588108d56a4e612d5",
+    "primary": "REFACTOR",
+    "rationale": "Separate cache limits tests from all-files settings command authorization.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P31"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TF",
+      "TP"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/fileCache.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      2
+    ]
+  },
+  "P33": {
+    "path": "patches/fleet-0033-a4c5a610fb61.patch",
+    "sha256": "80d4db0ba8895050c62f1b5770c2cbdf90c6497cfc9789e28f5d6fb33c97de0d",
+    "primary": "REFACTOR",
+    "rationale": "Split ZIP streaming, resume, history and metrics. Exclude generated SQL parser churn. MySQL change is final newline only. Preserve config UI export.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P27",
+      "P29",
+      "P31",
+      "P32"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "D": "REFACTOR",
+      "C": "EXTRACT"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "D": "custom schema migrator + recovery tooling",
+      "C": "android + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TD",
+      "TC"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/fileExplorerState.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/fileProtocol.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/transferHistory.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/transferMetrics.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/transferProgress.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/transferQueue.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/transferResume.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/zipPlan.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/zipStream.tests.ts",
+      "frontend/services/entities/dpc_file_requests.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      21
+    ]
+  },
+  "P34": {
+    "path": "patches/fleet-0034-0d8a572684ac.patch",
+    "sha256": "499a368192c485545d080dbd57312ff904b33ca84f1a1daed3ad72d2bdc3fd67",
+    "primary": "REFACTOR",
+    "rationale": "Centralize hidden action policy. Intermediate visibility superseded by P39 then P44.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      3,
+      0,
+      23
+    ]
+  },
+  "P35": {
+    "path": "patches/fleet-0035-33089032a4d7.patch",
+    "sha256": "1ed2150180d9124db69bcca2bb06214a476b13f3f4d35f436294868bcea5c16d",
+    "primary": "EXTRACT",
+    "rationale": "Preserve visibility and custom migration assertions against independent schema.",
+    "confidence": "high",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P34"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "EXTRACT",
+      "K": "EXTRACT",
+      "N": "BLOCKED",
+      "D": "EXTRACT"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/migrations/tables/custom_distribution_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      5
+    ]
+  },
+  "P36": {
+    "path": "patches/fleet-0036-85e2fa04bfe3.patch",
+    "sha256": "fa2ce756a43a6b56b0bd5dcc4ea2f3b38f99c5d31dc037c36ee9b98c2c19c359",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Restoration of server and PremiumRoutes checks needs review across subsequent overrides.",
+    "confidence": "high",
+    "reviewer": "Licensing",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW"
+    },
+    "targets": {
+      "L": "unchanged Fleet"
+    },
+    "hooks": [
+      "IL"
+    ],
+    "tests": [
+      "TL"
+    ],
+    "test_files": [
+      "ee/server/licensing/entitlement_test.go",
+      "frontend/router/components/PremiumRoutes/PremiumRoutes.tests.tsx",
+      "server/fleet/license_entitlement_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      2,
+      6
+    ]
+  },
+  "P37": {
+    "path": "patches/fleet-0037-8ea68a9676f5.patch",
+    "sha256": "fced51b9165496017876bcbc0b1245fe430cb35e75a2ff538a530632d5268d0f",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Restored tier helpers match native predicates. Require independent entitlement review.",
+    "confidence": "high",
+    "reviewer": "Licensing",
+    "depends_on": [
+      "P36"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW"
+    },
+    "targets": {
+      "L": "unchanged Fleet"
+    },
+    "hooks": [
+      "IL"
+    ],
+    "tests": [
+      "TL"
+    ],
+    "test_files": [
+      "frontend/utilities/permissions/entitlement.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      1,
+      2
+    ]
+  },
+  "P38": {
+    "path": "patches/fleet-0038-2a9658c0e75d.patch",
+    "sha256": "829c68aed0315134537ec46a46c2252ad1ea5f5b8e4d199279b011f87db1bcc7",
+    "primary": "REFACTOR",
+    "rationale": "Convert hostRefs deletion fixture into retention and orphan checks for dormant rows.",
+    "confidence": "medium",
+    "reviewer": "DBA",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "D": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD",
+      "TN"
+    ],
+    "test_files": [
+      "server/datastore/mysql/hosts_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "P39": {
+    "path": "patches/fleet-0039-45928bc65933.patch",
+    "sha256": "24cee9e6afe200af7b9a6e81949cab1080339c3bedb60931e96041e4f459f4e9",
+    "primary": "REFACTOR",
+    "rationale": "Separate role-limited catalog route and back links from transient surface re-enablement.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "P34",
+      "P36",
+      "P37"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TA",
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/SoftwarePage/SoftwareDpcAppsPage/SoftwareDpcAppsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts",
+      "server/authz/dpc_catalog_test.go"
+    ],
+    "official_before_after_total": [
+      4,
+      0,
+      24
+    ]
+  },
+  "P40": {
+    "path": "patches/fleet-0040-03f32425fcd9.patch",
+    "sha256": "4c8dc2899da14d65b6a1b631dd17359b184141318acdd4af3735824e038799be",
+    "primary": "REFACTOR",
+    "rationale": "Replace disposable DB environment switch with isolated schema fixtures and explicit target checks.",
+    "confidence": "medium",
+    "reviewer": "DBA",
+    "depends_on": [
+      "P38"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD"
+    ],
+    "test_files": [
+      "server/datastore/mysql/hosts_test.go",
+      "server/platform/mysql/testing_utils/testing_utils.go"
+    ],
+    "official_before_after_total": [
+      2,
+      0,
+      2
+    ]
+  },
+  "P41": {
+    "path": "patches/fleet-0041-26da6e11bf15.patch",
+    "sha256": "8e6fc28050b82d2875e5807ce78ec77cd632dec85dcabd9380bde52c03b12cc1",
+    "primary": "REFACTOR",
+    "rationale": "Extract catalog search only. Quarantine notification preview and data.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "P39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "EXTRACT",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TA",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/SoftwarePage/SoftwareDpcAppsPage/SoftwareDpcAppsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcHostNotifications/DpcHostNotifications.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      15
+    ]
+  },
+  "P42": {
+    "path": "patches/fleet-0042-56e589f1fe.patch",
+    "sha256": "c9bd9e5ab4080ef30d1fc8686e59094ef7ca4224f6df745bcbe5a67ab32d0c30",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Empty-key result conflicts with native license validation. Hold all entitlement changes.",
+    "confidence": "high",
+    "reviewer": "Licensing",
+    "depends_on": [
+      "P36"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW"
+    },
+    "targets": {
+      "L": "unchanged Fleet"
+    },
+    "hooks": [
+      "IL"
+    ],
+    "tests": [
+      "TL"
+    ],
+    "test_files": [
+      "ee/server/licensing/entitlement_test.go"
+    ],
+    "official_before_after_total": [
+      1,
+      0,
+      2
+    ]
+  },
+  "P43": {
+    "path": "patches/fleet-0043-21798e917f.patch",
+    "sha256": "7b327f70b24bcccd5cb28621c5acfed1b5da8f1a8dedca8399e030bb7ee32092",
+    "primary": "EXTRACT",
+    "rationale": "Preserve corrected QR admin receiver and matching enrollment test.",
+    "confidence": "high",
+    "reviewer": "Identity",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "E": "EXTRACT"
+    },
+    "targets": {
+      "E": "android + adapters/identity"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4"
+    ],
+    "tests": [
+      "TE"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/service_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      2
+    ]
+  },
+  "P44": {
+    "path": "patches/fleet-0044-111d1b2770.patch",
+    "sha256": "058d1396564034fffd73be082e9390065c8d26ce0693e91b2c9928ca31b9605f",
+    "primary": "REFACTOR",
+    "rationale": "Retain final hidden actions with visible passcode status and existing recovery paths.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      11
+    ]
+  },
+  "P45": {
+    "path": "patches/fleet-0045-30b10698a7.patch",
+    "sha256": "8ce516f5c823ddb5e1112cc1a456462dec817beecf0182ead3e259b0e4e7c391",
+    "primary": "REFACTOR",
+    "rationale": "Map unique assignment to custom identity and implement scoped list search before pagination.",
+    "confidence": "medium",
+    "reviewer": "Identity",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "E": "REFACTOR",
+      "M": "REFACTOR",
+      "U": "REFACTOR",
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "E": "android + adapters/identity",
+      "M": "monitoring + dashboard",
+      "U": "dashboard",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TE",
+      "TM",
+      "TU",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/migrations/tables/20261101000000_AddAndroidDPCAssignmentTo_test.go",
+      "server/mdm/android/dpc/service/service_test.go"
+    ],
+    "official_before_after_total": [
+      8,
+      0,
+      61
+    ]
+  },
+  "P46": {
+    "path": "patches/fleet-0046-245883fccb.patch",
+    "sha256": "3261e0f65d228e775ccd0628fe8a17de95d37cb8db3ffc32c9cca1728f44e13e",
+    "primary": "REFACTOR",
+    "rationale": "Reconcile host-only app actions with assignment supersession and durable command identity.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "P39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "REFACTOR",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TA",
+      "TP"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcHostApps/DpcHostApps.tests.tsx",
+      "server/datastore/mysql/android_dpc_host_apps_test.go",
+      "server/mdm/android/dpc/service/host_apps_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      31
+    ]
+  },
+  "P47": {
+    "path": "patches/fleet-0047-c53afc64dd.patch",
+    "sha256": "05b50cd4f697b4e8ddf7d13cdc8d07a313fae9da9b5258f57dd0e9f5900e8e99",
+    "primary": "REFACTOR",
+    "rationale": "Separate inventory delta acknowledgements from host writes and load fixtures.",
+    "confidence": "medium",
+    "reviewer": "Android",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "H": "REFACTOR",
+      "M": "REFACTOR",
+      "R": "REFACTOR",
+      "A": "REFACTOR"
+    },
+    "targets": {
+      "H": "android",
+      "M": "monitoring + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "A": "apk-management + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TH",
+      "TM",
+      "TR",
+      "TA"
+    ],
+    "test_files": [
+      "server/datastore/mysql/android_dpc_scale_test.go",
+      "server/mdm/android/dpc/service/heartbeat_scale_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      19
+    ]
+  },
+  "P48": {
+    "path": "patches/fleet-0048-cabfd63753.patch",
+    "sha256": "9f72cba42a9baa59c3614a64000115b9b6fed5a2315a0657cd0fa59af5434131",
+    "primary": "EXTRACT",
+    "rationale": "Keep authenticated wake hub and probes independent from durable commands.",
+    "confidence": "high",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P47"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "W": "EXTRACT",
+      "F": "EXTRACT",
+      "H": "EXTRACT"
+    },
+    "targets": {
+      "W": "android + services/remote-gateway",
+      "F": "file-management + services/remote-gateway + dashboard",
+      "H": "android"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TW",
+      "TF",
+      "TH"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/wake_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      8
+    ]
+  },
+  "P49": {
+    "path": "patches/fleet-0049-e98543d17e.patch",
+    "sha256": "890f6ac1d9830661c239bef9c1fea33a294a47a9ec0de268826c2f7bd371e02a",
+    "primary": "REFACTOR",
+    "rationale": "Strict reset boolean validation needs provider-specific merge and policy tests.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "P24"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "P": "REFACTOR",
+      "V": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TP",
+      "TV",
+      "TK"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go",
+      "server/mdm/android/dpc/service/factory_reset_profiles_test.go",
+      "server/service/mdm_test.go"
+    ],
+    "official_before_after_total": [
+      1,
+      0,
+      6
+    ]
+  },
+  "P50": {
+    "path": "patches/fleet-0050-a0fa90913b.patch",
+    "sha256": "f51835d5ed956440591913f5a491572e2bcf1b473e4459fd11613284a8d7ac1b",
+    "primary": "REFACTOR",
+    "rationale": "Split reset evidence projection, unknown values and monitoring clock from global host query.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "P45",
+      "P47",
+      "P49"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "M": "REFACTOR",
+      "P": "REFACTOR",
+      "H": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard",
+      "P": "policies",
+      "H": "android",
+      "U": "dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM",
+      "TP",
+      "TH",
+      "TU",
+      "TK"
+    ],
+    "test_files": [
+      "frontend/hooks/useMonitoringClock.tests.tsx",
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "frontend/utilities/androidHostStatus.tests.ts",
+      "server/datastore/mysql/android_dpc_monitoring_test.go",
+      "server/fleet/android_monitoring_test.go",
+      "server/fleet/android_reset_test.go",
+      "server/mdm/android/dpc/service/host_monitoring_test.go"
+    ],
+    "official_before_after_total": [
+      13,
+      0,
+      52
+    ]
+  },
+  "P51": {
+    "path": "patches/fleet-0051-a8b27c31d140.patch",
+    "sha256": "94f5721ea38a2215fae115337c0f1b035865ca68d5fd76ab5efc7d8079bf5a60",
+    "primary": "REFACTOR",
+    "rationale": "Separate whole-profile schedules and per-device exceptions from editor and native profile flows.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "P26",
+      "P47"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "S": "REFACTOR",
+      "P": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "P": "policies",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TP",
+      "TU",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx",
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/profileSchedule.tests.ts",
+      "server/fleet/android_profile_schedule_test.go",
+      "server/mdm/android/dpc/service/profile_schedule_test.go",
+      "server/mdm/android/profileschedule/schedule_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      2,
+      0,
+      49
+    ]
+  },
+  "P52": {
+    "path": "patches/fleet-0052-go-dependency-security-remediation.patch",
+    "sha256": "538e389792df69a441eb8fbb8eebdc5a66e2083958807a1d07956a3430292ff0",
+    "primary": "REFACTOR",
+    "rationale": "Resolve XML, SAML and WebSocket versions in target dependency graph.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      8,
+      2,
+      28
+    ]
+  },
+  "P53": {
+    "path": "patches/fleet-0053-dashboard-dependency-security-remediation.patch",
+    "sha256": "a4d0a95f35ca7970cebddadb53faf7e05e2e04738f9c7a7e44a61d7b4138e183",
+    "primary": "REFACTOR",
+    "rationale": "Target already pins Storybook 8.6.19. Reassess transitive resolutions separately.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I6",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TU"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      8,
+      1,
+      17
+    ]
+  },
+  "P54": {
+    "path": "patches/fleet-0054-remove-legacy-openpgp-dependencies.patch",
+    "sha256": "531417355b4ea7f321cd221ac90092f5267f8c6219d50f588b735e61f80e2c78",
+    "primary": "REFACTOR",
+    "rationale": "Separate go-github API consumers and RPM reader replacement. Require metadata and signature parity.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [
+      "cmd/cve/generate_test.go",
+      "ee/maintained-apps/ingesters/winget/ingester_test.go",
+      "server/vulnerabilities/io/github_test.go",
+      "server/vulnerabilities/nvd/cve_test.go"
+    ],
+    "official_before_after_total": [
+      25,
+      0,
+      29
+    ]
+  },
+  "P55": {
+    "path": "patches/fleet-0055-replace-deb-archive-reader.patch",
+    "sha256": "d0b08736d5264954803cf2924aba6faafc23bac44a943e7bfb325086f1c80e6a",
+    "primary": "REFACTOR",
+    "rationale": "Reassess ar dependency independently from bounded Debian archive parser and fixtures.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P54"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [
+      "pkg/file/deb_test.go"
+    ],
+    "official_before_after_total": [
+      2,
+      0,
+      5
+    ]
+  },
+  "P56": {
+    "path": "patches/fleet-0056-migrate-jose-v4-and-smallstep.patch",
+    "sha256": "d80ebb0160df1ae685bb3063531a3fb45f273d585bba70fa4d1896da6aa598d7",
+    "primary": "REFACTOR",
+    "rationale": "Native JOSE v4 imports overlap. Check crypto vectors and module resolution separately.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [
+      "pkg/mdm/mdmtest/psso.go",
+      "server/mdm/apple/psso/pssocrypto/apple_kat_test.go",
+      "server/mdm/apple/psso/pssocrypto/pssocrypto_test.go"
+    ],
+    "official_before_after_total": [
+      21,
+      4,
+      53
+    ]
+  },
+  "P57": {
+    "path": "patches/fleet-0057-remove-legacy-docker-module.patch",
+    "sha256": "2af656e82aee218c397e2718beeefc002c07fae49d40278db1c2ead1a280928c",
+    "primary": "REFACTOR",
+    "rationale": "Recompute indirect Docker and system module requirements from target builds.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P56"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      6,
+      6,
+      49
+    ]
+  },
+  "P58": {
+    "path": "patches/fleet-0058-remove-eslint-browser-crypto-polyfills.patch",
+    "sha256": "cb2bbafed5663bd7aeeafa52fd57e985e1300a7ace93a2151f25c0ce5b3869b1",
+    "primary": "REFACTOR",
+    "rationale": "Validate Node resolver against frontend aliases and webpack before changing lockfile.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P53"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I6",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TU"
+    ],
+    "test_files": [
+      "frontend/test/importResolver.tests.js"
+    ],
+    "official_before_after_total": [
+      55,
+      1,
+      58
+    ]
+  },
+  "P59": {
+    "path": "patches/fleet-0059-preserve-android-policy-scope.patch",
+    "sha256": "4d5d4145ed220a0563032480aa6e08705c255528bdb9de27eb418cc82e409427",
+    "primary": "REFACTOR",
+    "rationale": "Reconcile discovery enums and reject unsupported role capabilities with matching SDK.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go"
+    ],
+    "official_before_after_total": [
+      3,
+      0,
+      5
+    ]
+  },
+  "P60": {
+    "path": "patches/fleet-0060-preserve-android-policy-update-mask.patch",
+    "sha256": "570a8fd5e412fdbe2c354d67efa5967a75ad89a3dcec442d8d85b0a2120983b6",
+    "primary": "REFACTOR",
+    "rationale": "Scope Google update masks to supported fields. Verify against chosen SDK and existing native policies.",
+    "confidence": "limited",
+    "reviewer": "Security",
+    "depends_on": [
+      "P59"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TV"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      1,
+      0,
+      1
+    ]
+  },
+  "A01": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0001.patch",
+    "sha256": "2d6d96a515b4721e6f36d9264c5a96ae2b7ccb979cdfe96261b284ee676df7b6",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Split provider, host persistence, worker, remote sessions and UI from tier mutations. Quarantine licensing changes.",
+    "confidence": "medium",
+    "reviewer": "Licensing",
+    "depends_on": [],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW",
+      "E": "REFACTOR",
+      "H": "REFACTOR",
+      "A": "REFACTOR",
+      "M": "REFACTOR",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR",
+      "D": "REFACTOR",
+      "N": "BLOCKED",
+      "X": "REFACTOR",
+      "K": "REFACTOR",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "L": "unchanged Fleet",
+      "E": "android + adapters/identity",
+      "H": "android",
+      "A": "apk-management + dashboard",
+      "M": "monitoring + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet",
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only",
+      "X": "build and upstream review",
+      "K": "policies + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9",
+      "IL"
+    ],
+    "tests": [
+      "TL",
+      "TE",
+      "TH",
+      "TA",
+      "TM",
+      "TR",
+      "TU",
+      "TV",
+      "TD",
+      "TN",
+      "TX",
+      "TK",
+      "TP"
+    ],
+    "test_files": [
+      "cmd/fleet/http_middleware_test.go",
+      "frontend/components/AddHostsModal/AddHostsModal.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/android_dpc_notifications_test.go",
+      "server/datastore/mysql/hosts_hostrefs_test.go",
+      "server/datastore/mysql/hosts_test.go",
+      "server/datastore/mysql/migrations/tables/20260917175616_AddAndroidDPCAppAssignments_test.go",
+      "server/datastore/mysql/migrations/tables/20261006000000_AddAndroidDPCRemoteSessions_test.go",
+      "server/mdm/android/dpc/service/notifications_access_test.go",
+      "server/mdm/android/dpc/service/notifications_delete_test.go",
+      "server/mdm/android/dpc/service/notifications_dismiss_test.go",
+      "server/mdm/android/dpc/service/notifications_read_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/passcode_test.go",
+      "server/mdm/android/dpc/service/remote_sessions_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/unlock_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/mdm/android/service/import_devices_test.go",
+      "server/mdm/android/service/pubsub_partial_enrollment_test.go",
+      "server/service/frontend_test.go",
+      "server/service/integration_android_software_test.go",
+      "server/service/integration_mdm_setup_experience_test.go",
+      "server/worker/software_worker_test.go"
+    ],
+    "official_before_after_total": [
+      124,
+      0,
+      259
+    ]
+  },
+  "A04": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0004.patch",
+    "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+    "primary": "KEEP",
+    "rationale": "Retain only host action and router mounts. Move capability checks and APK client out.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "KEEP",
+      "R": "REFACTOR",
+      "A": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "U": "dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "A": "apk-management + dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TU",
+      "TR",
+      "TA",
+      "TK"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      13
+    ]
+  },
+  "A26": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0026.patch",
+    "sha256": "a239888b2a952e2653521e0b45ba63f3002d056502414870ec5891f32bdab4b1",
+    "primary": "REFACTOR",
+    "rationale": "Split grants, file operations, touch control, kiosk ordering, signed config, profile and historical schema edits. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P20",
+      "P23",
+      "P24",
+      "P25"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "REFACTOR",
+      "K": "REFACTOR",
+      "C": "EXTRACT",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "A": "EXTRACT",
+      "D": "REFACTOR",
+      "H": "REFACTOR",
+      "V": "REFACTOR",
+      "S": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies",
+      "K": "policies + dashboard",
+      "C": "android + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "A": "apk-management + dashboard",
+      "D": "custom schema migrator + recovery tooling",
+      "H": "android",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TP",
+      "TK",
+      "TC",
+      "TR",
+      "TU",
+      "TA",
+      "TD",
+      "TH",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/components/DpcServerConfig/DpcServerConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/FileExplorer.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/kiosk.tests.ts",
+      "server/datastore/mysql/android_dpc_apply_profile_claim_test.go",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/android_dpc_file_requests_test.go",
+      "server/datastore/mysql/android_test.go",
+      "server/datastore/mysql/software_test.go",
+      "server/fleet/android_browser_app_test.go",
+      "server/fleet/android_kiosk_test.go",
+      "server/fleet/android_test.go",
+      "server/mdm/android/dpc/config_update_keys_test.go",
+      "server/mdm/android/dpc/config_update_test.go",
+      "server/mdm/android/dpc/remote/gateway_test.go",
+      "server/mdm/android/dpc/service/brave_browser_contract_test.go",
+      "server/mdm/android/dpc/service/config_update_test.go",
+      "server/mdm/android/dpc/service/file_requests_test.go",
+      "server/mdm/android/dpc/service/kiosk_reporting_test.go",
+      "server/mdm/android/dpc/service/kiosk_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/remote_gateway_url_test.go",
+      "server/mdm/android/dpc/service/results_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/side_effects_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/service/frontend_test.go"
+    ],
+    "official_before_after_total": [
+      20,
+      4,
+      270
+    ]
+  },
+  "A34": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0034.patch",
+    "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+    "primary": "REFACTOR",
+    "rationale": "Centralize hidden action policy. Intermediate visibility superseded by P39 then P44.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "A26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      5,
+      0,
+      23
+    ]
+  },
+  "A35": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0035.patch",
+    "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+    "primary": "EXTRACT",
+    "rationale": "Preserve visibility and custom migration assertions against independent schema.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "A34"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "EXTRACT",
+      "K": "EXTRACT",
+      "N": "BLOCKED",
+      "D": "EXTRACT"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/migrations/tables/custom_distribution_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "A38": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0038.patch",
+    "sha256": "58c920a670a4f19317f68392f385656b97969ccb8ef0a7e0b9a1ece691acc41c",
+    "primary": "REFACTOR",
+    "rationale": "Convert hostRefs deletion fixture into retention and orphan checks for dormant rows.",
+    "confidence": "medium",
+    "reviewer": "DBA",
+    "depends_on": [
+      "A01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "D": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD",
+      "TN"
+    ],
+    "test_files": [
+      "server/datastore/mysql/hosts_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "A39": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0039.patch",
+    "sha256": "934d3a7a47c076f6eb6690324af84d60fb0a008790581b12a4cf7121083b2b66",
+    "primary": "REFACTOR",
+    "rationale": "Separate role-limited catalog route and back links from transient surface re-enablement.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "A34",
+      "P36",
+      "P37"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TA",
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/SoftwarePage/SoftwareDpcAppsPage/SoftwareDpcAppsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts",
+      "server/authz/dpc_catalog_test.go"
+    ],
+    "official_before_after_total": [
+      5,
+      0,
+      24
+    ]
+  },
+  "A44": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0044.patch",
+    "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+    "primary": "REFACTOR",
+    "rationale": "Retain final hidden actions with visible passcode status and existing recovery paths.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "A39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      11
+    ]
+  },
+  "A45": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0045.patch",
+    "sha256": "98f6a5775647c217ec7579d500c07dde528502027abcabb1e55e36bd4aea5374",
+    "primary": "REFACTOR",
+    "rationale": "Map unique assignment to custom identity and implement scoped list search before pagination.",
+    "confidence": "medium",
+    "reviewer": "Identity",
+    "depends_on": [
+      "A01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "E": "REFACTOR",
+      "M": "REFACTOR",
+      "U": "REFACTOR",
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "E": "android + adapters/identity",
+      "M": "monitoring + dashboard",
+      "U": "dashboard",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TE",
+      "TM",
+      "TU",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/migrations/tables/20261101000000_AddAndroidDPCAssignmentTo_test.go",
+      "server/mdm/android/dpc/service/service_test.go"
+    ],
+    "official_before_after_total": [
+      9,
+      0,
+      61
+    ]
+  },
+  "A50": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0050.patch",
+    "sha256": "e824385fc79705bd9aeecdc4cf18eb36430d25ef84b693fbedb46f7ad02aa455",
+    "primary": "REFACTOR",
+    "rationale": "Split reset evidence projection, unknown values and monitoring clock from global host query.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "A45",
+      "P47",
+      "P49"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "M": "REFACTOR",
+      "P": "REFACTOR",
+      "H": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard",
+      "P": "policies",
+      "H": "android",
+      "U": "dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM",
+      "TP",
+      "TH",
+      "TU",
+      "TK"
+    ],
+    "test_files": [
+      "frontend/hooks/useMonitoringClock.tests.tsx",
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "frontend/utilities/androidHostStatus.tests.ts",
+      "server/datastore/mysql/android_dpc_monitoring_test.go",
+      "server/fleet/android_monitoring_test.go",
+      "server/fleet/android_reset_test.go",
+      "server/mdm/android/dpc/service/host_monitoring_test.go"
+    ],
+    "official_before_after_total": [
+      16,
+      0,
+      50
+    ]
+  },
+  "A51": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/port-0051.patch",
+    "sha256": "2ef133afef804ada67c1ba118acd4cbda5fe91750ef9b5c19f7ccfccce1f2c87",
+    "primary": "REFACTOR",
+    "rationale": "Separate whole-profile schedules and per-device exceptions from editor and native profile flows. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "A26",
+      "P47"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "S": "REFACTOR",
+      "P": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "P": "policies",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TP",
+      "TU",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx",
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/profileSchedule.tests.ts",
+      "server/fleet/android_profile_schedule_test.go",
+      "server/mdm/android/dpc/service/profile_schedule_test.go",
+      "server/mdm/android/profileschedule/schedule_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      4,
+      0,
+      35
+    ]
+  },
+  "AF1": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-reviewed-history.patch",
+    "sha256": "3f3fa9058cdbe3a7b99d8d8fd534787742815bc14530062e22229f87658771cf",
+    "primary": "BLOCKED",
+    "rationale": "Historical prepare and Goose backfill unsafe without exact journal. DBA must prove matched transition and restore.",
+    "confidence": "limited",
+    "reviewer": "DBA",
+    "depends_on": [
+      "P28",
+      "A45"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51"
+    ],
+    "behavior": {
+      "D": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD"
+    ],
+    "test_files": [
+      "server/goose/reviewed_up_test.go"
+    ],
+    "official_before_after_total": [
+      3,
+      0,
+      8
+    ]
+  },
+  "AF2": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-profile-fixture.patch",
+    "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+    "primary": "EXTRACT",
+    "rationale": "Adapt schedule fixtures for hidden and self-service fields.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "A51"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1"
+    ],
+    "behavior": {
+      "S": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "AF3": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-mobile-heartbeats.patch",
+    "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+    "primary": "REFACTOR",
+    "rationale": "Separate DPC host_seen_times logic from native mobile status calculations.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "A50"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1",
+      "AF2"
+    ],
+    "behavior": {
+      "M": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/host_monitoring_test.go",
+      "server/mdm/android/service/enterprises_test.go"
+    ],
+    "official_before_after_total": [
+      7,
+      0,
+      9
+    ]
+  },
+  "AF4": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-android-enum-fixture.patch",
+    "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+    "primary": "REFACTOR",
+    "rationale": "Correct test block boundary only where DPC extension tests join enum discovery. Revalidate after SDK selection.",
+    "confidence": "medium",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "A01"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1",
+      "AF2",
+      "AF3"
+    ],
+    "behavior": {
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "AF5": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-android-version-fallback.patch",
+    "sha256": "019fdbe2391d7d506d1a92d24af58819efef8bb07896f44efefcd383142b703c",
+    "primary": "REPLACE",
+    "rationale": "Use native software orchestration seam instead of porting old batch call. Verify moved-host parity.",
+    "confidence": "limited",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "A01"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1",
+      "AF2",
+      "AF3",
+      "AF4"
+    ],
+    "behavior": {
+      "V": "REPLACE"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TV"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "AF6": {
+    "path": "compatibility/7dcab65fcd3bcbc266373f11535c90cf0630f78f/append-reset-policy-fixture.patch",
+    "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+    "primary": "EXTRACT",
+    "rationale": "Rebind profile update test to target service signature.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "A51"
+    ],
+    "manifest_prefix": [
+      "A01",
+      "A04",
+      "A26",
+      "A34",
+      "A35",
+      "A38",
+      "A39",
+      "A44",
+      "A45",
+      "A50",
+      "A51",
+      "AF1",
+      "AF2",
+      "AF3",
+      "AF4",
+      "AF5"
+    ],
+    "behavior": {
+      "P": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TP",
+      "TV"
+    ],
+    "test_files": [
+      "server/service/mdm_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "B01": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0001.patch",
+    "sha256": "2eefe111f49a8021fb644f40bf7011b158202dea3400913bf540baafbd68f6e9",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Split provider, host persistence, worker, remote sessions and UI from tier mutations. Quarantine licensing changes. Worker hunks omitted. Review F6 separately.",
+    "confidence": "medium",
+    "reviewer": "Licensing",
+    "depends_on": [],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW",
+      "E": "REFACTOR",
+      "H": "REFACTOR",
+      "A": "REFACTOR",
+      "M": "REFACTOR",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR",
+      "D": "REFACTOR",
+      "N": "BLOCKED",
+      "X": "REFACTOR",
+      "K": "REFACTOR",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "L": "unchanged Fleet",
+      "E": "android + adapters/identity",
+      "H": "android",
+      "A": "apk-management + dashboard",
+      "M": "monitoring + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet",
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only",
+      "X": "build and upstream review",
+      "K": "policies + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9",
+      "IL"
+    ],
+    "tests": [
+      "TL",
+      "TE",
+      "TH",
+      "TA",
+      "TM",
+      "TR",
+      "TU",
+      "TV",
+      "TD",
+      "TN",
+      "TX",
+      "TK",
+      "TP"
+    ],
+    "test_files": [
+      "cmd/fleet/http_middleware_test.go",
+      "frontend/components/AddHostsModal/AddHostsModal.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/android_dpc_notifications_test.go",
+      "server/datastore/mysql/hosts_hostrefs_test.go",
+      "server/datastore/mysql/hosts_test.go",
+      "server/datastore/mysql/migrations/tables/20260917175616_AddAndroidDPCAppAssignments_test.go",
+      "server/datastore/mysql/migrations/tables/20261006000000_AddAndroidDPCRemoteSessions_test.go",
+      "server/mdm/android/dpc/service/notifications_access_test.go",
+      "server/mdm/android/dpc/service/notifications_delete_test.go",
+      "server/mdm/android/dpc/service/notifications_dismiss_test.go",
+      "server/mdm/android/dpc/service/notifications_read_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/passcode_test.go",
+      "server/mdm/android/dpc/service/remote_sessions_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/unlock_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/mdm/android/service/import_devices_test.go",
+      "server/mdm/android/service/pubsub_partial_enrollment_test.go",
+      "server/service/frontend_test.go",
+      "server/service/integration_android_software_test.go"
+    ],
+    "official_before_after_total": [
+      135,
+      0,
+      205
+    ]
+  },
+  "B04": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0004.patch",
+    "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+    "primary": "KEEP",
+    "rationale": "Retain only host action and router mounts. Move capability checks and APK client out.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "KEEP",
+      "R": "REFACTOR",
+      "A": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "U": "dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "A": "apk-management + dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TU",
+      "TR",
+      "TA",
+      "TK"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      13
+    ]
+  },
+  "B26": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0026.patch",
+    "sha256": "8ec953383ff6b2d96dc44cce2b5096cd8eb62c969b6ccb22b898e0665f2bf956",
+    "primary": "REFACTOR",
+    "rationale": "Split grants, file operations, touch control, kiosk ordering, signed config, profile and historical schema edits. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P20",
+      "P23",
+      "P24",
+      "P25"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "REFACTOR",
+      "K": "REFACTOR",
+      "C": "EXTRACT",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "A": "EXTRACT",
+      "D": "REFACTOR",
+      "H": "REFACTOR",
+      "V": "REFACTOR",
+      "S": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies",
+      "K": "policies + dashboard",
+      "C": "android + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "A": "apk-management + dashboard",
+      "D": "custom schema migrator + recovery tooling",
+      "H": "android",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TP",
+      "TK",
+      "TC",
+      "TR",
+      "TU",
+      "TA",
+      "TD",
+      "TH",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/components/DpcServerConfig/DpcServerConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/FileExplorer.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/kiosk.tests.ts",
+      "server/datastore/mysql/android_dpc_apply_profile_claim_test.go",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/android_dpc_file_requests_test.go",
+      "server/datastore/mysql/android_test.go",
+      "server/datastore/mysql/software_test.go",
+      "server/fleet/android_browser_app_test.go",
+      "server/fleet/android_kiosk_test.go",
+      "server/fleet/android_test.go",
+      "server/mdm/android/dpc/config_update_keys_test.go",
+      "server/mdm/android/dpc/config_update_test.go",
+      "server/mdm/android/dpc/remote/gateway_test.go",
+      "server/mdm/android/dpc/service/brave_browser_contract_test.go",
+      "server/mdm/android/dpc/service/config_update_test.go",
+      "server/mdm/android/dpc/service/file_requests_test.go",
+      "server/mdm/android/dpc/service/kiosk_reporting_test.go",
+      "server/mdm/android/dpc/service/kiosk_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/remote_gateway_url_test.go",
+      "server/mdm/android/dpc/service/results_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/side_effects_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/service/frontend_test.go"
+    ],
+    "official_before_after_total": [
+      27,
+      5,
+      270
+    ]
+  },
+  "B34": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0034.patch",
+    "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+    "primary": "REFACTOR",
+    "rationale": "Centralize hidden action policy. Intermediate visibility superseded by P39 then P44.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "B26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      5,
+      0,
+      23
+    ]
+  },
+  "B35": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0035.patch",
+    "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+    "primary": "EXTRACT",
+    "rationale": "Preserve visibility and custom migration assertions against independent schema.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "B34"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "EXTRACT",
+      "K": "EXTRACT",
+      "N": "BLOCKED",
+      "D": "EXTRACT"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/migrations/tables/custom_distribution_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "B38": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0038.patch",
+    "sha256": "712f424584399ccdaa44090119f298d5010c84185b205133613902bb42877c3c",
+    "primary": "REFACTOR",
+    "rationale": "Convert hostRefs deletion fixture into retention and orphan checks for dormant rows.",
+    "confidence": "medium",
+    "reviewer": "DBA",
+    "depends_on": [
+      "B01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "D": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD",
+      "TN"
+    ],
+    "test_files": [
+      "server/datastore/mysql/hosts_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "B39": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0039.patch",
+    "sha256": "75f328b4b7f0990b10fb9f3c4b79fb9fea2b2170372f9356199c512f65b86991",
+    "primary": "REFACTOR",
+    "rationale": "Separate role-limited catalog route and back links from transient surface re-enablement.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "B34",
+      "P36",
+      "P37"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TA",
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/SoftwarePage/SoftwareDpcAppsPage/SoftwareDpcAppsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts",
+      "server/authz/dpc_catalog_test.go"
+    ],
+    "official_before_after_total": [
+      6,
+      0,
+      24
+    ]
+  },
+  "B44": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0044.patch",
+    "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+    "primary": "REFACTOR",
+    "rationale": "Retain final hidden actions with visible passcode status and existing recovery paths.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "B39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      11
+    ]
+  },
+  "B45": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0045.patch",
+    "sha256": "2b3f6434da711a3f23af21e09efa2c45bff7e49fb5ef75cb9a735ae3495abba0",
+    "primary": "REFACTOR",
+    "rationale": "Map unique assignment to custom identity and implement scoped list search before pagination.",
+    "confidence": "medium",
+    "reviewer": "Identity",
+    "depends_on": [
+      "B01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "E": "REFACTOR",
+      "M": "REFACTOR",
+      "U": "REFACTOR",
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "E": "android + adapters/identity",
+      "M": "monitoring + dashboard",
+      "U": "dashboard",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TE",
+      "TM",
+      "TU",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/migrations/tables/20261101000000_AddAndroidDPCAssignmentTo_test.go",
+      "server/mdm/android/dpc/service/service_test.go"
+    ],
+    "official_before_after_total": [
+      10,
+      0,
+      61
+    ]
+  },
+  "B50": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0050.patch",
+    "sha256": "58f8726f46a2f9747ed80fcb2386a08d8a6450f3eb9af1098444a579a3557d86",
+    "primary": "REFACTOR",
+    "rationale": "Split reset evidence projection, unknown values and monitoring clock from global host query.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "B45",
+      "P47",
+      "P49"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "M": "REFACTOR",
+      "P": "REFACTOR",
+      "H": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard",
+      "P": "policies",
+      "H": "android",
+      "U": "dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM",
+      "TP",
+      "TH",
+      "TU",
+      "TK"
+    ],
+    "test_files": [
+      "frontend/hooks/useMonitoringClock.tests.tsx",
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "frontend/utilities/androidHostStatus.tests.ts",
+      "server/datastore/mysql/android_dpc_monitoring_test.go",
+      "server/fleet/android_monitoring_test.go",
+      "server/fleet/android_reset_test.go",
+      "server/mdm/android/dpc/service/host_monitoring_test.go"
+    ],
+    "official_before_after_total": [
+      17,
+      0,
+      50
+    ]
+  },
+  "B51": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/port-0051.patch",
+    "sha256": "2881de3e479f7f6b1ee5bdcf53197286521ef0486eba50aa80a9338c5b1cd975",
+    "primary": "REFACTOR",
+    "rationale": "Separate whole-profile schedules and per-device exceptions from editor and native profile flows. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "B26",
+      "P47"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "S": "REFACTOR",
+      "P": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "P": "policies",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TP",
+      "TU",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx",
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/profileSchedule.tests.ts",
+      "server/fleet/android_profile_schedule_test.go",
+      "server/mdm/android/dpc/service/profile_schedule_test.go",
+      "server/mdm/android/profileschedule/schedule_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      10,
+      0,
+      36
+    ]
+  },
+  "BF1": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-reviewed-history.patch",
+    "sha256": "7e81d4a2a86224e2f98fbcc5e2a29a01b6b84e90a0143ce77ee3b71524fe1b99",
+    "primary": "BLOCKED",
+    "rationale": "Historical prepare and Goose backfill unsafe without exact journal. DBA must prove matched transition and restore.",
+    "confidence": "limited",
+    "reviewer": "DBA",
+    "depends_on": [
+      "P28",
+      "B45"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51"
+    ],
+    "behavior": {
+      "D": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD"
+    ],
+    "test_files": [
+      "server/goose/reviewed_up_test.go"
+    ],
+    "official_before_after_total": [
+      3,
+      0,
+      8
+    ]
+  },
+  "BF2": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-profile-fixture.patch",
+    "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+    "primary": "EXTRACT",
+    "rationale": "Adapt schedule fixtures for hidden and self-service fields.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "B51"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1"
+    ],
+    "behavior": {
+      "S": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "BF3": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-mobile-heartbeats.patch",
+    "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+    "primary": "REFACTOR",
+    "rationale": "Separate DPC host_seen_times logic from native mobile status calculations.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "B50"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2"
+    ],
+    "behavior": {
+      "M": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/host_monitoring_test.go",
+      "server/mdm/android/service/enterprises_test.go"
+    ],
+    "official_before_after_total": [
+      7,
+      0,
+      9
+    ]
+  },
+  "BF4": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-android-enum-fixture.patch",
+    "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+    "primary": "REFACTOR",
+    "rationale": "Correct test block boundary only where DPC extension tests join enum discovery. Revalidate after SDK selection.",
+    "confidence": "medium",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "B01"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3"
+    ],
+    "behavior": {
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "BF5": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-reset-policy-fixture.patch",
+    "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+    "primary": "EXTRACT",
+    "rationale": "Rebind profile update test to target service signature.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "B51"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3",
+      "BF4"
+    ],
+    "behavior": {
+      "P": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TP",
+      "TV"
+    ],
+    "test_files": [
+      "server/service/mdm_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "BF6": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-android-app-reconcile.patch",
+    "sha256": "2d1b671138a1fe429cc90f8885b8e8a1aa2a74b06993b623759de7e5553def90",
+    "primary": "REFACTOR",
+    "rationale": "Isolate native Play install type and VPP selection from DPC catalog. Verify reconciliation and workers together.",
+    "confidence": "medium",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "B01"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3",
+      "BF4",
+      "BF5"
+    ],
+    "behavior": {
+      "V": "REFACTOR",
+      "A": "REFACTOR"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet",
+      "A": "apk-management + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TV",
+      "TA"
+    ],
+    "test_files": [
+      "server/mdm/android/service/app_reconciler_test.go",
+      "server/service/integration_android_software_test.go",
+      "server/worker/software_worker_test.go"
+    ],
+    "official_before_after_total": [
+      23,
+      0,
+      24
+    ]
+  },
+  "BF7": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-backend-fixtures.patch",
+    "sha256": "d4088709e6ea705489bed998c2671b618b3eabf35a949d43ee3e754dd17483bb",
+    "primary": "EXTRACT",
+    "rationale": "Adapt host software mocks, keyguard and schedule tests to current signatures.",
+    "confidence": "medium",
+    "reviewer": "Android",
+    "depends_on": [
+      "P47",
+      "B51"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3",
+      "BF4",
+      "BF5",
+      "BF6"
+    ],
+    "behavior": {
+      "H": "EXTRACT",
+      "P": "EXTRACT",
+      "V": "EXTRACT",
+      "S": "EXTRACT"
+    },
+    "targets": {
+      "H": "android",
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TH",
+      "TP",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/heartbeat_scale_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/service/keyguard_profiles_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      5
+    ]
+  },
+  "BF8": {
+    "path": "compatibility/5790b6cafd149ad082d5a33a65e6ea016212560d/append-relay-test.patch",
+    "sha256": "e44d56cf3bb532e6e040bd7109d20c34ff45ac8812696c1a54e7e3f9f4e5df6f",
+    "primary": "EXTRACT",
+    "rationale": "Preserve concurrent write regression independently of reverted input ACK UI.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P22"
+    ],
+    "manifest_prefix": [
+      "B01",
+      "B04",
+      "B26",
+      "B34",
+      "B35",
+      "B38",
+      "B39",
+      "B44",
+      "B45",
+      "B50",
+      "B51",
+      "BF1",
+      "BF2",
+      "BF3",
+      "BF4",
+      "BF5",
+      "BF6",
+      "BF7"
+    ],
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      3
+    ]
+  },
+  "C01": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0001.patch",
+    "sha256": "2729e07232bb31ba37f6834f73ef7a2c7a5c39150e434539f4a5e7f536770f4e",
+    "primary": "LICENSE_REVIEW",
+    "rationale": "Split provider, host persistence, worker, remote sessions and UI from tier mutations. Quarantine licensing changes. Worker hunks omitted. Review F6 separately.",
+    "confidence": "medium",
+    "reviewer": "Licensing",
+    "depends_on": [],
+    "manifest_prefix": null,
+    "behavior": {
+      "L": "LICENSE_REVIEW",
+      "E": "REFACTOR",
+      "H": "REFACTOR",
+      "A": "REFACTOR",
+      "M": "REFACTOR",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR",
+      "D": "REFACTOR",
+      "N": "BLOCKED",
+      "X": "REFACTOR",
+      "K": "REFACTOR",
+      "P": "REFACTOR"
+    },
+    "targets": {
+      "L": "unchanged Fleet",
+      "E": "android + adapters/identity",
+      "H": "android",
+      "A": "apk-management + dashboard",
+      "M": "monitoring + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet",
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only",
+      "X": "build and upstream review",
+      "K": "policies + dashboard",
+      "P": "policies"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9",
+      "IL"
+    ],
+    "tests": [
+      "TL",
+      "TE",
+      "TH",
+      "TA",
+      "TM",
+      "TR",
+      "TU",
+      "TV",
+      "TD",
+      "TN",
+      "TX",
+      "TK",
+      "TP"
+    ],
+    "test_files": [
+      "cmd/fleet/http_middleware_test.go",
+      "frontend/components/AddHostsModal/AddHostsModal.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/android_dpc_notifications_test.go",
+      "server/datastore/mysql/hosts_hostrefs_test.go",
+      "server/datastore/mysql/hosts_test.go",
+      "server/datastore/mysql/migrations/tables/20260917175616_AddAndroidDPCAppAssignments_test.go",
+      "server/datastore/mysql/migrations/tables/20261006000000_AddAndroidDPCRemoteSessions_test.go",
+      "server/mdm/android/dpc/service/notifications_access_test.go",
+      "server/mdm/android/dpc/service/notifications_delete_test.go",
+      "server/mdm/android/dpc/service/notifications_dismiss_test.go",
+      "server/mdm/android/dpc/service/notifications_read_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/passcode_test.go",
+      "server/mdm/android/dpc/service/remote_sessions_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/unlock_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/mdm/android/service/import_devices_test.go",
+      "server/mdm/android/service/pubsub_partial_enrollment_test.go",
+      "server/service/frontend_test.go",
+      "server/service/integration_android_software_test.go"
+    ],
+    "official_before_after_total": [
+      136,
+      0,
+      205
+    ]
+  },
+  "C04": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0004.patch",
+    "sha256": "10c4dc989208a900e58ef20002492bdbb473884302d4e6703b17e47a464aa5e9",
+    "primary": "KEEP",
+    "rationale": "Retain only host action and router mounts. Move capability checks and APK client out.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "KEEP",
+      "R": "REFACTOR",
+      "A": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "U": "dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "A": "apk-management + dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TU",
+      "TR",
+      "TA",
+      "TK"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      0,
+      0,
+      13
+    ]
+  },
+  "C26": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0026.patch",
+    "sha256": "8ec953383ff6b2d96dc44cce2b5096cd8eb62c969b6ccb22b898e0665f2bf956",
+    "primary": "REFACTOR",
+    "rationale": "Split grants, file operations, touch control, kiosk ordering, signed config, profile and historical schema edits. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Files",
+    "depends_on": [
+      "P20",
+      "P23",
+      "P24",
+      "P25"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "F": "EXTRACT",
+      "P": "REFACTOR",
+      "K": "REFACTOR",
+      "C": "EXTRACT",
+      "R": "REFACTOR",
+      "U": "REFACTOR",
+      "A": "EXTRACT",
+      "D": "REFACTOR",
+      "H": "REFACTOR",
+      "V": "REFACTOR",
+      "S": "REFACTOR"
+    },
+    "targets": {
+      "F": "file-management + services/remote-gateway + dashboard",
+      "P": "policies",
+      "K": "policies + dashboard",
+      "C": "android + dashboard",
+      "R": "remote + services/remote-gateway + dashboard",
+      "U": "dashboard",
+      "A": "apk-management + dashboard",
+      "D": "custom schema migrator + recovery tooling",
+      "H": "android",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8"
+    ],
+    "tests": [
+      "TF",
+      "TP",
+      "TK",
+      "TC",
+      "TR",
+      "TU",
+      "TA",
+      "TD",
+      "TH",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/components/DpcServerConfig/DpcServerConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/FileExplorer/FileExplorer.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/RemoteSession.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/RemoteSession/coordinateMapper.tests.ts",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/kiosk.tests.ts",
+      "server/datastore/mysql/android_dpc_apply_profile_claim_test.go",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/android_dpc_file_requests_test.go",
+      "server/datastore/mysql/android_test.go",
+      "server/datastore/mysql/software_test.go",
+      "server/fleet/android_browser_app_test.go",
+      "server/fleet/android_kiosk_test.go",
+      "server/fleet/android_test.go",
+      "server/mdm/android/dpc/config_update_keys_test.go",
+      "server/mdm/android/dpc/config_update_test.go",
+      "server/mdm/android/dpc/remote/gateway_test.go",
+      "server/mdm/android/dpc/service/brave_browser_contract_test.go",
+      "server/mdm/android/dpc/service/config_update_test.go",
+      "server/mdm/android/dpc/service/file_requests_test.go",
+      "server/mdm/android/dpc/service/kiosk_reporting_test.go",
+      "server/mdm/android/dpc/service/kiosk_test.go",
+      "server/mdm/android/dpc/service/notifications_test.go",
+      "server/mdm/android/dpc/service/remote_gateway_url_test.go",
+      "server/mdm/android/dpc/service/results_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/dpc/service/side_effects_test.go",
+      "server/mdm/android/dpc/service_decode_test.go",
+      "server/service/frontend_test.go"
+    ],
+    "official_before_after_total": [
+      27,
+      5,
+      270
+    ]
+  },
+  "C34": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0034.patch",
+    "sha256": "1104abe0d4fcdbe320cca469e66bd16d1bac4863eb504f08a73b3ff0adc38fa9",
+    "primary": "REFACTOR",
+    "rationale": "Centralize hidden action policy. Intermediate visibility superseded by P39 then P44.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "C26"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceApps/DpcDeviceApps.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      5,
+      0,
+      23
+    ]
+  },
+  "C35": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0035.patch",
+    "sha256": "16507bd276073e211430ae996d684553b086930da9df42be2a661ca4ec912340",
+    "primary": "EXTRACT",
+    "rationale": "Preserve visibility and custom migration assertions against independent schema.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "C34"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "EXTRACT",
+      "K": "EXTRACT",
+      "N": "BLOCKED",
+      "D": "EXTRACT"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostActionsDropdown/HostActionsDropdown.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "server/datastore/mysql/migrations/tables/custom_distribution_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      4
+    ]
+  },
+  "C38": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0038.patch",
+    "sha256": "712f424584399ccdaa44090119f298d5010c84185b205133613902bb42877c3c",
+    "primary": "REFACTOR",
+    "rationale": "Convert hostRefs deletion fixture into retention and orphan checks for dormant rows.",
+    "confidence": "medium",
+    "reviewer": "DBA",
+    "depends_on": [
+      "C01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "D": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD",
+      "TN"
+    ],
+    "test_files": [
+      "server/datastore/mysql/hosts_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "C39": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0039.patch",
+    "sha256": "75f328b4b7f0990b10fb9f3c4b79fb9fea2b2170372f9356199c512f65b86991",
+    "primary": "REFACTOR",
+    "rationale": "Separate role-limited catalog route and back links from transient surface re-enablement.",
+    "confidence": "medium",
+    "reviewer": "Apps",
+    "depends_on": [
+      "C34",
+      "P36",
+      "P37"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "A": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "A": "apk-management + dashboard",
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TA",
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/SoftwarePage/SoftwareDpcAppsPage/SoftwareDpcAppsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts",
+      "server/authz/dpc_catalog_test.go"
+    ],
+    "official_before_after_total": [
+      6,
+      0,
+      24
+    ]
+  },
+  "C44": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0044.patch",
+    "sha256": "fe6d79ee84ca26c778785a74dc0d7091de6e57b200a05416479e68156c3721cc",
+    "primary": "REFACTOR",
+    "rationale": "Retain final hidden actions with visible passcode status and existing recovery paths.",
+    "confidence": "medium",
+    "reviewer": "Dashboard",
+    "depends_on": [
+      "C39"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "U": "REFACTOR",
+      "K": "REFACTOR",
+      "N": "BLOCKED"
+    },
+    "targets": {
+      "U": "dashboard",
+      "K": "policies + dashboard",
+      "N": "restricted retention only"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I4",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TU",
+      "TK",
+      "TN"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcDeviceActions/DpcDeviceActions.tests.tsx",
+      "frontend/utilities/customDistribution.tests.ts"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      11
+    ]
+  },
+  "C45": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0045.patch",
+    "sha256": "2b3f6434da711a3f23af21e09efa2c45bff7e49fb5ef75cb9a735ae3495abba0",
+    "primary": "REFACTOR",
+    "rationale": "Map unique assignment to custom identity and implement scoped list search before pagination.",
+    "confidence": "medium",
+    "reviewer": "Identity",
+    "depends_on": [
+      "C01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "E": "REFACTOR",
+      "M": "REFACTOR",
+      "U": "REFACTOR",
+      "D": "REFACTOR"
+    },
+    "targets": {
+      "E": "android + adapters/identity",
+      "M": "monitoring + dashboard",
+      "U": "dashboard",
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I8"
+    ],
+    "tests": [
+      "TE",
+      "TM",
+      "TU",
+      "TD"
+    ],
+    "test_files": [
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "server/datastore/mysql/android_dpc_commands_test.go",
+      "server/datastore/mysql/migrations/tables/20261101000000_AddAndroidDPCAssignmentTo_test.go",
+      "server/mdm/android/dpc/service/service_test.go"
+    ],
+    "official_before_after_total": [
+      10,
+      0,
+      61
+    ]
+  },
+  "C50": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0050.patch",
+    "sha256": "58f8726f46a2f9747ed80fcb2386a08d8a6450f3eb9af1098444a579a3557d86",
+    "primary": "REFACTOR",
+    "rationale": "Split reset evidence projection, unknown values and monitoring clock from global host query.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "C45",
+      "P47",
+      "P49"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "M": "REFACTOR",
+      "P": "REFACTOR",
+      "H": "REFACTOR",
+      "U": "REFACTOR",
+      "K": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard",
+      "P": "policies",
+      "H": "android",
+      "U": "dashboard",
+      "K": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM",
+      "TP",
+      "TH",
+      "TU",
+      "TK"
+    ],
+    "test_files": [
+      "frontend/hooks/useMonitoringClock.tests.tsx",
+      "frontend/pages/hosts/ManageHostsPage/HostTableConfig.tests.tsx",
+      "frontend/pages/hosts/details/HostDetailsPage/components/DpcCapabilities/DpcCapabilities.tests.tsx",
+      "frontend/utilities/androidHostStatus.tests.ts",
+      "server/datastore/mysql/android_dpc_monitoring_test.go",
+      "server/fleet/android_monitoring_test.go",
+      "server/fleet/android_reset_test.go",
+      "server/mdm/android/dpc/service/host_monitoring_test.go"
+    ],
+    "official_before_after_total": [
+      17,
+      0,
+      50
+    ]
+  },
+  "C51": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0051.patch",
+    "sha256": "2881de3e479f7f6b1ee5bdcf53197286521ef0486eba50aa80a9338c5b1cd975",
+    "primary": "REFACTOR",
+    "rationale": "Separate whole-profile schedules and per-device exceptions from editor and native profile flows. Port uses ProfileForm.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "C26",
+      "P47"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "S": "REFACTOR",
+      "P": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "P": "policies",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TP",
+      "TU",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx",
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/profileSchedule.tests.ts",
+      "server/fleet/android_profile_schedule_test.go",
+      "server/mdm/android/dpc/service/profile_schedule_test.go",
+      "server/mdm/android/profileschedule/schedule_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      10,
+      0,
+      36
+    ]
+  },
+  "CF1": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-reviewed-history.patch",
+    "sha256": "1f8d74712293f9e9e4ad8b7879ea05a74d1c8f9d26d7545bd2e921df6025bd85",
+    "primary": "BLOCKED",
+    "rationale": "Historical prepare and Goose backfill unsafe without exact journal. DBA must prove matched transition and restore.",
+    "confidence": "limited",
+    "reviewer": "DBA",
+    "depends_on": [
+      "P28",
+      "C45"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51"
+    ],
+    "behavior": {
+      "D": "BLOCKED"
+    },
+    "targets": {
+      "D": "custom schema migrator + recovery tooling"
+    },
+    "hooks": [
+      "I3",
+      "I8"
+    ],
+    "tests": [
+      "TD"
+    ],
+    "test_files": [
+      "server/goose/reviewed_up_test.go"
+    ],
+    "official_before_after_total": [
+      3,
+      0,
+      8
+    ]
+  },
+  "CF2": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-profile-fixture.patch",
+    "sha256": "16cc251d818a241e7ab494be26cb794a55fb7dff6e69fc4cadebb60e61c6dd99",
+    "primary": "EXTRACT",
+    "rationale": "Adapt schedule fixtures for hidden and self-service fields.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "C51"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1"
+    ],
+    "behavior": {
+      "S": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "S": "policies + dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TS",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/ManageControlsPage/OSSettings/cards/ConfigurationProfiles/components/ProfileScheduleEditor/ProfileScheduleFlow.tests.tsx"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "CF3": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-mobile-heartbeats.patch",
+    "sha256": "be4b718b76b7297d72339535df9619a7c06b5b045900629451050eea82ed8116",
+    "primary": "REFACTOR",
+    "rationale": "Separate DPC host_seen_times logic from native mobile status calculations.",
+    "confidence": "medium",
+    "reviewer": "Hosts",
+    "depends_on": [
+      "C50"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2"
+    ],
+    "behavior": {
+      "M": "REFACTOR"
+    },
+    "targets": {
+      "M": "monitoring + dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I3",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TM"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/host_monitoring_test.go",
+      "server/mdm/android/service/enterprises_test.go"
+    ],
+    "official_before_after_total": [
+      7,
+      0,
+      9
+    ]
+  },
+  "CF4": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-android-enum-fixture.patch",
+    "sha256": "7a08e136834214e4f80996f8367606632942b47b3176aecb2d01ef46418effa5",
+    "primary": "REFACTOR",
+    "rationale": "Correct test block boundary only where DPC extension tests join enum discovery. Revalidate after SDK selection.",
+    "confidence": "medium",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "C01"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3"
+    ],
+    "behavior": {
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "CF5": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-reset-policy-fixture.patch",
+    "sha256": "b93d62d2d7611c022ee456f69e92b8c2618afd8638444ae3f8e3ac09168ef659",
+    "primary": "EXTRACT",
+    "rationale": "Rebind profile update test to target service signature.",
+    "confidence": "medium",
+    "reviewer": "Policy",
+    "depends_on": [
+      "C51"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4"
+    ],
+    "behavior": {
+      "P": "EXTRACT",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5"
+    ],
+    "tests": [
+      "TP",
+      "TV"
+    ],
+    "test_files": [
+      "server/service/mdm_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      1
+    ]
+  },
+  "CF6": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-android-app-reconcile.patch",
+    "sha256": "2d1b671138a1fe429cc90f8885b8e8a1aa2a74b06993b623759de7e5553def90",
+    "primary": "REFACTOR",
+    "rationale": "Isolate native Play install type and VPP selection from DPC catalog. Verify reconciliation and workers together.",
+    "confidence": "medium",
+    "reviewer": "Fleet",
+    "depends_on": [
+      "C01"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CF5"
+    ],
+    "behavior": {
+      "V": "REFACTOR",
+      "A": "REFACTOR"
+    },
+    "targets": {
+      "V": "adapters/fleet + native Fleet",
+      "A": "apk-management + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TV",
+      "TA"
+    ],
+    "test_files": [
+      "server/mdm/android/service/app_reconciler_test.go",
+      "server/service/integration_android_software_test.go",
+      "server/worker/software_worker_test.go"
+    ],
+    "official_before_after_total": [
+      23,
+      0,
+      24
+    ]
+  },
+  "CF7": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-backend-fixtures.patch",
+    "sha256": "d4088709e6ea705489bed998c2671b618b3eabf35a949d43ee3e754dd17483bb",
+    "primary": "EXTRACT",
+    "rationale": "Adapt host software mocks, keyguard and schedule tests to current signatures.",
+    "confidence": "medium",
+    "reviewer": "Android",
+    "depends_on": [
+      "P47",
+      "C51"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CF5",
+      "CF6"
+    ],
+    "behavior": {
+      "H": "EXTRACT",
+      "P": "EXTRACT",
+      "V": "EXTRACT",
+      "S": "EXTRACT"
+    },
+    "targets": {
+      "H": "android",
+      "P": "policies",
+      "V": "adapters/fleet + native Fleet",
+      "S": "policies + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TH",
+      "TP",
+      "TV",
+      "TS"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/service/heartbeat_scale_test.go",
+      "server/mdm/android/dpc/service/service_test.go",
+      "server/mdm/android/service/keyguard_profiles_test.go",
+      "server/mdm/android/service/profile_schedule_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      5
+    ]
+  },
+  "CF8": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/append-relay-test.patch",
+    "sha256": "7c511d0f732b7695baae8136a8185205232d8e6bf25db7a9a229d953b0c2ff6e",
+    "primary": "EXTRACT",
+    "rationale": "Preserve concurrent write regression independently of reverted input ACK UI.",
+    "confidence": "medium",
+    "reviewer": "Transport",
+    "depends_on": [
+      "P22"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CF5",
+      "CF6",
+      "CF7"
+    ],
+    "behavior": {
+      "R": "EXTRACT"
+    },
+    "targets": {
+      "R": "remote + services/remote-gateway + dashboard"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I6",
+      "I7"
+    ],
+    "tests": [
+      "TR"
+    ],
+    "test_files": [
+      "server/mdm/android/dpc/remote/gateway_test.go"
+    ],
+    "official_before_after_total": [
+      0,
+      0,
+      3
+    ]
+  },
+  "C52": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0052.patch",
+    "sha256": "8cb4c51be4df61ec6c013b10cd4b1f567be11b1c2893ef8169fe9bfa19e9ab7c",
+    "primary": "REFACTOR",
+    "rationale": "Resolve XML, SAML and WebSocket versions in target dependency graph.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C01"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      28,
+      0,
+      28
+    ]
+  },
+  "C53": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0053.patch",
+    "sha256": "215152c963839ae2229b662f1d91d955145de2a4d7157deb6a493926eb04c65f",
+    "primary": "REFACTOR",
+    "rationale": "Residual resolutions and lockfile updates after native Storybook overlap. Recompute target graph.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "P03"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I6",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TU"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      11,
+      0,
+      11
+    ]
+  },
+  "C54": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0054.patch",
+    "sha256": "89b46307afa93a68b07360863cdcabe07e0bc862be0358d5444109ca842976ca",
+    "primary": "REFACTOR",
+    "rationale": "Separate go-github API consumers and RPM reader replacement. Require metadata and signature parity.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [
+      "cmd/cve/generate_test.go",
+      "ee/maintained-apps/ingesters/winget/ingester_test.go",
+      "server/vulnerabilities/io/github_test.go",
+      "server/vulnerabilities/nvd/cve_test.go"
+    ],
+    "official_before_after_total": [
+      27,
+      0,
+      29
+    ]
+  },
+  "C55": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0055.patch",
+    "sha256": "8a04c686e8bb3757402051f08f492a50eacb3abb3d5a7760fad051a1d66d19b8",
+    "primary": "REFACTOR",
+    "rationale": "Parser and tests remain without original go.mod hunk. Verify dependency closure separately.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C54"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [
+      "pkg/file/deb_test.go"
+    ],
+    "official_before_after_total": [
+      2,
+      0,
+      3
+    ]
+  },
+  "C56": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0056.patch",
+    "sha256": "ab8a8c286db57bb802fd2ec6a951d184aad602b6d74942210997161761e06554",
+    "primary": "REFACTOR",
+    "rationale": "Only module graph edits remain. Native JOSE v4 source imports already present. Check dependency versions.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      28,
+      0,
+      42
+    ]
+  },
+  "C57": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0057.patch",
+    "sha256": "cac1d734f2afd651247072862af7963044dadcbb13b2727f762d87d75aa6c9e2",
+    "primary": "REFACTOR",
+    "rationale": "Recompute indirect Docker and system module requirements from target builds.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C56"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review"
+    },
+    "hooks": [
+      "I9"
+    ],
+    "tests": [
+      "TX"
+    ],
+    "test_files": [],
+    "official_before_after_total": [
+      8,
+      5,
+      48
+    ]
+  },
+  "C58": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0058.patch",
+    "sha256": "19fabb14a6375cbae8d5cf6319e99bf0a4ba5734abc444d7c2cc47ae125e0964",
+    "primary": "REFACTOR",
+    "rationale": "Validate Node resolver against frontend aliases and webpack before changing lockfile.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C53"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "U": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "U": "dashboard"
+    },
+    "hooks": [
+      "I2",
+      "I6",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TU"
+    ],
+    "test_files": [
+      "frontend/test/importResolver.tests.js"
+    ],
+    "official_before_after_total": [
+      55,
+      0,
+      58
+    ]
+  },
+  "C59": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/port-0059.patch",
+    "sha256": "c63f7e38780b1e48b1464ad7e45c84f3fcf79bdc2ed5d6f582f8506bce5772b9",
+    "primary": "REFACTOR",
+    "rationale": "Reconcile discovery enums and reject unsupported role capabilities with matching SDK.",
+    "confidence": "medium",
+    "reviewer": "Security",
+    "depends_on": [
+      "C52"
+    ],
+    "manifest_prefix": null,
+    "behavior": {
+      "X": "REFACTOR",
+      "V": "REFACTOR"
+    },
+    "targets": {
+      "X": "build and upstream review",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I2",
+      "I4",
+      "I5",
+      "I9"
+    ],
+    "tests": [
+      "TX",
+      "TV"
+    ],
+    "test_files": [
+      "server/fleet/android_test.go"
+    ],
+    "official_before_after_total": [
+      4,
+      0,
+      5
+    ]
+  },
+  "CF9": {
+    "path": "compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/dashboard-tests.patch",
+    "sha256": "b5eb668de095c8ba91764c5b1538ca30dcecccf9c56949b3a4803d825051bccd",
+    "primary": "REFACTOR",
+    "rationale": "Isolate MFA available_teams fixture from delayed enrollment rendering and native error assertions.",
+    "confidence": "medium",
+    "reviewer": "Identity",
+    "depends_on": [
+      "P43"
+    ],
+    "manifest_prefix": [
+      "C01",
+      "C04",
+      "C26",
+      "C34",
+      "C35",
+      "C38",
+      "C39",
+      "C44",
+      "C45",
+      "C50",
+      "C51",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CF5",
+      "CF6",
+      "CF7",
+      "CF8",
+      "C52",
+      "C53",
+      "C54",
+      "C55",
+      "C56",
+      "C57",
+      "C58",
+      "C59"
+    ],
+    "behavior": {
+      "E": "REFACTOR",
+      "U": "REFACTOR",
+      "V": "EXTRACT"
+    },
+    "targets": {
+      "E": "android + adapters/identity",
+      "U": "dashboard",
+      "V": "adapters/fleet + native Fleet"
+    },
+    "hooks": [
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6"
+    ],
+    "tests": [
+      "TE",
+      "TU",
+      "TV"
+    ],
+    "test_files": [
+      "frontend/pages/MfaPage/MfaPage.tests.tsx",
+      "frontend/templates/enroll-ota.tests.ts"
+    ],
+    "official_before_after_total": [
+      2,
+      0,
+      3
+    ]
+  }
+}

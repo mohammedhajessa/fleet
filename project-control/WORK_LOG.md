@@ -1,0 +1,113 @@
+# Work Log
+
+Append one entry for every meaningful task. Do not rewrite or remove previous entries.
+
+## Entry Template
+
+### YYYY-MM-DD — <task>
+
+- **Phase:**
+- **Objective:**
+- **Files inspected:**
+- **Files created/modified/deleted:**
+- **Commands executed:**
+- **Tests executed:**
+- **Results:**
+- **Production touched:** No / Yes (approval reference required)
+- **Risks or blockers:**
+- **Next exact task:**
+
+### 2026-12-12 — Phase 0 workspace inventory and official baseline verification
+
+- **Phase:** 0 — read-only workspace/source audit; awaiting Gate 0 review. The owner selected official Fleet v4.96.0 during the audit (D-024).
+- **Files inspected:** Agent pack governance and all 11 applicable local skills; legacy Git and submodule metadata/object trees; all numbered and compatibility patches/manifests; Fleet startup, Dashboard/provider registration, datastore/migrations, Gateway, Android Gradle/source/tests; Compose/Dockerfiles and package locks; release/backup/restore scripts and runbooks; selected private-state validation/replay/build metadata and lab backup schema/counts without quoting private data. Public v4.96.0 GitHub release/ref/commit/tree and commit-scoped source paths.
+- **Files created:** `docs/phase-0/{current-state,official-baseline,patch-inventory,custom-feature-inventory,current-dpc-inventory,current-runtime-inventory,database-inventory}.md` and `docs/phase-0/patch-manifest.json`.
+- **Files modified:** `AGENTS.md`, `FLEET_PLATFORM_IMPLEMENTATION_PLAN.md`, `project-control/{DECISIONS,STATUS,WORK_LOG,BLOCKERS}.md`. No files deleted. All writes are within `fleet-platform-agent-pack/`.
+- **Commands executed:** Read-only `git --no-optional-locks status`, `git log`, `git rev-parse`, `git ls-files --stage`, `git ls-tree`, `git submodule status --recursive`, `git cat-file`, `git for-each-ref`, `git rev-list`, `git diff`, `git show`, `rg`, and `git -c credential.helper= ls-remote --tags https://github.com/fleetdm/fleet.git 'refs/tags/fleet-v4.96.0' 'refs/tags/fleet-v4.96.0^{}'`; read-only `python -B -` for SHA-256, Git blob, JSON, ZIP, SQL DDL and manifest inspection. GitHub public API and raw source read by exact commit. Workspace root Git status correctly reported no repository; direct Fleet diff on three `.mobileconfig` paths failed with Windows `Function not implemented`, so official/custom comparisons used Git objects.
+- **Checks and results:** Official release is non-draft/non-prerelease; tag resolves to `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. All 124 patch SHA-256 values matched; all 66 retained replay entries matched existing files and recorded order; 11 original slots were replaced in the receipt. The effective historical Git tree matched the receipt and pin. All 688 migration source hashes matched saved build inventory; all 638 historical entries carried forward byte-for-byte; the one supplied lab SQL dump matched its sidecar checksum. The eight status ZIP files matched the effective historical tree.
+- **Artifact and report cross-check:** 24 local report/control links resolved; verified 124 source patch hashes, eight archived diff hashes, the effective replay receipt binding, and consistent baseline commit/tree in five documents. Of the hidden artifacts, 334 `.patch` copies matched source-set bytes, two distribution bundles reported historical heads, and two distinct signed v151 candidate artifacts matched their respective receipt hashes. Neither receipt identifies the working DPC source fingerprint. Legacy Git status counts were unchanged at final inspection.
+- **Functional tests or replay executed:** None. No production query, fresh patch replay, Gradle/Docker build, migration, backup, restore, run or deploy. Retained test/restore receipts are described only with their original scope.
+- **Production touched:** No.
+- **Risks or blockers:** Actual production/field usage, journal, persistent assets and DPC identity remain unverified; historical candidate ports/receipts differ; licensing and legacy hidden surface decisions are open. Phase 1 has not started.
+- **Next exact task:** Gate 0 owner review and confirmation of required features and data sources. If approved, use official v4.96.0 evidence for the process, Dashboard and runtime ADRs; defer the Gitlink write and feature extraction until inventory and architecture review are complete and the applicable work is approved.
+
+### 2026-12-12 — Phase 1 baseline, application seams and Android v151
+
+- **Phase:** 1 — design only. Gate 0 accepted; Fleet v4.96.0 and existing v151 APK required (D-024–026).
+- **Objective:** Compare the two backend boundaries, map verified Fleet and legacy seams and identify constraints for compatibility and data transition.
+- **Files inspected:** Accepted Phase 0 reports and all 11 applicable local skills; commit-scoped official Fleet startup, auth, Android Enterprise, hosts, software, UI, migration runner and migration directories; legacy Git objects at custom tree `f71cb963f40c393d03d8851c710610262048e1cd`; working Kotlin DPC, archived APK and historical build/validation metadata.
+- **Files created:** `ARCHITECTURE.md`; Phase 1 assessment, integration-point/database/migration/dependency/integration design, component diagrams, API inventory and v151 report.
+- **Commands executed:** Read-only legacy `git --no-optional-locks status --porcelain=v1`, `git rev-parse`, `git grep -n -E`, `git show`, local `rg`/reads and official HTTPS GitHub metadata/commit-scoped source requests. `python -B -` read APK entries/manifest/resources/DEX/signer, computed SHA-256 and compared official and historical migration ID inventories; `node -` ran in-memory signature/content checks. One preliminary PowerShell brace-expansion attempt hit a parse error; subsequent valid commands read and compared the migration evidence.
+- **Checks and results:** Verified official service registration and auth entry points, native Android provider boundaries and migration ordering. Table floor `20261014132040`, data floor `0`; all 20 new official below-watermark candidates in the comparison meet the official floor, whereas the older 50 historical gaps are below it. Verified selected APK size (1,403,244), SHA-256 (`15d614f2c4a16856e03e051857d7455a556e0ca0ae7993b007f1ab2bdaac72d2`), binary manifest/resources and embedded signing certificate SHA-256 (`47e148bea381b77c53984d49a4241e89ed5f7c741792c8adf653825413da2272`); one v2 and one v3 signature plus content digests verified.
+- **Proposed decisions:** In-process custom modules with narrow Fleet adapters; integrated Dashboard; independently deployable Gateway through a same-origin Fleet application binding; distinct MySQL schema owners.
+- **Functional tests executed:** None; no APK install, `apksigner`, live API call or DB migration.
+- **Production touched:** No.
+- **Risks or blockers:** Actual target journals and server configuration are unknown. Fixed `Assignment-To` wording and unstable wake pacing need owner decisions; selected APK is not bound to the current source fingerprint. Legacy port, licensing and feature-use evidence remain open.
+- **Next exact task:** Complete runtime, signing/release, security and performance design, and record all 11 proposed ADRs for Gate 1 review.
+
+### 2026-12-12 — Phase 1 runtime, operations and ADR package
+
+- **Phase:** 1 — design only.
+- **Objective:** Complete the proposed runtime, delivery and recovery, signing, security, acceptance tests and decision records.
+- **Files inspected:** Legacy Compose and release/recovery scripts, exact upstream `go.mod` and `package.json`, Android and Java signing references, Docker Compose startup and image archive docs, Redis ACL and MySQL atomic DDL references. The initial MySQL implicit-commit reference returned HTTP 403; the official atomic-DDL page was accessible and documents the same limitation.
+- **Files created/modified:** Remaining seven Phase 1 reports; `docs/android/{apk-signing,production-release}.md`; `docs/adr/ADR-001.md` through `ADR-011.md`; `AGENTS.md`, `FLEET_PLATFORM_IMPLEMENTATION_PLAN.md` and the four project-control records. No deletions.
+- **Commands executed:** Read tools and public reference HTTPS requests; read-only Git/Kotlin checks for existing route details. No signing, runtime or deployment commands were run.
+- **Results:** Four-service single-VM proposal, independent migration and recovery plans, dual manual approvals, digest-verified offline image transfer design, physical v151 compatibility and ~600-device test plan. All ADRs marked `PROPOSED`. Historical artifacts and accepted Phase 0 reports retained.
+- **Production touched:** No.
+- **Risks or blockers:** Owner approval pending; actual VM capacity, recovery objectives, installed signer cohorts and transport isolation remain to be verified under later approvals.
+- **Next exact task:** Validate the deliverable list, ADR fields, links and Mermaid syntax; recheck legacy Git state and selected APK bytes, then stop at Gate 1.
+
+### 2026-12-12 — Gate 1 verification and handoff
+
+- **Phase:** 1 — complete for owner review.
+- **Objective:** Verify the exact documentation package and confirm scope before stopping.
+- **Files inspected:** The Phase 1 directive; 36 design/control Markdown files; eight named Phase 0 artifacts; selected APK and identical lab copy; legacy Git state.
+- **Files modified:** Final Phase 1 report, status and work log. No deletions.
+- **Commands executed:** `python -B -` static audit of required filenames, ADR fields, proposal status, fence pairs, local links/anchors, diagram topics, Phase 0 file presence and platform checkout absence. A preliminary check reported a current-architecture heading mismatch because the shell passed its em dash incorrectly; matching by Unicode escape corrected the validator. `npm.cmd install --prefix <OpenCode temp directory> --ignore-scripts --no-audit --no-fund --save-exact mermaid@11.12.2 jsdom@28.1.0` provided a temporary parser; `node --input-type=module - <parser-path>` ran `mermaid.parse`. `Get-FileHash -Algorithm SHA256` rechecked the two archived APK files. `git --no-optional-locks -C fleet-old-resourse status --porcelain=v1`, `git rev-parse`, `git ls-files --stage -- fleet`, nested `git rev-parse HEAD 'HEAD^{tree}'` and `Test-Path fleet-platform-agent-pack/upstream/fleet` rechecked source state.
+- **Checks and results:** 16 reports, two signing guides, 11 ADRs each with 17 fields and `PROPOSED` status, eight named Phase 0 artifacts, 129 resolving local file/anchor links and 17 distinct required diagram topics; Mermaid 11.12.2 parsed all 17 diagrams. The legacy distribution HEAD remained `f3eac862e3bc093353295126b9a86c56dd6a8044`; staged and checked-out Fleet pin remained `7e7d17b75abd7a81f8320ca75531b47f0933bc1b`, checked-out tree `95fe27e2ae65107b2abefa1c761f180632d618a1`. Status matched 40 modified, one staged-and-dirty and 29 untracked entries. No new platform upstream checkout. Both APK names returned the documented SHA-256.
+- **Functional tests executed:** None; no device, runtime, migration, load, backup or restore validation.
+- **Production touched:** No.
+- **Risks or blockers:** B-002–B-010 remain tracked; Gate 1 approval, enrollment wording/semantics and the measured wake-fallback release decision remain open.
+- **Next exact task:** Stop at Gate 1. After owner approval of the architecture and explicit authorization of Phase 2, classify each Phase 0 patch against official v4.96.0 and the approved ADRs, map required features to target ownership, and submit dispositions and the feature migration map for Gate 2.
+
+### 2026-12-12 — Gate 1 closure review and Phase 2 planning
+
+- **Scope** — Owner supports in-process direction in principle. Prepared the [review](../docs/phase-1/architecture-decision-summary.md) and [work plan](../docs/phase-2-work-plan.md). All 11 ADRs remain proposed.
+- **Evidence** — Reviewed ADRs, Phase 0 manifest and historical stack inventory, Phase 1 source map, Android timing and database boundaries. Read-only `git show` confirmed the historical token, host, device and MDM writes. `sha256sum` matched both selected APK filenames to `15d614f2c4a16856e03e051857d7455a556e0ca0ae7993b007f1ab2bdaac72d2`. No new signature or device test.
+- **Changes** — Aligned navigation, architecture and implementation plan, client and database acceptance conditions, test strategy, risk register, ADR-006/008/009 and all four control records. Preserved Phase 0 and legacy files. The documentation pack has no Git worktree. Earlier read-only WSL status used `git --no-optional-locks status --porcelain --ignore-submodules=untracked` on the legacy distribution. Its counts differ from the original Windows report as recorded in B-002.
+- **Boundaries** — No Phase 2 classification, replay, implementation, submodule change, Android change, signing, migration, image build, runtime test or production access. B-002 through B-010 remain open or pending.
+- **Documentation checks** — Local Python audit resolved 190 Markdown links and anchors, verified all 11 proposed ADRs have 17 fields and appear in both indexes, compared the Phase 0 inventory total (124) with the separate recorded stack count (66), and matched both APK sizes and checksums. No diagrams changed.
+- **Next action** — Stop for owner review of ADRs, enrollment semantics and explicit Phase 2 authorization.
+
+### 2026-12-12 — Phase 2 authorization
+
+D-033 authorizes the full classification plan. Reconciled the earlier hold with D-032 and B-009. Read the plan, inventory, architecture and control records. No Git activation. Next verify all series, the ordered receipt and target source. B-002/B-003 remain open.
+
+- Inventory and lineage verified in docs/phase-2/lineage.json and effective-stack.json. All 124 hashes, 66 ordered receipt entries and first-parent chain agree. B-003 still prevents port certification. Selected v151 SHA-256 unchanged. Next — Index target blobs and hunk evidence for each physical input.
+
+- Compared 3,903 hunks across 346 paths against the complete official tree and verified 121 source blobs. See source-evidence.json. B-007 includes mixed 0001 and tier restorations. Next — Assign physical patch dispositions and split mixed behaviors.
+
+- Classified 124 physical inputs with behavior splits, dependency references and target text match counts in patch-ledger.json. Indexed 18 requirements and proposed tests. B-003/B-007 remain open. Next — Reconcile port lineage limits, hooks, licensing and cross-module dependencies.
+
+- Documented per-family order, overlapping changes, ten integration boundaries and seven primary licensing holds in lineage.md and integration-register.md. B-003 and B-007 have explicit evidence requirements. Next — Complete schema, Dashboard, client and validation dependencies and prioritize extraction.
+
+- Mapped 13 custom journal IDs, restore boundaries, Dashboard permissions, v151 contracts and phased extraction in dependencies.md and feature-map.md. B-004 to B-006 and B-008/B-010 remain open. Next — Finish regression criteria and Phase 3 work packages, then validate the Gate 2 submission.
+
+- Regression and acceptance matrix now covers 18 IDs and outage gates. Expanded Phase 3 into seven ordered work packages with D-032 activation first. No lab, production or repository activation. Next — Validate the complete inventory, dependency graph, report links and review package.
+
+### 2026-12-12 — Gate 2 submission
+
+- Submitted the Phase 2 final report and Gate 2 review under docs/phase-2/. Updated navigation, plan and four control records. D-034 remains proposed. D-032 and historical evidence retained.
+- Read-only source review used local Python checks, SHA-256, Git first-parent history and pinned public Fleet commit/tree/blob reads. Temporary analysis scripts were outside the workspace. No patch application or runtime checks.
+- Validation from workspace root with `python3 /tmp/p2audit/validate.py` passed. Six source groups, 124 dispositions, all 1,588 sections and 3,903 hunk counts, 66 receipt positions, 13 custom IDs, acyclic behavior prerequisites and complete reverse joins to 18 features/tests and ten hook IDs. Recheck by joining the JSON input keys to the frozen manifest paths and hashes, comparing the recorded receipt with the ordered chain and matching ledger codes to the Markdown tables.
+- From the pack, `python3 /tmp/fleetmdm_gate1_docs_check.py` passed. All 274 local links and anchors resolve, 11 proposed ADRs retain 17 fields, both selected APK copies match recorded size and digest. No diagrams changed. New implementation path remains absent.
+- B-002 through B-010 remain open or pending. No legacy edits, Git activation, Android changes, migrations, builds, deployment or production access. Runtime parity, historical port certification and owner decisions remain outstanding.
+- Next exact task — Stop for explicit Gate 2 approval of the dispositions and migration map. Obtain separate Phase 3 authorization before P3-01.
+
+### 2026-12-12 — Gate 2 accepted
+
+Owner authorized P3-01 through P3-07 and a fresh experimental DPC build. D-035/036 govern. Verified independent sibling path absent, parent outside Git, official tag via ls-remote and historical status read-only. Continue implementation records in the independent repository.
+
+### P3-01 — independent repository
+
+Verified the sibling was absent and the workspace parent outside Git. Created main with reviewed ignore rules, develop and feature/platform-foundation. No project remote. Imported selected Markdown and JSON governance, evidence and skills. Historical stop instructions remain snapshots. D-035/036 apply. Use local Codex attribution because Git has no configured author. Next verify the Fleet Gitlink and Android source import.

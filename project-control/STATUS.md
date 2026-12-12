@@ -1,0 +1,40 @@
+# Project Status
+
+**Current phase:** Phase 3 — Platform Foundation
+**Overall status:** Gate 2 approved. D-035 and D-036 authorize Phase 3.
+**Production touched:** No  
+**Current approved task:** Foundation and experimental Android build
+**Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance verified; Gitlink change deferred.
+
+## Completed
+- [x] Repository and Git state inspected; legacy committed, staged and checked-out Fleet revisions distinguished
+- [x] Official v4.96.0 tag, commit and tree verified; historical v4.94.1 preserved as evidence
+- [x] 124 patch files and exact hashes inventoried; 66-entry legacy replay receipt checked
+- [x] Custom backend, Dashboard, Remote Gateway and Android DPC inventoried
+- [x] Docker Compose, image, database and migration inventory documented from source and available records
+- [x] Update/backup/restore/rollback scripts and historical validation inventoried
+- [x] Feature/dependency map and candidate Fleet integration points documented, with initial v4.96.0 upstream overlap analysis
+- [x] Licensing changes separately identified; no authorization inferred
+- [ ] Current production topology, image digests, features in use, live journal, backup/restore and installed APK identity confirmed by the owner
+- [x] Gate 0 approved by owner
+- [x] Compared backend options against official v4.96.0 and documented proposed architecture, DB/Gateway/Dashboard, migrations, runtime and recovery
+- [x] Read selected v151 binary metadata, checked SHA-256, verified APK v2/v3 signatures and documented client contract/production signing plan
+- [x] Wrote 16 Phase 1 reports, 11 proposed ADRs and two Android signing/release guides
+- [x] Validated 17 Mermaid diagrams, ADR fields, 129 local links and legacy Git status
+- [x] Rechecked selected v151 SHA-256 and documented outage validation and database recovery conditions
+- [x] Prepared [Gate 1 review](../docs/phase-1/architecture-decision-summary.md) and [Phase 2 work plan](../docs/phase-2-work-plan.md) without starting classification
+- [x] Owner authorized Phase 2 under the existing architecture and exclusions
+- [x] Reconciled six manifests and 66 ordered receipt entries. Classified all 124 physical inputs against official v4.96.0.
+- [x] Prepared [Phase 2 report](../docs/phase-2/phase-2-final-report.md), [Gate 2 review](../docs/phase-2/gate-2-owner-review.md) and [Phase 3 plan](../docs/phase-2/phase-3-work-plan.md).
+- [x] Gate 2 approval and explicit Phase 3 authorization received
+
+Reports: [Phase 0 index](../docs/phase-0/current-state.md), [official baseline](../docs/phase-0/official-baseline.md), [Phase 1 final report](../docs/phase-1/phase-1-final-report.md), and [ADR summary](../docs/phase-1/architecture-decision-summary.md).
+
+## Current blockers
+See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/phase-1/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
+
+## Next exact action
+Follow D-035 and D-036 in the independent implementation repository. Stop at Gate 3.
+
+## Last updated
+2026-12-12
