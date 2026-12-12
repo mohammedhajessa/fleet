@@ -1,0 +1,168 @@
+package android
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
+)
+
+const prefix = "/api/v1/fleet/android_dpc"
+
+type Handler struct {
+	Service
+	// Trusted Fleet callbacks validate enroll secret, team, required IdP session
+	// and APK publication, and authorize host writes through the Fleet session.
+	BootstrapTeam  func(*http.Request, string) (uint64, error)
+	AuthorizeWrite func(*http.Request, uint64) (contracts.Host, error)
+	APK            []byte
+}
+
+type bootstrapRequest struct {
+	Secret     string `json:"enroll_secret"`
+	Assignment string `json:"assignment_to"`
+	Mode       string `json:"management_mode"`
+}
+
+type bootstrapResponse struct {
+	Token   string    `json:"enrollment_token"`
+	Server  string    `json:"server_url"`
+	APK     string    `json:"apk_url"`
+	Mode    string    `json:"management_mode"`
+	Expires time.Time `json:"expires_at"`
+	Payload string    `json:"provisioning_payload,omitempty"`
+}
+
+func (h Handler) bootstrap(r *http.Request, b bootstrapRequest) (*bootstrapResponse, error) {
+	if !validMode(b.Mode) || b.Secret == "" {
+		return nil, ErrInvalid
+	}
+	if b.Mode == "device_owner" || b.Assignment != "" {
+		v, err := assignment(b.Assignment)
+		if err != nil {
+			return nil, err
+		}
+		b.Assignment = v
+	}
+	team, err := h.BootstrapTeam(r, b.Secret)
+	if err != nil {
+		return nil, err
+	}
+	response := &bootstrapResponse{Token: randomText(), Server: h.Server, APK: h.Server + prefix + "/apk",
+		Mode: b.Mode, Expires: time.Now().UTC().Add(time.Hour).Truncate(time.Second)}
+	if b.Mode == "device_owner" {
+		hash := sha256.Sum256(h.APK)
+		payload, err := json.Marshal(map[string]any{
+			"android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT":                 "com.fleet.dpc/.feature.devicepolicy.FleetDeviceAdminReceiver",
+			"android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": response.APK,
+			"android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM":          base64.RawURLEncoding.EncodeToString(hash[:]),
+			"android.app.extra.PROVISIONING_DEVICE_ADMIN_EXTRAS_BUNDLE": map[string]string{
+				"fleet_server_url": h.Server, "enroll_token": response.Token, "management_mode": b.Mode, "assignment_to": b.Assignment},
+		})
+		if err != nil {
+			return nil, err
+		}
+		response.Payload = string(payload)
+	}
+	_, err = h.DB.ExecContext(r.Context(), `INSERT INTO enrollment_tokens(digest,team_id,expires_at,max_uses)
+		VALUES(?,?,?,1)`, digest(response.Token), team, response.Expires.Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
+	if dec.Decode(v) != nil || dec.Decode(new(any)) != io.EOF {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func respond(w http.ResponseWriter, value any, err error) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		code := http.StatusServiceUnavailable
+		switch {
+		case errors.Is(err, contracts.ErrDenied):
+			code = http.StatusUnauthorized
+		case errors.Is(err, ErrInvalid):
+			code = http.StatusBadRequest
+		case errors.Is(err, ErrRecovery):
+			code = http.StatusConflict
+		}
+		w.WriteHeader(code)
+		value = map[string]string{"error": http.StatusText(code)}
+	}
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+// Register binds only DPC paths inside the setup-gated Fleet router.
+func (h Handler) Register(ctx context.Context, mux *http.ServeMux) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if mux == nil || h.DB == nil || h.Ensure == nil || h.Verify == nil || h.BootstrapTeam == nil ||
+		h.AuthorizeWrite == nil || h.Server == "" || len(h.APK) == 0 {
+		return contracts.ErrDenied
+	}
+	mux.HandleFunc("POST "+prefix+"/bootstrap", func(w http.ResponseWriter, r *http.Request) {
+		var b bootstrapRequest
+		if err := decode(w, r, &b); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := h.bootstrap(r, b)
+		respond(w, out, err)
+	})
+	mux.HandleFunc("POST "+prefix+"/enroll", func(w http.ResponseWriter, r *http.Request) {
+		var req Request
+		if err := decode(w, r, &req); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := h.Enroll(r.Context(), req)
+		respond(w, out, err)
+	})
+	mux.HandleFunc("GET "+prefix+"/apk", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+		w.Header().Set("Content-Disposition", `attachment; filename="fleet-dpc.apk"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(h.APK)))
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(h.APK)
+	})
+	mux.HandleFunc("PUT "+prefix+"/devices/{host_id}/assignment", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseUint(r.PathValue("host_id"), 10, 64)
+		if err != nil || id == 0 {
+			respond(w, nil, ErrInvalid)
+			return
+		}
+		host, err := h.AuthorizeWrite(r, id)
+		if err != nil || host.ID != id {
+			respond(w, nil, contracts.ErrDenied)
+			return
+		}
+		var req struct {
+			Assignment string `json:"assignment_to"`
+		}
+		if err = decode(w, r, &req); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		v, err := assignment(req.Assignment)
+		if err == nil {
+			err = h.assign(r.Context(), host, v)
+		}
+		respond(w, map[string]any{"device": map[string]any{"host_id": id, "assignment_to": v}}, err)
+	})
+	return nil
+}

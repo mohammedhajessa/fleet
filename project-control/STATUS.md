@@ -3,7 +3,7 @@
 **Current phase:** Phase 4 — Incremental Feature Extraction
 **Overall status:** D-044 authorized after B-013 passed; Gate 3 conditions retained.
 **Production touched:** No  
-**Current approved task:** P4-01 and P4-02 independent checks implemented; acceptance incomplete. P4-03 blocked by B-014.
+**Current approved task:** P4-03 enrollment and recovery under D-045; B-014 verification in progress.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -41,7 +41,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Obtain Identity/Security review for B-014 and owner-approved fixtures and limits. Verify lost-response and collision behavior before activation. P4-04–07 depend on enrollment acceptance.
+Verify P4-03 registration, embedded UI and device parity before dependent functionality. P4-04–07 depend on enrollment acceptance.
 
 ## Last updated
 2026-12-12
