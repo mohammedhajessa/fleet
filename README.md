@@ -1,6 +1,6 @@
 # Fleet Platform
 
-Start with [operating rules](AGENTS.md), [current state](project-control/STATUS.md) and [decisions](project-control/DECISIONS.md). Gate 2 approved. D-035 and D-036 override imported historical guidance. The [classification](docs/archive/reviews.md#classification-results) and [foundation plan](docs/archive/reviews.md#foundation-mandate) remain the implementation boundaries.
+Start with [operating rules](AGENTS.md), [current state](project-control/STATUS.md) and [decisions](project-control/DECISIONS.md). Gate 3 approved with validation conditions. The continuity protocol requires owner acceptance before Phase 4. The [classification](docs/archive/reviews.md#classification-results) and [foundation plan](docs/archive/reviews.md#foundation-mandate) remain the implementation boundaries.
 
 Use official Fleet v4.96.0 with embedded custom modules and Dashboard, an independent Remote Gateway and official MySQL and Redis. Preserve the stock entitlement checks. Android v151 remains reference evidence only.
 

@@ -1,9 +1,9 @@
 # Project Status
 
 **Current phase:** Phase 3 — Platform Foundation
-**Overall status:** Isolated validation complete with a scheduler shutdown finding. Gate 3 pending.
+**Overall status:** Gate 3 approved with remaining validation conditions. Phase 4 is held for continuity review and explicit authorization.
 **Production touched:** No  
-**Current approved task:** Owner review of [validation evidence](WORK_LOG.md#isolated-foundation-validation) and B-012.
+**Current approved task:** Gate 3 merge and milestone, then cross-agent continuity implementation and disposable validation.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -31,7 +31,7 @@
 - [x] Verified immutable pin, isolated composition, contracts, schema boundaries and regression fixtures.
 - [x] Built and verified experimental DPC 152. See the [Gate 3 submission](../docs/archive/reviews.md#initial-gate-3-submission).
 - [x] Built both full Fleet variants and Dashboard. Verified disposable database boundaries, restart, HTTP authorization and shutdown. Reviewed all 43 lint warnings.
-- [ ] Gate 3 approved by owner.
+- [x] Gate 3 approved by owner with all open validation conditions.
 
 Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).
 
@@ -39,7 +39,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Await Gate 3 owner approval and separate Phase 4 authorization. No merge, tag or extraction yet.
+Complete the approved Gate 3 Git workflow, then prepare the continuity protocol for owner review.
 
 ## Last updated
 2026-12-12

@@ -99,3 +99,9 @@ Stop at Gate 2 for approval of the patch dispositions and feature migration map.
 **D-039 — Owner direction, 2026-12-12.** Gate 3 remains pending. Preserve the accepted foundation and Android 152. Complete full build and isolated lifecycle, database and security validation. No extraction, production work or signing changes. B-007 blocks only affected use.
 
 **D-040 — Owner direction, 2026-12-12.** Keep the implementation plan and four control files authoritative. Consolidate past reviews, organize durable evidence by responsibility and present future gate summaries in the response. No new phase directories or routine task reports.
+
+## Gate 3 approval and continuity authorization
+
+**D-041 — Owner approved, 2026-12-12.** Approve Gate 3 at the reviewed Phase 3 baseline `45c83ea`, subject to every outstanding validation requirement. Complete the approved local merges and annotated `gate-3-approved` milestone. All existing blockers retain their dispositions.
+
+**D-042 — Owner authorized, 2026-12-12.** Implement and test the baseline cross-agent continuity protocol. Reuse Git and existing records. Keep the current checkout and execution environment. Use disposable fixtures, and report which Codex and OpenCode checks actually ran. Phase 4 requires owner acceptance of the continuity workflow and explicit authorization.

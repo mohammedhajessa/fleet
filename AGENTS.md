@@ -132,7 +132,7 @@ Report:
 
 Work only on the current approved phase in `FLEET_PLATFORM_IMPLEMENTATION_PLAN.md`. Do not skip phase gates. Do not begin feature extraction before Phase 0 inventory and Phase 1 architecture decisions are reviewed.
 
-Gate 2 approved. D-035 and D-036 authorize platform foundation and a fresh experimental Android build. Use main, develop and temporary feature/* only. Follow [Git workflow](docs/development/git-workflow.md). No feature extraction, production work or milestone tag before Gate 3 approval.
+Gate 3 is approved under D-041. Use main, develop and temporary feature/* only. Follow the [Git workflow](docs/development/git-workflow.md). Complete and review the continuity protocol before Phase 4. Owner authorization is required for extraction and production work under their applicable approvals.
 
 ## 9. Architecture Caution
 

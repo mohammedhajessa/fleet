@@ -1,6 +1,6 @@
 # Fleet Platform — Architecture and Implementation Plan
 
-**Status** — Gate 2 approved. D-035 and D-036 supersede earlier Git and APK instructions throughout this plan and imported historical reports. Phase 3 includes a fresh experimental build from android-dpc/. v151 is reference only. Stop at Gate 3.
+**Status** — Gate 3 approved with all outstanding validation conditions. D-035 and D-036 govern the independent repository and experimental Android 152 build. v151 is reference evidence. Complete and review cross-agent continuity before authorizing Phase 4.
 **Audience:** Coding agents, maintainers, reviewers, and operators.  
 **Objective:** Reorganize the existing customized Fleet project into a maintainable platform while preserving all required behavior, production data, device enrollment, and Android DPC compatibility.
 
@@ -704,11 +704,11 @@ Inventory, architecture direction and classification are complete. Consult [arch
 
 ### Phase 3 — Platform foundation
 
-Validate the immutable pin, isolated composition, full Dashboard, both Fleet builds and database boundaries. Test lifecycle with disposable resources. Preserve experimental Android 152. Record results and exceptions in [the work log](project-control/WORK_LOG.md). Gate 3 remains pending. Require explicit owner approval before any milestone tag and separate authorization for extraction.
+Validate the immutable pin, isolated composition, full Dashboard, both Fleet builds and database boundaries. Test lifecycle with disposable resources. Preserve experimental Android 152. Record results and exceptions in [the work log](project-control/WORK_LOG.md). D-041 records Gate 3 approval and authorizes its merge and annotated milestone. The scheduler takeover finding and all other open validation conditions carry forward.
 
 ### Phase 4 — Incremental feature extraction
 
-Gate 3 approval and explicit extraction authorization are prerequisites. Use [the physical ledger](docs/patches/patch-ledger.md), [feature map](docs/patches/feature-map.md), [hook register](docs/architecture/integration-register.md) and [acceptance matrix](docs/testing/regression-matrix.md). Android acceptance now compares the experimental build with the v151 reference. No feature or legacy patch is retired by this plan.
+Gate 3 approval, owner acceptance of cross-agent continuity and explicit extraction authorization are prerequisites. Use [the physical ledger](docs/patches/patch-ledger.md), [feature map](docs/patches/feature-map.md), [hook register](docs/architecture/integration-register.md) and [acceptance matrix](docs/testing/regression-matrix.md). Android acceptance now compares the experimental build with the v151 reference. No feature or legacy patch is retired by this plan.
 
 | Task | Scope and dependencies | Exit evidence |
 |---|---|---|
@@ -781,4 +781,4 @@ Maintain this plan and [status](project-control/STATUS.md), [decisions](project-
 
 ## 17. Active assignment
 
-D-039 checks recorded. Await Gate 3 review of the shutdown finding and separate Phase 4 authorization. No extraction, deployment or production migration.
+Complete the Gate 3 merge and milestone, then implement and validate the cross-agent continuity protocol for owner review.
