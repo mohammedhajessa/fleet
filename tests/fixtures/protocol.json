@@ -1,0 +1,10 @@
+{
+  "dpc": ["/api/v1/fleet/android_dpc/bootstrap", "/api/v1/fleet/android_dpc/enroll", "/api/v1/fleet/android_dpc/heartbeat", "/api/v1/fleet/android_dpc/results", "/api/v1/fleet/android_dpc/catalog"],
+  "wake": ["/remote/ws/wake/register", "/remote/ws/wake"],
+  "files": ["/remote/ws/files/device", "/remote/ws/files/viewer"],
+  "remote": ["/remote/ws/device", "/remote/ws/viewer", "/remote/ws/control"],
+  "dashboard": ["/hosts/7/remote", "/software/dpc-apps"],
+  "native": ["/api/v1/fleet/hosts", "/api/v1/fleet/android_enterprise", "/api/v1/fleet/android_enterprise/pubsub", "/hosts/7/details"],
+  "heartbeat": {"device_identifier":"fixture", "inventory_baseline":{"os_info":"baseline"}, "profile_schedule_protocol":1, "profile_schedule_nonce":"nonce"},
+  "results": {"results":[{"command_uuid":"00000000-0000-4000-8000-000000000001"}], "file_results":[{"request_uuid":"00000000-0000-4000-8000-000000000002"}]}
+}

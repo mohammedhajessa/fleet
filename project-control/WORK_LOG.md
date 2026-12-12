@@ -139,3 +139,7 @@ Validated schema names, runtime and migration account separation, distinct journ
 ### P3-02 — overlay collision correction
 
 The verified tree already owns server/platform (tree 76c14903…). Confirmed via git ls-tree and the native endpointer import. Changed the dedicated composition namespace to server/fleetcustom, which is absent at the pin. No custom overlay was applied to the conflicting path. Retained collision rejection.
+
+### P3-06 — protocol fixtures
+
+Seven Python tests passed, including source comparison for the imported Android build, native Fleet AMAPI paths, navigation isolation and fixed client paths. Go tests now include synthetic lease origin and generation rejection and missing versus false fields. The fixtures are illustrative subsets. They do not prove live negotiation, device management or installed upgrade compatibility.

@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -58,5 +59,17 @@ func TestConfig(t *testing.T) {
 		if c.Validate() == nil {
 			t.Fatal("accepted invalid config")
 		}
+	}
+}
+
+func TestOptionalEvidence(t *testing.T) {
+	var omitted, reported struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if json.Unmarshal([]byte("{}"), &omitted) != nil || json.Unmarshal([]byte(`{"enabled":false}`), &reported) != nil {
+		t.Fatal("invalid fixture")
+	}
+	if omitted.Enabled != nil || reported.Enabled == nil || *reported.Enabled {
+		t.Fatal("false and unknown conflated")
 	}
 }
