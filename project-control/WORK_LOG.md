@@ -131,3 +131,7 @@ Standalone Go 1.27.3 tests pass for invalid origins and timeouts, missing identi
 ### P3-04 — Fleet adapter boundaries
 
 Added typed ports for host identity, provider selection, scope, activity and transport with one registration guard. Go tests with fakes reject duplicate startup, missing dependencies, ambiguous, stale and AMAPI host selection. No live Fleet calls or mounts.
+
+### P3-05 — storage contracts
+
+Validated schema names, runtime and migration account separation, distinct journal namespaces, exact restore metadata and simulated operation state transitions. Go tests and vet passed. No database or migration runner invoked. B-006 remains open for measured recovery and real concurrency.
