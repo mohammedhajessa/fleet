@@ -34,3 +34,7 @@ D-035 and D-036 supersede earlier phase holds. B-009 is resolved for the indepen
 
 - **B-011 — Experimental 152 installed-device compatibility unknown.** Android owner must verify eligible cohorts, signing lineage, management state, trust and handoff, enrollment, remote and file behavior, offline recovery and heartbeat load in an authorized lab. No in-place upgrade claim or device changes.
 - **B-012 — Production recovery and integration remain unproved.** Isolated grants, preparation and restart passed. Both official and integrated Fleet logged canceled scheduler unlocks on SIGTERM. No unexpired locks remained at inspection. Before relying on worker takeover, test interruption, lease expiry and duplicate prevention under contention. Require review of I1–I9 and IL, revoked access, matched restore, resource limits and measured 600-device wake loss. No production qualification.
+
+## Cross-agent continuity
+
+- **B-013 — Two-way client handoff awaiting pilot and owner acceptance.** WSL replay, job recovery and cooperative lock checks passed. Windows OpenCode and native WSL Codex resolve the same checkout through Windows Git and the WSL bridge. Exercise fresh authenticated sessions in both directions, including permission denial, staged-file preservation and writer teardown. Keep Phase 4 on hold until continuity is accepted and extraction is authorized. All prior validation conditions retain their dispositions.

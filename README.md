@@ -42,7 +42,7 @@ Use a private network without published ports, empty MySQL 8.4 schemas and Redis
 
 ## Detached validation jobs
 
-Start long builds and tests from a separate WSL shell outside the writer lease. Use a disposable export of the exact reviewed inputs on the Linux filesystem. Record the task, source revision or snapshot hash, upstream pin, command, tool or image identity and fixture IDs in the work log or job metadata. Only sanitized results belong in Git.
+Start long builds and tests from a separate WSL shell outside the writer lease. Use disposable copies of the exact reviewed inputs on the Linux filesystem. Tests that inspect Git history need a local checkout with the relevant platform commits and pinned upstream objects. A source-only archive suffices for commands that do not inspect Git. Record the task, source revision or snapshot hash, upstream pin, command, tool or image identity and fixture IDs in the work log or job metadata. Only sanitized results belong in Git.
 
 The example uses a Go check. Set `source_dir` to the disposable export and replace the example command with the approved check and pinned toolchain.
 
