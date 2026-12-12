@@ -41,7 +41,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Verify P4-03 registration, embedded UI and device parity before dependent functionality. P4-04–07 depend on enrollment acceptance.
+P4-03: review the Fleet-owned I3 ensure/resolve seam and verify actual registration, SSO return path and device parity with approved fixtures. Keep P4-04–07 behind enrollment acceptance.
 
 ## Last updated
 2026-12-12

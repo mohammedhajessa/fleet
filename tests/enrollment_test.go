@@ -39,6 +39,7 @@ func TestEnrollment(t *testing.T) {
 	var mu sync.Mutex
 	hosts := map[string]contracts.Host{}
 	var deleted, offline bool
+	var deletedDuring uint64
 	ensure := func(_ context.Context, op string, h contracts.Host, i Inventory) (contracts.Host, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -48,6 +49,16 @@ func TestEnrollment(t *testing.T) {
 		h.ID = uint64(len(hosts) + 1)
 		if i.Hostname == "wrong-team" {
 			h.Team++
+		}
+		if i.Hostname == "deleted-during-ensure" {
+			deletedDuring = h.ID
+		}
+		if i.Hostname == "revoked-during-ensure" {
+			_, err := db.Exec(`UPDATE enrollment_tokens t JOIN enrollment e ON e.token_digest=t.digest
+				SET t.revoked=TRUE WHERE e.operation_id=?`, op)
+			if err != nil {
+				return contracts.Host{}, err
+			}
 		}
 		hosts[op] = h
 		if i.Hostname == "timeout" {
@@ -61,7 +72,7 @@ func TestEnrollment(t *testing.T) {
 		if offline {
 			return context.DeadlineExceeded
 		}
-		if deleted && h.ID == 1 {
+		if deleted && h.ID == 1 || h.ID == deletedDuring {
 			return ErrDeleted
 		}
 		for _, v := range hosts {
@@ -208,6 +219,24 @@ func TestEnrollment(t *testing.T) {
 	wrong.Hostname = "wrong-team"
 	expect(enroll(wrong), 409)
 	expect(enroll(wrong), 409)
+	for _, name := range []string{"deleted-during-ensure", "revoked-during-ensure", "expired"} {
+		trial := Request{Device: name, Assignment: name, Mode: "profile_owner", Token: issue("profile_owner", "").Token}
+		trial.Hostname = name
+		if name == "expired" {
+			if _, err := db.Exec("UPDATE enrollment_tokens SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE digest=?", digest(trial.Token)); err != nil {
+				t.Fatal(err)
+			}
+			expect(enroll(trial), 401)
+		} else {
+			expect(enroll(trial), 409)
+		}
+		var effects int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM enrollment e JOIN reservations r USING(operation_id)
+			LEFT JOIN outbox o USING(operation_id) WHERE e.device_identifier=? AND
+			(e.secret_digest IS NOT NULL OR r.state='active' OR o.event_id IS NOT NULL)`, name).Scan(&effects); err != nil || effects != 0 {
+			t.Fatal("failed activation committed effects")
+		}
+	}
 	if !errors.Is(service.Deleted(t.Context(), primary), contracts.ErrDenied) {
 		t.Fatal("live host released")
 	}

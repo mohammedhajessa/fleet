@@ -45,7 +45,7 @@ def verify(plan):
 
 
 def test(source):
-    subprocess.run(["go", "test", "-mod=readonly", "-count=1", "./server/fleetcustom/..."],
+    subprocess.run(["go", "test", "-tags=fleetembedded", "-mod=readonly", "-count=1", "./server/fleetcustom/..."],
                    cwd=source, check=True, env=dict(os.environ, GOPROXY="off",
                    GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="", CGO_ENABLED="0"))
 
