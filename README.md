@@ -1,6 +1,6 @@
 # Fleet Platform
 
-Start with [operating rules](AGENTS.md), [current state](project-control/STATUS.md) and [decisions](project-control/DECISIONS.md). Gate 2 approved. D-035 and D-036 override imported historical guidance. The [classification](docs/phase-2/phase-2-final-report.md) and [foundation plan](docs/phase-2/phase-3-work-plan.md) remain the implementation boundaries.
+Start with [operating rules](AGENTS.md), [current state](project-control/STATUS.md) and [decisions](project-control/DECISIONS.md). Gate 2 approved. D-035 and D-036 override imported historical guidance. The [classification](docs/archive/reviews.md#classification-results) and [foundation plan](docs/archive/reviews.md#foundation-mandate) remain the implementation boundaries.
 
 Use official Fleet v4.96.0 with embedded custom modules and Dashboard, an independent Remote Gateway and official MySQL and Redis. Preserve the stock entitlement checks. Android v151 remains reference evidence only.
 
@@ -15,6 +15,6 @@ python3 -m unittest discover -s tests -v
 python3 scripts/compose.py
 ```
 
-The last command checks the Gitlink and source state, stages the approved Go overlay in a disposable checkout, runs tests offline and checks the pin again. No Fleet process or containers start. For the separate experimental client see [Android build instructions](docs/phase-3/android.md). See the [Phase 4 proposal](docs/phase-3/phase-4-work-plan.md) before considering extraction.
+The last command checks the Gitlink and source state, stages the approved Go overlay in a disposable checkout, runs tests offline and checks the pin again. No Fleet process or containers start. For the separate experimental client see [Android build instructions](docs/android/build.md). See the [Phase 4 proposal](FLEET_PLATFORM_IMPLEMENTATION_PLAN.md#phase-4--incremental-feature-extraction) before considering extraction.
 
-[Gate 3 owner review and verification evidence](docs/phase-3/gate-3-owner-review.md)
+See [validation evidence](project-control/WORK_LOG.md) and [historical reviews](docs/archive/reviews.md).

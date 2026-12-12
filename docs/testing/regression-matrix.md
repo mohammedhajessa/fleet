@@ -1,6 +1,6 @@
 # Regression and acceptance matrix
 
-All cases are planned. Use the same clean v4.96.0 and candidate fixtures for native comparisons. Join each row to all inputs in the [feature map](feature-map.md) and their historical test files and changed test declarations in [the ledger](patch-ledger.json) and [evidence](source-evidence.json). Empty test lists mean the input itself supplies no test path. Require a dedicated case even when historical tests exist.
+All cases are planned. Use the same clean v4.96.0 and candidate fixtures for native comparisons. Join each row to all inputs in the [feature map](../patches/feature-map.md) and their historical test files and changed test declarations in [the ledger](../patches/patch-ledger.json) and [evidence](../patches/source-evidence.json). Empty test lists mean the input itself supplies no test path. Require a dedicated case even when historical tests exist.
 
 | Test | Fixture, stimulus and required observation |
 |---|---|
@@ -33,6 +33,6 @@ Missing fixtures include a sanitized representative journal and matched backup, 
 
 ## TW and TH load gate
 
-`HeartbeatService.kt:104,145–154,333–341` in the [client analysis](../phase-1/dpc-v151-compatibility.md) indicates persistent 5–6 second successful idle polling during unhealthy wake. **600 / 6 to 600 / 5 gives 100–120 requests/s**, a source estimate only. A slower server interval cannot guarantee bounded fallback. Preserve durable work and prioritize results under pressure. Require bounded connection pools, queues, payloads, per-device concurrency and retry budgets, with observable overload and no acknowledgment before commit.
+`HeartbeatService.kt:104,145–154,333–341` in the [client analysis](../android/dpc-v151-compatibility.md) indicates persistent 5–6 second successful idle polling during unhealthy wake. **600 / 6 to 600 / 5 gives 100–120 requests/s**, a source estimate only. A slower server interval cannot guarantee bounded fallback. Preserve durable work and prioritize results under pressure. Require bounded connection pools, queues, payloads, per-device concurrency and retry budgets, with observable overload and no acknowledgment before commit.
 
-Follow the [outage protocol](../phase-1/test-strategy.md#widespread-wake-outage-acceptance). Compare healthy 600-device operation with total wake loss for at least two inventory periods at both rates, synchronized recovery, an HTTPS failure window and concurrent full inventory, commands, sessions and file work. Measure interarrival, p95/p99 latency, errors, CPU, memory, DB wait/locks, backlog, reconnect peaks, drain and physical-device battery separately. No lost accepted work, duplicate effects or unbounded queue growth. Do not equate synthetic traffic with device observations.
+Follow the [outage protocol](test-strategy.md#widespread-wake-outage-acceptance). Compare healthy 600-device operation with total wake loss for at least two inventory periods at both rates, synchronized recovery, an HTTPS failure window and concurrent full inventory, commands, sessions and file work. Measure interarrival, p95/p99 latency, errors, CPU, memory, DB wait/locks, backlog, reconnect peaks, drain and physical-device battery separately. No lost accepted work, duplicate effects or unbounded queue growth. Do not equate synthetic traffic with device observations.

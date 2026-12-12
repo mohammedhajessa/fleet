@@ -1,6 +1,6 @@
 # API and wire contract inventory
 
-**Evidence:** legacy `f71cb963…:server/mdm/android/dpc/{service.go,service/handler.go,android.go,remote/}`; working Kotlin DPC under `android-dpc-app/app/src/main/java/com/fleet/dpc/`; [verified selected v151 APK](dpc-v151-compatibility.md). Raw route registers collected from Git objects; no calls to a live endpoint. Use xref to [official Fleet integration](fleet-integration-points.md) for native endpoints.
+**Evidence:** legacy `f71cb963…:server/mdm/android/dpc/{service.go,service/handler.go,android.go,remote/}`; working Kotlin DPC under `android-dpc-app/app/src/main/java/com/fleet/dpc/`; [verified selected v151 APK](../android/dpc-v151-compatibility.md). Raw route registers collected from Git objects; no calls to a live endpoint. Use xref to [official Fleet integration](fleet-integration-points.md) for native endpoints.
 
 ## Device and provisioning surface
 

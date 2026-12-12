@@ -213,7 +213,7 @@ Do not add `notifications`.
 
 ### Android DPC requirements to preserve
 
-- D-036 authorizes a fresh experimental build from android-dpc/. Use [v151](docs/phase-1/dpc-v151-compatibility.md) as a functional reference only. Preserve package, receiver, identity and protocol.
+- D-036 authorizes a fresh experimental build from android-dpc/. Use [v151](docs/android/dpc-v151-compatibility.md) as a functional reference only. Preserve package, receiver, identity and protocol.
 - Enrollment requests **Employee ID only**; do not ask for employee name. Preserve `assignment_to` and existing values. The v151 APK's English `Assignment-To` prompt is a known limitation; do not rename that resource without separate owner approval.
 - Enrollment prompt text remains English.
 - Employee ID remains visible in the agreed Dashboard location.
@@ -382,11 +382,10 @@ fleet-platform/
 │   │   ├── patch-guidelines.md
 │   │   └── coding-standards.md
 │   ├── adr/
-│   ├── phase-0/
-│   ├── phase-1/
-│   ├── phase-2-work-plan.md
-│   ├── phase-2/
-│   │   └── phase-3-work-plan.md
+│   ├── archive/
+│   ├── database/
+│   ├── patches/
+│   ├── testing/
 │   ├── android/
 │   │   ├── dpc-architecture.md
 │   │   ├── enrollment.md
@@ -699,71 +698,29 @@ A temporary test database/container is allowed for automated tests. It is not a 
 
 ## 14. Implementation Phases and Gates
 
-### Phase 0 — Repository and Environment Inventory
+### Prior decisions
 
-Read-only inspection, except for creating inventory documents, updating project-control records and making owner-requested baseline governance updates. Verify the official v4.96.0 release tag, commit and tree without changing the existing source checkout or Gitlinks.
-
-Inspect:
-
-- Git state and submodules.
-- Official Fleet baseline.
-- Every patch and its hash/order.
-- Custom backend/frontend files.
-- Android DPC project.
-- Docker Compose, images, volumes, ports, and runtime settings.
-- Fleet/custom database schemas and migrations.
-- Update/backup/restore/rollback scripts.
-- Current production architecture.
-
-Deliver:
-
-- `docs/phase-0/current-state.md` (including official source provenance)
-- `docs/phase-0/patch-inventory.md`
-- `docs/phase-0/custom-feature-inventory.md`
-- `docs/phase-0/current-dpc-inventory.md`
-- `docs/phase-0/current-runtime-inventory.md`
-- Updated project-control files.
-
-**Gate 0:** Accepted by the owner, with unresolved evidence retained. Phase 1 design only was approved.
-
-### Phase 1 — Target Architecture and ADRs
-
-Compare in-process vs separate Custom API on official v4.96.0 source and recommend one for owner approval. Define contracts/adapters, DB ownership and migration/recovery, Dashboard and Gateway, exact v151 compatibility and production signing process, runtime/transfer plans and licensing review.
-
-Deliver [`ARCHITECTURE.md`](ARCHITECTURE.md), the [Phase 1 documentation](docs/phase-1/phase-1-final-report.md), Android signing/release guides, diagrams and [ADR-001 through ADR-011](docs/phase-1/architecture-decision-summary.md) as proposed. `fleet-old-resourse/` and Phase 0 evidence remain intact. This phase authorizes documentation only, including read-only official source and local artifact inspection.
-
-**Gate 1:** The owner has authorized Phase 2 analysis and classification. Preserve the recorded status of individual ADRs. Phase 2 classifies the patches and features; it does not authorize implementation, patch retirement, submodule pinning, APK changes or production access.
-
-### Phase 2 — Patch and Feature Classification
-
-Follow the [Phase 2 work plan](docs/phase-2-work-plan.md). Classify every patch within its own lineage and map every custom feature against official v4.96.0. Identify verified upstream equivalents, extraction candidates and essential integration hooks, along with Fleet-internal dependencies, DB coupling, tests and licensing implications.
-
-Preserve Git state across the planning workspace and historical repositories. Allow read-only lineage inspection. No initialization, configuration changes, branches, commits, tags, remotes, pushes or Gitlink updates. Keep the implementation directory absent.
-
-**Gate 2 approved.** D-035 authorizes Phase 3. D-036 adds an experimental Android build.
+Inventory, architecture direction and classification are complete. Consult [archived reviews](docs/archive/reviews.md), [ADRs](docs/architecture/architecture-decision-summary.md) and the [ledger](docs/patches/patch-ledger.md). D-035 and D-036 authorize the independent repository and experimental Android build.
 
 ### Phase 3 — Platform foundation
 
-1. **Independent repository and Git activation first.** Verify both approvals and repository boundaries before creating `fleet-platform/`. Follow the [Phase 3 work plan](docs/phase-2/phase-3-work-plan.md) to initialize Git, establish branches, import approved records, configure exclusions, pin official Fleet v4.96.0 and verify atomic commit and test traceability. Apply the [complete workflow](docs/development/git-workflow.md) exclusively there. Never copy historical Git metadata or backfill Phase 0–2 tags.
-2. **Foundation and contracts.** Create module contracts, Fleet adapters, custom DB migration ownership, shared configuration, logging and authorization context, and baseline tests.
+Validate the immutable pin, isolated composition, full Dashboard, both Fleet builds and database boundaries. Test lifecycle with disposable resources. Preserve experimental Android 152. Record results and exceptions in [the work log](project-control/WORK_LOG.md). Gate 3 remains pending. Require explicit owner approval before any milestone tag and separate authorization for extraction.
 
-**Gate 3:** Present repository provenance and passing foundation and contract tests for owner approval. Only then may the approved revision receive an annotated milestone tag.
+### Phase 4 — Incremental feature extraction
 
-### Phase 4 — Incremental Feature Extraction
+Gate 3 approval and explicit extraction authorization are prerequisites. Use [the physical ledger](docs/patches/patch-ledger.md), [feature map](docs/patches/feature-map.md), [hook register](docs/architecture/integration-register.md) and [acceptance matrix](docs/testing/regression-matrix.md). Android acceptance now compares the experimental build with the v151 reference. No feature or legacy patch is retired by this plan.
 
-Suggested order, adjusted to actual dependencies:
+| Task | Scope and dependencies | Exit evidence |
+|---|---|---|
+| P4-01 | Quarantine the seven licensing inputs. Review only affected reuse under B-007. Start independent tasks without waiting for licensing clearance. Establish a clean native comparison and owner-approved fixture, retention and threshold inventory. | TL/TX/TV evidence, fixture revisions and named reviewers. Block unsupported port assumptions under B-003. |
+| P4-02 | In parallel with 01, implement isolated custom migration journal, reservation, outbox, fencing and reconciliation in disposable fixtures only. Build on the verified account boundaries. Replace synthetic journal fixtures with versioned migration tests, including privilege drift and revoked writers. | TD failure injection, drift rejection, matched restore and concurrency tests. No production migration. |
+| P4-03 | After 02 and scope-specific review, implement E through narrow I1–I4 registration and host resolution. Reconcile conflicts before activation. Add the minimum embedded enrollment UI through I6. | TE/TU/TV including duplicate enroll, deleted hosts, lost replies, mixed teams, native Android and both approved device fixtures. |
+| P4-04 | After 03, implement H then M. Validate command idempotency, inventory acknowledgment, list scope and monitoring before W. Introduce only reviewed, scoped Gateway contracts. | TH/TM/TW including total wake loss and reconnect at 600 devices. Retain the source estimate until measured. |
+| P4-05 | After 04, isolate A, C and P. Add S and existing K recovery after policy read-back proof. Preserve dormant N data and hidden surface restrictions. | TA/TC/TP/TS/TK/TN. Require catalog authorization, artifact hashes, signed handoff, schedule fallback and retention evidence. |
+| P4-06 | After transport and grant approvals, isolate R then F with scoped leases, independent audit and bounded transfers. Complete integrated UI slices. | TR/TF/TU plus mixed outage and revocation tests. Keep P21 reversed. |
+| P4-07 | Review every ledger disposition and surviving hook against clean Fleet. Repeat dependency, recovery and combined regression runs. | Record Gate 4 evidence in project control and unresolved items. Seek explicit owner approval before any retirement or next phase. |
 
-1. Custom database foundation.
-2. Android management backend.
-3. Device status and monitoring.
-4. Durable commands and command delivery.
-5. Remote sessions and Gateway integration.
-6. File management.
-7. APK management.
-8. Custom policies and schedules.
-9. Dashboard integration.
-
-For each feature: record current behavior, identify dependencies, implement isolated module, add contracts/migrations/tests, run regression tests, then retire old patch only after proving equivalent behavior.
+Each slice requires one task branch as needed, atomic commits, tests tied to the exact tree, review before merge and a documented disable or rollback path. Stop the affected slice on entitlement ambiguity, state loss, unauthorized access or native regression. No new services, external infrastructure, production signing or deployment.
 
 **Gate 4:** Every migrated feature passes acceptance tests before dependent work proceeds.
 
@@ -818,25 +775,10 @@ Deliver installation, configuration, operations, backup/restore, update/rollback
 - [ ] Load and regression evidence exists for the approximately 600-device target.
 - [ ] Documentation and project-control files are current.
 
-## 16. Required Final Reporting Format
+## 16. Documentation and traceability
 
-At each phase, report:
-
-1. Phase and task completed.
-2. Files created/modified/deleted.
-3. Existing behavior preserved.
-4. Patches extracted/kept/replaced/blocked.
-5. Commands executed.
-6. Tests executed and exact results.
-7. Database changes and migration status.
-8. Security and licensing implications.
-9. Risks and unresolved blockers.
-10. Whether production was touched (must be `NO` unless separately approved).
-11. Next recommended task.
-12. Any approval required.
-
-Never report completion without evidence.
+Maintain this plan and [status](project-control/STATUS.md), [decisions](project-control/DECISIONS.md), [work log](project-control/WORK_LOG.md) and [blockers](project-control/BLOCKERS.md) as the five authoritative records. Update the relevant component document in place. Retain ADRs, ledgers, matrices and verified evidence. Create documentation only for a technical need that existing material cannot cover. No phase directories or routine task or gate reports. Cite atomic commits and approved annotated tags. Present gate summaries directly to the owner with actual results, open risks and the next decision.
 
 ## 17. Active assignment
 
-Follow the [foundation plan](docs/phase-2/phase-3-work-plan.md) with D-035/036. Validate the official baseline before customization. Maintain four services and all existing licensing holds. No deployment.
+Complete the remaining D-039 validation and stop at Gate 3. No extraction, deployment or production migration.

@@ -39,7 +39,7 @@ The decisions table records owner-approved decisions. The open architecture deci
 | D-028 | Prefer isolated in-process modules, minimal Fleet hooks and integrated Dashboard. Keep Gateway independent. Require verified technical need for a separate API. Use official prebuilt MySQL and Redis and build only required applications. | Confirmed direction. Detailed ADRs remain proposed. |
 | D-029 | Experimental signing is acceptable for development and tests without permanent certificate retention. Preserve v151 application identity and contracts. Document production signing and any client changes separately. | Confirmed constraint. No signing action. |
 | D-030 | Treat 100–120 requests/s for 600 devices as a source estimate. Require widespread outage validation and explicit database failure and recovery handling. | Confirmed review requirement. No runtime measurements. |
-| D-031 | Prepare the [Gate 1 review](../docs/phase-1/architecture-decision-summary.md) and [Phase 2 plan](../docs/phase-2-work-plan.md) only. | Historical Gate 1 scope. D-032 supersedes the Phase 2 authorization hold. |
+| D-031 | Prepare the [Gate 1 review](../docs/architecture/architecture-decision-summary.md) and [Phase 2 plan](../docs/archive/reviews.md#classification-mandate) only. | Historical Gate 1 scope. D-032 supersedes the Phase 2 authorization hold. |
 
 ## Deferred Git activation
 
@@ -56,11 +56,11 @@ git_workflow:
   ci_cd_enabled: false
 ```
 
-Stop at Gate 2 for approval of the patch dispositions and feature migration map. Require separate explicit Phase 3 authorization before creating `fleet-platform/`. Its [first work package](../docs/phase-2/phase-3-work-plan.md) activates the [Git workflow](../docs/development/git-workflow.md) exclusively in that independent repository. No historical Git metadata transfer, retroactive milestone tags, external project remotes or pushes are authorized.
+Stop at Gate 2 for approval of the patch dispositions and feature migration map. Require separate explicit Phase 3 authorization before creating `fleet-platform/`. Its [first work package](../docs/archive/reviews.md#foundation-mandate) activates the [Git workflow](../docs/development/git-workflow.md) exclusively in that independent repository. No historical Git metadata transfer, retroactive milestone tags, external project remotes or pushes are authorized.
 
 ## Phase 2 execution
 
-**D-033 — Owner authorized, 2026-12-12.** Execute the full [classification plan](../docs/phase-2-work-plan.md), maintain control records and submit Gate 2 recommendations. D-032 remains in force. Use the existing architecture as the mapping baseline. This authorization does not separately ratify each proposed ADR or authorize implementation, replay, retirement or production work.
+**D-033 — Owner authorized, 2026-12-12.** Execute the full [classification plan](../docs/archive/reviews.md#classification-mandate), maintain control records and submit Gate 2 recommendations. D-032 remains in force. Use the existing architecture as the mapping baseline. This authorization does not separately ratify each proposed ADR or authorize implementation, replay, retirement or production work.
 
 ## Open Architecture Decisions
 
@@ -80,7 +80,7 @@ Stop at Gate 2 for approval of the patch dispositions and feature migration map.
 
 ## Gate 2 submission
 
-**D-034 — Proposed, 2026-12-12.** Submit [124 dispositions](../docs/phase-2/patch-ledger.md) and the [feature migration map](../docs/phase-2/feature-map.md) subject to the [Gate 2 holds](../docs/phase-2/gate-2-owner-review.md). Preserve native entitlement checks and retain legacy evidence. No approval inferred. D-032 still requires separate Phase 3 authorization before repository creation.
+**D-034 — Proposed, 2026-12-12.** Submit [124 dispositions](../docs/patches/patch-ledger.md) and the [feature migration map](../docs/patches/feature-map.md) subject to the [Gate 2 holds](../docs/archive/reviews.md#gate-2-submission). Preserve native entitlement checks and retain legacy evidence. No approval inferred. D-032 still requires separate Phase 3 authorization before repository creation.
 
 ## Gate 2 approval and Phase 3 authorization
 

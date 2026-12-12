@@ -146,3 +146,7 @@ Use recorded ADR decision states when classifying dependencies. Escalate unresol
 ## 10. Work resumption
 
 Start from `project-control/STATUS.md` and the most recent entry in `WORK_LOG.md`. Do not repeat accepted Phase 0 investigation unless needed to verify a new design claim. Record official sources and historical receipts separately from Phase 1 checks or proposed behavior.
+
+## Documentation policy
+
+Follow [the implementation plan](FLEET_PLATFORM_IMPLEMENTATION_PLAN.md) and the four project-control files. Update the existing component or responsibility document. Do not create phase directories or separate progress and gate reports. Add a document only when technically necessary. Preserve evidence and validate links after moves. Record decisions once, cite Git commits and approved milestone tags, and give gate summaries directly in the response.

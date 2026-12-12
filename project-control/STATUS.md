@@ -22,20 +22,20 @@
 - [x] Wrote 16 Phase 1 reports, 11 proposed ADRs and two Android signing/release guides
 - [x] Validated 17 Mermaid diagrams, ADR fields, 129 local links and legacy Git status
 - [x] Rechecked selected v151 SHA-256 and documented outage validation and database recovery conditions
-- [x] Prepared [Gate 1 review](../docs/phase-1/architecture-decision-summary.md) and [Phase 2 work plan](../docs/phase-2-work-plan.md) without starting classification
+- [x] Prepared [Gate 1 review](../docs/architecture/architecture-decision-summary.md) and [Phase 2 work plan](../docs/archive/reviews.md#classification-mandate) without starting classification
 - [x] Owner authorized Phase 2 under the existing architecture and exclusions
 - [x] Reconciled six manifests and 66 ordered receipt entries. Classified all 124 physical inputs against official v4.96.0.
-- [x] Prepared [Phase 2 report](../docs/phase-2/phase-2-final-report.md), [Gate 2 review](../docs/phase-2/gate-2-owner-review.md) and [Phase 3 plan](../docs/phase-2/phase-3-work-plan.md).
+- [x] Prepared [Phase 2 report](../docs/archive/reviews.md#classification-results), [Gate 2 review](../docs/archive/reviews.md#gate-2-submission) and [Phase 3 plan](../docs/archive/reviews.md#foundation-mandate).
 - [x] Gate 2 approval and explicit Phase 3 authorization received
 
 - [x] Verified immutable pin, isolated composition, contracts, schema boundaries and regression fixtures.
-- [x] Built and verified experimental DPC 152. See the [Gate 3 submission](../docs/phase-3/gate-3-owner-review.md).
+- [x] Built and verified experimental DPC 152. See the [Gate 3 submission](../docs/archive/reviews.md#initial-gate-3-submission).
 - [ ] Gate 3 approved by owner.
 
-Reports: [Phase 0 index](../docs/phase-0/current-state.md), [official baseline](../docs/phase-0/official-baseline.md), [Phase 1 final report](../docs/phase-1/phase-1-final-report.md), and [ADR summary](../docs/phase-1/architecture-decision-summary.md).
+Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).
 
 ## Current blockers
-See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/phase-1/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
+See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
 Await Gate 3 owner approval and separate Phase 4 authorization. No merge, tag or extraction yet.

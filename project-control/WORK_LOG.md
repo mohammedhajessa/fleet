@@ -72,7 +72,7 @@ Append one entry for every meaningful task. Do not rewrite or remove previous en
 
 ### 2026-12-12 — Gate 1 closure review and Phase 2 planning
 
-- **Scope** — Owner supports in-process direction in principle. Prepared the [review](../docs/phase-1/architecture-decision-summary.md) and [work plan](../docs/phase-2-work-plan.md). All 11 ADRs remain proposed.
+- **Scope** — Owner supports in-process direction in principle. Prepared the [review](../docs/architecture/architecture-decision-summary.md) and [work plan](../docs/archive/reviews.md#classification-mandate). All 11 ADRs remain proposed.
 - **Evidence** — Reviewed ADRs, Phase 0 manifest and historical stack inventory, Phase 1 source map, Android timing and database boundaries. Read-only `git show` confirmed the historical token, host, device and MDM writes. `sha256sum` matched both selected APK filenames to `15d614f2c4a16856e03e051857d7455a556e0ca0ae7993b007f1ab2bdaac72d2`. No new signature or device test.
 - **Changes** — Aligned navigation, architecture and implementation plan, client and database acceptance conditions, test strategy, risk register, ADR-006/008/009 and all four control records. Preserved Phase 0 and legacy files. The documentation pack has no Git worktree. Earlier read-only WSL status used `git --no-optional-locks status --porcelain --ignore-submodules=untracked` on the legacy distribution. Its counts differ from the original Windows report as recorded in B-002.
 - **Boundaries** — No Phase 2 classification, replay, implementation, submodule change, Android change, signing, migration, image build, runtime test or production access. B-002 through B-010 remain open or pending.
@@ -150,7 +150,7 @@ The clean Gradle job completed 92 tasks. Both JVM variants passed 758 tests each
 
 ### P3-07 — Gate 3 submission
 
-- Clean repeat from 04b3e47 passed offline Go tests, vet, gofmt and dependency inspection. Combined statement coverage 88.6%. Seven Python checks passed. The committed composition dry run verified the pin before and after and passed four Go packages under the official module. Instrumentation packaging also passed offline. See [review](../docs/phase-3/gate-3-owner-review.md) for revisions, exact evidence and boundaries.
+- Clean repeat from 04b3e47 passed offline Go tests, vet, gofmt and dependency inspection. Combined statement coverage 88.6%. Seven Python checks passed. The committed composition dry run verified the pin before and after and passed four Go packages under the official module. Instrumentation packaging also passed offline. See [review](../docs/archive/reviews.md#initial-gate-3-submission) for revisions, exact evidence and boundaries.
 - The legacy checkout was read only. No project remotes, pushes, feature extraction, production signing, migrations, deployment or excluded integrations. No changes to native Fleet code. No independent reviewer signoff claimed.
 - B-009 resolved. B-002–008 and B-010–012 remain open. Next exact task — stop for Gate 3 owner review and separate authorization before Phase 4.
 - Final checks resolved 282 local documentation links and anchors, verified 11 ADR tables with 17 fields, 124 dispositions, seven licensing holds and 66 receipt entries. Signed artifact checksum matched the tracked manifest. No diagrams changed.
@@ -158,3 +158,6 @@ The clean Gradle job completed 92 tasks. Both JVM variants passed 758 tests each
 ### Foundation validation in progress
 
 D-039/040 authorize the remaining checks. Started frozen Dashboard dependencies and Go compilation inputs from the approved official Git export. A dedicated internal Docker network uses tmpfs MySQL 8.4.13 and Redis. All four accounts failed cross-schema USE with 1044. Both runtime accounts failed CREATE with 1142. Custom journal deletion failed with 1142, duplicate migration ID with 1062. One synthetic digest remained unchanged and rollback left zero probe rows. Next run Fleet prepare on the empty isolated core schema, then startup and shutdown.
+
+- Reviewed both saved lint reports against Android source. All 43 findings match across variants. See [triage](../docs/android/build.md#lint-triage-for-152). No Android change or rebuild.
+- Consolidated past gate reports and mandates under [archive](../docs/archive/reviews.md). Moved permanent material to architecture, database, Android, patches and testing. The plan now contains the extraction sequence. Historical filenames in dated notes identify the original revision.

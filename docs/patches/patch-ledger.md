@@ -1,6 +1,6 @@
 # Physical patch ledger
 
-Each row is a proposal. Join ID to [path, SHA-256, series and position](lineage.json), [hunks and symbols](source-evidence.json) and [full dispositions](patch-ledger.json). Numbers in the dependency column denote behavior prerequisites resolved within the input family. An earlier slot may be a test or correction target. These edges do not establish application order. The first feature names the lead reviewer in the [feature map](feature-map.md). See the [lineage review](lineage.md) for shared limits and [exceptions](integration-register.md) for mixed decisions.
+Each row is a proposal. Join ID to [path, SHA-256, series and position](lineage.json), [hunks and symbols](source-evidence.json) and [full dispositions](patch-ledger.json). Numbers in the dependency column denote behavior prerequisites resolved within the input family. An earlier slot may be a test or correction target. These edges do not establish application order. The first feature names the lead reviewer in the [feature map](feature-map.md). See the [lineage review](lineage.md) for shared limits and [exceptions](../architecture/integration-register.md) for mixed decisions.
 
 Official hits count complete before / after hunk text matches at the same path, then total hunks including absent paths. Confidence describes the proposed treatment. No row authorizes reuse.
 

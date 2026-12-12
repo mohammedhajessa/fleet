@@ -1,6 +1,6 @@
 # Historical migration and transition strategy
 
-**Proposed — no DB was queried or changed.** [Legacy evidence and migration IDs](../phase-0/database-inventory.md), [target ownership](database-architecture.md), [ADR-010](../adr/ADR-010.md). Data sources and recovery objectives are not yet confirmed for the target installation.
+**Proposed — no DB was queried or changed.** [Legacy evidence and migration IDs](../archive/database-inventory.md), [target ownership](database-architecture.md), [ADR-010](../adr/ADR-010.md). Data sources and recovery objectives are not yet confirmed for the target installation.
 
 ## New source finding: official out-of-order floor
 

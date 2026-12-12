@@ -96,9 +96,10 @@ fleet-platform/
     ├── operations/
     ├── android/
     ├── adr/
-    ├── phase-0/
-    ├── phase-1/
-    ├── phase-2-work-plan.md
+    ├── archive/
+    ├── database/
+    ├── patches/
+    ├── testing/
     ├── installation.md
     ├── configuration.md
     ├── operations.md

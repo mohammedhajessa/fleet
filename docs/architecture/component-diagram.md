@@ -13,7 +13,7 @@ flowchart LR
   F <-->|"Native Android Enterprise"| E["Google AMAPI and Pub/Sub"]
 ```
 
-This is the supplied legacy Compose boundary, not the current production topology. See [Phase 0](../phase-0/current-runtime-inventory.md).
+This is the supplied legacy Compose boundary, not the current production topology. See [Phase 0](../archive/current-runtime-inventory.md).
 
 ## Proposed target architecture
 
@@ -43,4 +43,4 @@ flowchart LR
 
 The official SPA already uses lazy routes (e.g. hosts, controls, software), the existing `AppContext`, API client Bearer token and unauthorized handler. Integrate custom pages as lazy modules and reusable UI blocks. Keep authorization server-side; UI gates hide unsafe/inapplicable actions, not grant access. Hook candidates: Add Hosts DPC branch, Host Details/action/monitoring slots, APK catalog routes, remote/file views and profile schedule editor. Use published layout/components and request helpers, with typed custom DTOs. Keep existing labels/paths as applicable, display Employee ID from `assignment_to` only after semantics approval. Test direct URLs, prefix, cross-team visibility, empty/expired session, CSP, load on host lists, and hidden kiosk/passcode/notification presentation. See [ADR-003](../adr/ADR-003.md).
 
-Other diagrams: [Fleet integration, enrollment, commands, wake, Gateway, files and APK distribution](integration-design.md); [module dependencies](dependency-map.md); [DB ownership and host identity](database-architecture.md); [Docker runtime, update lifecycle and recovery](runtime-architecture.md); [production signing](../android/production-release.md).
+Other diagrams: [Fleet integration, enrollment, commands, wake, Gateway, files and APK distribution](integration-design.md); [module dependencies](dependency-map.md); [DB ownership and host identity](../database/database-architecture.md); [Docker runtime, update lifecycle and recovery](runtime-architecture.md); [production signing](../android/production-release.md).

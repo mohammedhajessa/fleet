@@ -1,6 +1,6 @@
 # Fleet integration and licensing register
 
-Proposed decisions use the [official line references](../phase-1/fleet-integration-points.md) and [per-input evidence](source-evidence.json). I1–I9 and IL below describe the smallest review boundaries. Register a patch only if the corresponding adapter cannot meet the test independently. Owners can remove a hook once the stated alternative passes the same tests.
+Proposed decisions use the [official line references](fleet-integration-points.md) and [per-input evidence](../patches/source-evidence.json). I1–I9 and IL below describe the smallest review boundaries. Register a patch only if the corresponding adapter cannot meet the test independently. Owners can remove a hook once the stated alternative passes the same tests.
 
 | ID | Evidence and gap | Minimum boundary, reviewer, risk and removal test |
 |---|---|---|

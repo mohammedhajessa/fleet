@@ -2,7 +2,7 @@
 
 ## Verified inputs
 
-[Lineage index](lineage.json) keys each physical path by ID, SHA-256, bytes, declared base, manifest position, original commit when supplied, original slot and reverse replacements. Paths start at `fleet-old-resourse/`. All six source hashes and 124 member hashes match the [frozen inventory](../phase-0/patch-manifest.json). The four port manifests reference the original series digest. Replacement original digests match. The additive baseline references the reuse manifest digest. No unlisted patch in the two inventory directories. Preserve the [archive exclusions](../phase-0/patch-inventory.md).
+[Lineage index](lineage.json) keys each physical path by ID, SHA-256, bytes, declared base, manifest position, original commit when supplied, original slot and reverse replacements. Paths start at `fleet-old-resourse/`. All six source hashes and 124 member hashes match the [frozen inventory](../archive/patch-manifest.json). The four port manifests reference the original series digest. Replacement original digests match. The additive baseline references the reuse manifest digest. No unlisted patch in the two inventory directories. Preserve the [archive exclusions](../archive/patch-inventory.md).
 
 | Family | Verified order and limits |
 |---|---|
@@ -26,6 +26,6 @@ B-003 remains open. Under `compatibility/74050d0ebf40a13febb3b1a1d9273072a9a9a9a
 
 ## Comparison method
 
-Pinned [official source](../phase-0/official-baseline.md) at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`. Verified complete tree identity and Git blob hashes for 112 matching paths and nine supporting files. For every diff section the evidence gives one-based patch lines, index pre/post IDs where available, same-path exact index predecessors, changed declarations and hunk ranges. Short IDs can collide. Candidate edges may span unrelated versions or reversals. Only declared substitutions and the receipt establish lineage.
+Pinned [official source](../archive/official-baseline.md) at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`. Verified complete tree identity and Git blob hashes for 112 matching paths and nine supporting files. For every diff section the evidence gives one-based patch lines, index pre/post IDs where available, same-path exact index predecessors, changed declarations and hunk ranges. Short IDs can collide. Candidate edges may span unrelated versions or reversals. Only declared substitutions and the receipt establish lineage.
 
 Each hunk was compared as contiguous lines including context, ignoring final newline and offset. A positive number gives the first official line, zero means no match, null means empty side. Of 3,903 hunks, 2,116 concern 234 absent paths, 1,149 match only before, 39 only after, one both and 598 neither on an existing path. Missing paths may indicate moved behavior. Context matches do not establish applicability, entitlement or runtime parity.

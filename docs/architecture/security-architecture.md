@@ -1,6 +1,6 @@
 # Security architecture
 
-**Proposed defensive controls** — [database ownership](database-architecture.md), [wire contracts](api-contract-inventory.md), [APK signing](../android/apk-signing.md). License behavior remains official; native Fleet v4.96.0 [license code](https://github.com/fleetdm/fleet/blob/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/ee/server/licensing/licensing.go#L45) returns the Free tier for an empty key. Review legacy entitlement-changing mementos separately; do not activate slot 0042 or use Fleet Premium to imply custom authorization.
+**Proposed defensive controls** — [database ownership](../database/database-architecture.md), [wire contracts](api-contract-inventory.md), [APK signing](../android/apk-signing.md). License behavior remains official; native Fleet v4.96.0 [license code](https://github.com/fleetdm/fleet/blob/74050d0ebf40a13febb3b1a1d9273072a9a9a9a0/ee/server/licensing/licensing.go#L45) returns the Free tier for an empty key. Review legacy entitlement-changing mementos separately; do not activate slot 0042 or use Fleet Premium to imply custom authorization.
 
 | Asset/trust boundary | Risk | Proposed control and required proof |
 |---|---|---|

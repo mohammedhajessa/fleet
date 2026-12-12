@@ -37,7 +37,7 @@ sequenceDiagram
   A-->>D: Existing response, only after durable activation
 ```
 
-Scope every call to current team/host and generation. On timeout, resolve the same operation before retrying. Reject cross-provider conflicts; do not auto-re-enroll. [Enrollment consistency](database-architecture.md) covers provisional recovery.
+Scope every call to current team/host and generation. On timeout, resolve the same operation before retrying. Reject cross-provider conflicts; do not auto-re-enroll. [Enrollment consistency](../database/database-architecture.md) covers provisional recovery.
 
 ## Heartbeat and command delivery
 
@@ -76,7 +76,7 @@ flowchart TD
 
 - In the inspected source: healthy idle 60–72 seconds; inventory interval measured from successful acknowledged full report at 900 seconds, with jittered initial phase; local checks every five seconds and a roughly two-second post-work drain. Unhealthy socket uses `minOf(5, configuredSeconds)` plus jitter after a successful HTTP cycle. The server cannot force a longer wait by advertising a larger interval. APK presence of wake references is verified; runtime timing must be measured on the selected binary.
 - Target: normal ~60 seconds with jitter; bounded immediate reconnect/resync, then normal pacing while degraded and idle; roughly five-second fast mode only for known pending work with bounded duration; progress via HTTPS even if WSS fails. Restore Gateway readiness quickly, deliver coalesced hints and size-test fallback. Never simulate `ready` while unable to signal or drop compatible requests solely to impose pacing.
-- If current v151 timing is confirmed, meeting strict indefinite-offline pacing requires a separate Android approval or an explicit initial-release compatibility exception. [DPC contract](dpc-v151-compatibility.md) records both the gap and regression requirements.
+- If current v151 timing is confirmed, meeting strict indefinite-offline pacing requires a separate Android approval or an explicit initial-release compatibility exception. [DPC contract](../android/dpc-v151-compatibility.md) records both the gap and regression requirements.
 
 ## Remote Gateway communication
 

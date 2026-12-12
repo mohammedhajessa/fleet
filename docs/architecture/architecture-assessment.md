@@ -1,6 +1,6 @@
 # Architecture assessment — Fleet v4.96.0
 
-**Proposed:** Option A, in-process module registration. **Evidence:** [exact official pin](../phase-0/official-baseline.md), [official integration paths](fleet-integration-points.md), and legacy custom tree `f71cb963f40c393d03d8851c710610262048e1cd` as behavioral reference only. Neither design has been built.
+**Proposed:** Option A, in-process module registration. **Evidence:** [exact official pin](../archive/official-baseline.md), [official integration paths](fleet-integration-points.md), and legacy custom tree `f71cb963f40c393d03d8851c710610262048e1cd` as behavioral reference only. Neither design has been built.
 
 | Concern | A — in-process modules | B — separate Custom API |
 |---|---|---|
