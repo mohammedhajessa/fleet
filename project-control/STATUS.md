@@ -1,9 +1,9 @@
 # Project Status
 
 **Current phase:** Phase 3 — Platform Foundation
-**Overall status:** Completing isolated validation under D-039. Gate 3 pending.
+**Overall status:** Isolated validation complete with a scheduler shutdown finding. Gate 3 pending.
 **Production touched:** No  
-**Current approved task:** Remaining builds, runtime tests and documentation consolidation.
+**Current approved task:** Owner review of [validation evidence](WORK_LOG.md#isolated-foundation-validation) and B-012.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -30,6 +30,7 @@
 
 - [x] Verified immutable pin, isolated composition, contracts, schema boundaries and regression fixtures.
 - [x] Built and verified experimental DPC 152. See the [Gate 3 submission](../docs/archive/reviews.md#initial-gate-3-submission).
+- [x] Built both full Fleet variants and Dashboard. Verified disposable database boundaries, restart, HTTP authorization and shutdown. Reviewed all 43 lint warnings.
 - [ ] Gate 3 approved by owner.
 
 Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).

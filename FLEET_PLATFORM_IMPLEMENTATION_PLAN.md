@@ -712,8 +712,8 @@ Gate 3 approval and explicit extraction authorization are prerequisites. Use [th
 
 | Task | Scope and dependencies | Exit evidence |
 |---|---|---|
-| P4-01 | Quarantine the seven licensing inputs. Review only affected reuse under B-007. Start independent tasks without waiting for licensing clearance. Establish a clean native comparison and owner-approved fixture, retention and threshold inventory. | TL/TX/TV evidence, fixture revisions and named reviewers. Block unsupported port assumptions under B-003. |
-| P4-02 | In parallel with 01, implement isolated custom migration journal, reservation, outbox, fencing and reconciliation in disposable fixtures only. Build on the verified account boundaries. Replace synthetic journal fixtures with versioned migration tests, including privilege drift and revoked writers. | TD failure injection, drift rejection, matched restore and concurrency tests. No production migration. |
+| P4-01 | Quarantine the seven licensing inputs. Review only affected reuse under B-007. Start independent tasks without waiting for licensing clearance. Retain the stock and integrated HTTP checks. Test Android identifier collisions before host mapping. Establish a clean native comparison and owner-approved fixture, retention and threshold inventory. | TL/TX/TV evidence, fixture revisions and named reviewers. Block unsupported port assumptions under B-003. |
+| P4-02 | In parallel with 01, implement isolated custom migration journal, reservation, outbox, fencing and reconciliation in disposable fixtures only. Build on the verified account boundaries. Replace synthetic journal fixtures with versioned migration tests, including privilege drift and revoked writers. Reproduce canceled scheduler unlocks under contention and prove safe takeover after expiry. | TD failure injection, drift rejection, matched restore and concurrency tests. No production migration. |
 | P4-03 | After 02 and scope-specific review, implement E through narrow I1–I4 registration and host resolution. Reconcile conflicts before activation. Add the minimum embedded enrollment UI through I6. | TE/TU/TV including duplicate enroll, deleted hosts, lost replies, mixed teams, native Android and both approved device fixtures. |
 | P4-04 | After 03, implement H then M. Validate command idempotency, inventory acknowledgment, list scope and monitoring before W. Introduce only reviewed, scoped Gateway contracts. | TH/TM/TW including total wake loss and reconnect at 600 devices. Retain the source estimate until measured. |
 | P4-05 | After 04, isolate A, C and P. Add S and existing K recovery after policy read-back proof. Preserve dormant N data and hidden surface restrictions. | TA/TC/TP/TS/TK/TN. Require catalog authorization, artifact hashes, signed handoff, schedule fallback and retention evidence. |
@@ -781,4 +781,4 @@ Maintain this plan and [status](project-control/STATUS.md), [decisions](project-
 
 ## 17. Active assignment
 
-Complete the remaining D-039 validation and stop at Gate 3. No extraction, deployment or production migration.
+D-039 checks recorded. Await Gate 3 review of the shutdown finding and separate Phase 4 authorization. No extraction, deployment or production migration.
