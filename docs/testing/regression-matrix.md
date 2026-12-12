@@ -42,6 +42,18 @@ Missing fixtures include a sanitized representative journal and matched backup, 
 
 Review roles are not named approvals. Owner must supply named reviewers, fixture revisions and thresholds before accepting affected cases.
 
+### TL integration comparison
+
+Use the dedicated test VM and synthetic principals and records. Compare the authorized historical image, stock v4.96.0 and the candidate with the approved four services. Record exact source trees, immutable image digests, fixture revision, and separate observations from Dashboard navigation, direct API calls and backend state or authorization decisions.
+
+| Case | Required observation |
+|---|---|
+| Missing key | Measure tier plus actual fleet/team list, policy and software actions. Candidate follows stock Free. Record any licensed historical difference under B-007. |
+| Invalid or unsigned key | Confirm startup rejects the key and no Dashboard or API becomes reachable. Do not change the clock or substitute a signing key. |
+| Expired signed key | Compare startup, license-expiration header and Dashboard state, then record direct operation results and data effects. |
+| Valid authorized license | Compare signed tiers from authorized fixtures using global admin, team maintainer, observer, wrong-team and unauthenticated actors. Check dashboard deep links, scoped fleet/team list, profile and Library reads/writes, and database state after denial. |
+| Independent custom access | Under each runnable tier, confirm approved DPC actions work for the correct actor/device and fail for wrong-team, expired session or revoked device. Test the API and effect as well as the Dashboard. Keep unimplemented actions explicit. |
+
 ## TW and TH load gate
 
 `HeartbeatService.kt:104,145–154,333–341` in the [client analysis](../android/dpc-v151-compatibility.md) indicates persistent 5–6 second successful idle polling during unhealthy wake. **600 / 6 to 600 / 5 gives 100–120 requests/s**, a source estimate only. A slower server interval cannot guarantee bounded fallback. Preserve durable work and prioritize results under pressure. Require bounded connection pools, queues, payloads, per-device concurrency and retry budgets, with observable overload and no acknowledgment before commit.
