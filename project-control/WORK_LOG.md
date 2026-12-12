@@ -119,3 +119,7 @@ Compared all 220 source files with the historical working source via diff -qr be
 ### P3-01 — upstream pin
 
 Read-only ls-remote and direct shallow fetch of refs/tags/fleet-v4.96.0 from the official URL agreed on 74050d0ebf40a13febb3b1a1d9273072a9a9a9a0. Verified tree 0eaee3e0aad2b1bb0749015d01bb8c738f58275b and git fsck --full --no-dangling FETCH_HEAD. No project remote. Before any composition, a clean Git archive of go.mod, go.sum and four native package directories passed Go 1.27.3 go test -mod=readonly -count=1 ./pkg/rawjson ./pkg/str ./pkg/secure ./server/contexts/token. This is a focused smoke test. Full upstream and runtime suites remain unexecuted.
+
+### P3-02 — composition guard
+
+Added a pinned manifest, temporary Git index and disposable checkout, with a single allowed source overlay. No production hook or patch. Four negative test groups passed via python3 -m unittest discover -s tests -v. Dry run against committed packages follows P3-05. Go package checks enforce a standard-library boundary and explicit allowed imports.

@@ -1,0 +1,9 @@
+{
+  "url": "https://github.com/fleetdm/fleet.git",
+  "tag": "fleet-v4.96.0",
+  "commit": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
+  "tree": "0eaee3e0aad2b1bb0749015d01bb8c738f58275b",
+  "patches": [],
+  "overlays": {"custom/backend": "server/platform"},
+  "services": ["fleet", "remote-gateway", "mysql", "redis"]
+}
