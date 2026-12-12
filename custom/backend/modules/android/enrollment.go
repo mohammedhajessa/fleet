@@ -21,17 +21,10 @@ import (
 var (
 	ErrInvalid  = errors.New("invalid enrollment fields")
 	ErrRecovery = errors.New("enrollment requires review")
-	ErrDeleted  = errors.New("primary confirmed host deletion")
+	ErrDeleted  = contracts.ErrDeleted
 )
 
-type Inventory struct {
-	Hostname     string          `json:"hostname"`
-	Version      string          `json:"dpc_version"`
-	Hardware     json.RawMessage `json:"hardware_info,omitempty"`
-	OS           json.RawMessage `json:"os_info,omitempty"`
-	Apps         json.RawMessage `json:"app_inventory,omitempty"`
-	Capabilities json.RawMessage `json:"capabilities,omitempty"`
-}
+type Inventory = contracts.EnrollmentInventory
 
 type Request struct {
 	Token      string `json:"token"`

@@ -3,12 +3,16 @@ package contracts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"time"
 )
 
 var ErrDenied = errors.New("access denied")
+
+// ErrDeleted may only be returned by an authoritative primary lookup, never a scoped list.
+var ErrDeleted = errors.New("primary confirmed host deletion")
 
 type Config struct {
 	Origin         string
@@ -46,10 +50,21 @@ type Host struct {
 	Generation uint64
 }
 
+// EnrollmentInventory contains observations, never a host identity or authorization.
+type EnrollmentInventory struct {
+	Hostname     string          `json:"hostname"`
+	Version      string          `json:"dpc_version"`
+	Hardware     json.RawMessage `json:"hardware_info,omitempty"`
+	OS           json.RawMessage `json:"os_info,omitempty"`
+	Apps         json.RawMessage `json:"app_inventory,omitempty"`
+	Capabilities json.RawMessage `json:"capabilities,omitempty"`
+}
+
 type Action string
 
 const (
 	ReadHost        Action = "host.read"
+	WriteAssignment Action = "host.assignment.write"
 	ReportInventory Action = "inventory.report"
 )
 
@@ -69,12 +84,12 @@ func Check(ctx context.Context, auth Authorizer, audit Audit, i Identity, h Host
 	if auth == nil || audit == nil {
 		return ErrDenied
 	}
-	known := action == ReadHost || action == ReportInventory
+	known := action == ReadHost || action == WriteAssignment || action == ReportInventory
 	if !known {
 		return ErrDenied
 	}
 	valid := i.Subject != "" && h.ID != 0 && h.UUID != "" && h.Generation != 0 && i.Team == h.Team
-	permitted := (i.Kind == Operator && action == ReadHost && i.DeviceHost == 0) ||
+	permitted := (i.Kind == Operator && (action == ReadHost || action == WriteAssignment) && i.DeviceHost == 0) ||
 		(i.Kind == Device && action == ReportInventory && i.DeviceHost == h.ID && i.Generation == h.Generation)
 	allowed := valid && permitted && auth.Allow(ctx, i, h, action)
 	if err := ctx.Err(); err != nil {

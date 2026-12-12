@@ -20,6 +20,7 @@ while packages.strip():
     if name == "app":
         allowed.add(base + "adapters/fleet")
         allowed.add(base + "storage")
+        allowed.add(base + "modules/android")
     for key in ["Imports", "TestImports", "XTestImports"]:
         for dep in obj.get(key) or []:
             if dep not in allowed and dep != obj["ImportPath"]:

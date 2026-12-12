@@ -65,7 +65,19 @@ def install_probe(source):
     serve.write_bytes(original.replace(anchor, call + anchor))
 
 
-def run(destination=None):
+def install_enrollment_ui(source, script):
+    template = source / "frontend/templates/enroll-ota.html"
+    data = template.read_bytes()
+    require(hashlib.sha256(data).hexdigest() ==
+            "479eb74391a91132d7087e9b859e8cff4c63f0f0c504e9c79e410c947e7ec50d",
+            "unexpected enrollment template")
+    anchor = b"        const platform = getPlatform();\n\n        if (isFullyManaged)"
+    require(data.count(anchor) == 1, "enrollment mount drift")
+    template.write_bytes(data.replace(anchor, script + b"\n" + anchor))
+
+
+def run(destination=None, enrollment_ui=False):
+    require(not enrollment_ui or destination is not None, "UI requires a disposable export")
     verify(PIN)
     # A private index materializes the pinned tree without mutating upstream refs or index.
     with tempfile.TemporaryDirectory(prefix="fleet-foundation-") as work:
@@ -96,6 +108,9 @@ def run(destination=None):
         print("Fleet", PIN["commit"], "overlay index SHA256", digest.hexdigest(), flush=True)
         if destination is not None:
             install_probe(source)
+            if enrollment_ui:
+                install_enrollment_ui(source, subprocess.check_output(
+                    ["git", "show", "HEAD:custom/dashboard/enrollment.js"], cwd=ROOT))
         test(source)
     verify(PIN)
 
@@ -104,4 +119,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validation-source", type=Path,
                         help="create a fresh external lab export with the test-only startup probe")
-    run(parser.parse_args().validation_source)
+    parser.add_argument("--enrollment-ui", action="store_true", help="include the DPC validation mount")
+    args = parser.parse_args()
+    run(args.validation_source, args.enrollment_ui)
