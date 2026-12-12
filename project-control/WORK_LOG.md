@@ -143,3 +143,7 @@ The verified tree already owns server/platform (tree 76c14903…). Confirmed via
 ### P3-06 — protocol fixtures
 
 Seven Python tests passed, including source comparison for the imported Android build, native Fleet AMAPI paths, navigation isolation and fixed client paths. Go tests now include synthetic lease origin and generation rejection and missing versus false fields. The fixtures are illustrative subsets. They do not prove live negotiation, device management or installed upgrade compatibility.
+
+### P3-06 — unsigned build and offline signing
+
+The clean Gradle job completed 92 tasks. Both JVM variants passed 758 tests each and both lint tasks had zero errors and 43 warnings each. Verified offline experimental signing, SHA-256, CRC, alignment, receiver, SDK and package metadata. Archived the signed APK and reports under ignored artifacts/android/152 with the sanitized manifest also tracked. Compared literal routes and trust configuration to v151. The certificate differs. No device action or production signing.

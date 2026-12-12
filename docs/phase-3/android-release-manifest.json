@@ -1,0 +1,108 @@
+{
+  "channel": "experimental only",
+  "date": "2026-12-12",
+  "file": "fleet-dpc-152-experimental.apk",
+  "size": 1403300,
+  "sha256": "d958cbe075a30b1c280b8252bd7aa1780c81cbe35ea1907810b1928fdb750237",
+  "unsigned_sha256": "651c3559f77b25b53b22b0c92116835cda5fb02917bf7230907e5bdb7f78b975",
+  "source_commit": "1feb4b6572c3f1bbf5289b0ba4a3cac50549a5f8",
+  "android_tree": "51ce7ec025b4a854df4ec9cb52a1bfe4bf869e61",
+  "source_import": "0454f5035c009b6f193379b212e822403c73ab75",
+  "build_scripts": "46162c0fcb24dad1f593af56d9fddf483307a7b1",
+  "applicationId": "com.fleet.dpc",
+  "versionCode": 152,
+  "versionName": "1.0.0",
+  "receiver": "com.fleet.dpc.feature.devicepolicy.FleetDeviceAdminReceiver",
+  "minSdk": 24,
+  "targetSdk": 34,
+  "compileSdk": 34,
+  "signer_certificate_sha256": "879bb251ebbb4c1d2741a0185577042778f90982d62723ebbaa64969dcd31f17",
+  "verification": [
+    "apksigner v2",
+    "apksigner v3",
+    "zipalign 4",
+    "ZIP CRC",
+    "aapt badging and receiver"
+  ],
+  "trust": "system and source-default configuration verification key",
+  "builder": {
+    "image_id": "sha256:2a39dd2cb11ee5108c69714b88247cd59f871963a887da37ee882da4ef7efd19",
+    "gradle": "9.9.2",
+    "agp": "9.5.3",
+    "jdk": "17.0.21.1+2",
+    "build_tools": "36.0.0"
+  },
+  "checks": {
+    "debug": {
+      "jvm": {
+        "tests": 758,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "lint_errors": 0,
+      "lint_findings": 43,
+      "by_rule": {
+        "InlinedApi": 16,
+        "OldTargetApi": 1,
+        "UnusedAttribute": 1,
+        "SelectedPhotoAccess": 2,
+        "GradleDependency": 1,
+        "NewerVersionAvailable": 1,
+        "UseRequiresApi": 2,
+        "HardwareIds": 4,
+        "DataExtractionRules": 1,
+        "ObsoleteSdkInt": 1,
+        "Overdraw": 1,
+        "UnusedResources": 4,
+        "UsableSpace": 2,
+        "MonochromeLauncherIcon": 1,
+        "Autofill": 4,
+        "SetTextI18n": 1
+      },
+      "lint_xml_sha256": "6594ab74b2b4d77983ef5d1cdd696a96cd9d32b7e543c28d9f5de8e1d8301a97"
+    },
+    "release": {
+      "jvm": {
+        "tests": 758,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "lint_errors": 0,
+      "lint_findings": 43,
+      "by_rule": {
+        "InlinedApi": 16,
+        "OldTargetApi": 1,
+        "UnusedAttribute": 1,
+        "SelectedPhotoAccess": 2,
+        "GradleDependency": 1,
+        "NewerVersionAvailable": 1,
+        "UseRequiresApi": 2,
+        "HardwareIds": 4,
+        "DataExtractionRules": 1,
+        "ObsoleteSdkInt": 1,
+        "Overdraw": 1,
+        "UnusedResources": 4,
+        "UsableSpace": 2,
+        "MonochromeLauncherIcon": 1,
+        "Autofill": 4,
+        "SetTextI18n": 1
+      },
+      "lint_xml_sha256": "6594ab74b2b4d77983ef5d1cdd696a96cd9d32b7e543c28d9f5de8e1d8301a97"
+    }
+  },
+  "device_tests": "not run",
+  "upgrade": "No established signer lineage with v151",
+  "production": false,
+  "instrumentation": "assembleDebugAndroidTest succeeded offline, no device execution",
+  "reference": {
+    "versionCode": 151,
+    "apk_sha256": "15d614f2c4a16856e03e051857d7455a556e0ca0ae7993b007f1ab2bdaac72d2",
+    "role": "compatibility only",
+    "unchanged_literal_routes": 8,
+    "new_dex_strings": [
+      "fleet_system_trust"
+    ]
+  }
+}
