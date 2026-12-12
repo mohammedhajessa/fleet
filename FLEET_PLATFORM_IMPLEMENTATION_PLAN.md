@@ -1,6 +1,6 @@
 # Fleet Platform — Architecture and Implementation Plan
 
-**Status** — Gate 3 approved with all outstanding validation conditions. D-035 and D-036 govern the independent repository and experimental Android 152 build. v151 is reference evidence. Complete and review cross-agent continuity before authorizing Phase 4.
+**Status** — Gate 3 approved with all outstanding validation conditions. D-035 and D-036 govern the independent repository and experimental Android 152 build. v151 is reference evidence. Phase 4 authorized under D-044.
 **Audience:** Coding agents, maintainers, reviewers, and operators.  
 **Objective:** Reorganize the existing customized Fleet project into a maintainable platform while preserving all required behavior, production data, device enrollment, and Android DPC compatibility.
 
@@ -781,4 +781,4 @@ Maintain this plan and [status](project-control/STATUS.md), [decisions](project-
 
 ## 17. Active assignment
 
-D-041 closes Gate 3 with all validation conditions carried forward. D-042 authorizes cross-agent continuity before Phase 4. Use the existing [session protocol](AGENTS.md#7-session-protocol), [Git workflow](docs/development/git-workflow.md) and [validation job procedure](README.md#detached-validation-jobs). The owner reviews the disposable evidence and the two-way client handoff before authorizing Phase 4.
+D-044 authorizes the Phase 4 sequence after the successful authenticated pilot. Use the existing [session protocol](AGENTS.md#7-session-protocol), [Git workflow](docs/development/git-workflow.md) and [validation job procedure](README.md#detached-validation-jobs). Stop at Gate 4 for owner review.

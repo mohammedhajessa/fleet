@@ -37,4 +37,4 @@ D-035 and D-036 supersede earlier phase holds. B-009 is resolved for the indepen
 
 ## Cross-agent continuity
 
-- **B-013 — Two-way client handoff awaiting pilot and owner acceptance.** WSL replay, job recovery and cooperative lock checks passed. Windows OpenCode and native WSL Codex resolve the same checkout through Windows Git and the WSL bridge. Exercise fresh authenticated sessions in both directions, including permission denial, staged-file preservation and writer teardown. Keep Phase 4 on hold until continuity is accepted and extraction is authorized. All prior validation conditions retain their dispositions.
+- **B-013 — Resolved under D-044.** Authenticated two-way fixture, denied operations, staged preservation, competing writer and normal teardown passed. See [pilot evidence](WORK_LOG.md#authenticated-handoff). The lock is cooperative; retain scoped permissions and verify children on every transfer.

@@ -1,9 +1,9 @@
 # Project Status
 
-**Current phase:** Phase 3 — Platform Foundation
-**Overall status:** Gate 3 approved with remaining validation conditions. Phase 4 is held for continuity review and explicit authorization.
+**Current phase:** Phase 4 — Incremental Feature Extraction
+**Overall status:** D-044 authorized after B-013 passed; Gate 3 conditions retained.
 **Production touched:** No  
-**Current approved task:** Owner-supervised Codex ↔ OpenCode fixture handoff and review of the continuity protocol.
+**Current approved task:** P4-01 and independent P4-02 disposable validation.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -33,7 +33,7 @@
 - [x] Built both full Fleet variants and Dashboard. Verified disposable database boundaries, restart, HTTP authorization and shutdown. Reviewed all 43 lint warnings.
 - [x] Gate 3 approved with all open conditions. `develop` and `main` fast-forwarded to `3470f1c` and annotated `gate-3-approved`.
 - [x] Baseline checkpoint, recovery, and detached-job protocol implemented. Disposable WSL checks passed.
-- [ ] Owner-supervised Codex ↔ OpenCode test and continuity acceptance.
+- [x] Authenticated Codex ↔ OpenCode pilot passed under D-044.
 
 Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).
 
@@ -41,7 +41,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Run the prepared two-way client pilot, record the results and request owner acceptance. Phase 4 requires explicit authorization.
+Verify licensing isolation and collision cases, then test custom journal and coordination in disposable MySQL.
 
 ## Last updated
 2026-12-12
