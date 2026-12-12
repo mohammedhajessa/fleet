@@ -1,0 +1,77 @@
+name: fleet-platform-integration
+
+services:
+  fleet:
+    image: ${LAB_FLEET_IMAGE:?set the verified Fleet lab image}
+    pull_policy: never
+    command: [serve]
+    environment:
+      FLEET_SERVER_ADDRESS: 0.0.0.0:8080
+      FLEET_SERVER_TLS: "false"
+      FLEET_MYSQL_ADDRESS: mysql:3306
+      FLEET_MYSQL_DATABASE: fleet_core
+      FLEET_MYSQL_USERNAME: core_app
+      FLEET_MYSQL_PASSWORD: ${LAB_CORE_APP_PASSWORD:?}
+      FLEET_REDIS_ADDRESS: redis:6379
+      FLEET_REDIS_PASSWORD: ${LAB_REDIS_PASSWORD:?}
+      FLEET_LICENSE_KEY: ${LAB_LICENSE_KEY:-}
+      FLEET_APP_TOKEN_KEY: ${LAB_APP_TOKEN_KEY:?}
+      FLEET_VULNERABILITIES_DISABLE_SCHEDULE: "true"
+      FOUNDATION_TEST_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${LAB_FLEET_PORT:-19184}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [ingress, data, transport]
+
+  remote-gateway:
+    # Enable only with an implemented, reviewed Gateway and matching Fleet transport.
+    profiles: [gateway]
+    image: ${LAB_GATEWAY_IMAGE:-fleet-platform-gateway:unbuilt}
+    pull_policy: never
+    networks: [transport]
+
+  mysql:
+    image: ${LAB_MYSQL_IMAGE:-mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00}
+    pull_policy: never
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LAB_MYSQL_PASSWORD:?}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ${LAB_DATABASE_INIT:?set the private lab seed file}:/docker-entrypoint-initdb.d/01-lab.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -uroot -Nse "SELECT 1"']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+    networks: [data]
+
+  redis:
+    image: ${LAB_REDIS_IMAGE:-redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
+    pull_policy: never
+    environment:
+      REDISCLI_AUTH: ${LAB_REDIS_PASSWORD:?}
+    command: [sh, -ec, 'exec redis-server --appendonly yes --requirepass "$$REDISCLI_AUTH"']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+
+networks:
+  ingress: {}
+  data:
+    internal: true
+  transport:
+    internal: true
+
+volumes:
+  mysql:
+  redis:

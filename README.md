@@ -40,6 +40,20 @@ go test -race -count=1 -mod=readonly ./server/fleetcustom/...
 
 Use a private network without published ports, empty MySQL 8.4 schemas and Redis 7.4. Separate runtime and migration users per schema. Run `fleet prepare db --no-prompt` twice on disposable fleet_core as core_ddl. For `fleet serve`, set Fleet MySQL and Redis addresses to mysql:3306 and redis:6379, use core_app on fleet_core and supply the fleet_custom custom_app password via FOUNDATION_TEST_PASSWORD. Use temporary credentials only. See [the recorded checks](project-control/WORK_LOG.md#isolated-foundation-validation) for assertions and limits.
 
+### Ubuntu WSL integration control
+
+`tests/integration/compose.yaml` uses the `fleet-platform-integration` project, private networks, project-owned volumes and Fleet on `127.0.0.1:19184`. The Gateway profile requires a compatible Gateway image and Fleet transport; the native licensing control runs without it. Use verified local images and synthetic data only.
+
+```sh
+lab="$HOME/.local/state/fleet-integration"
+python3 tests/integration/init.py "$lab" --fleet-image "$verified_fleet_image"
+python3 tests/integration/prepare.py "$lab"
+docker --context default compose --env-file "$lab/.env" -f tests/integration/compose.yaml up -d fleet
+python3 tests/integration/native_tl.py free --admin-password-file "$lab/admin.pass"
+```
+
+When reusing this lab, retain its private seed and credentials with its volumes. Run the control with a stock or candidate executable bound to its source revision. The loopback HTTP configuration is for the native lab cases; physical-device validation needs a trusted HTTPS fixture. Compose shutdown without `-v` preserves the test data.
+
 ## Detached validation jobs
 
 Start long builds and tests from a separate WSL shell outside the writer lease. Use disposable copies of the exact reviewed inputs on the Linux filesystem. Tests that inspect Git history need a local checkout with the relevant platform commits and pinned upstream objects. A source-only archive suffices for commands that do not inspect Git. Record the task, source revision or snapshot hash, upstream pin, command, tool or image identity and fixture IDs in the work log or job metadata. Only sanitized results belong in Git.

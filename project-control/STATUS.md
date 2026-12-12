@@ -3,7 +3,7 @@
 **Current phase:** Phase 4 — Incremental Feature Extraction
 **Overall status:** D-044 authorized after B-013 passed; Gate 3 conditions retained.
 **Production touched:** No  
-**Current approved task:** Historical licensing (P4-01 / B-007) and integrated TL validation first. Preserve P4-03 at `02a1050`; B-014 remains open.
+**Current approved task:** P4-03 enrollment integration after native licensing controls in Ubuntu WSL (D-046). Historical entitlement comparison remains open under B-007; B-014 remains open.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -41,7 +41,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Bind the dedicated integration VM, authorized historical image and signed license/role fixtures. Run the [TL integration comparison](../docs/testing/regression-matrix.md#tl-integration-comparison) against a real four-service candidate. Resume P4-03 integration after licensing validation.
+Use the isolated WSL Compose project for P4-03. Verify the Fleet-owned host seam, actual route registration, SSO return and device parity before activation. Complete the historical and current-candidate [TL comparison](../docs/testing/regression-matrix.md#tl-integration-comparison) when reference provenance and candidate services are available.
 
 ## Last updated
 2026-12-12

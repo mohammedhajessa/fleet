@@ -111,3 +111,5 @@ Stop at Gate 2 for approval of the patch dispositions and feature migration map.
 **D-044 — Owner direction, 2026-12-12.** Require the authenticated B-013 pilot first. On success integrate D-043 through develop and execute Phase 4 in plan order through Gate 4 review. Pilot passed (WORK_LOG). Retain all other validation, licensing and scope conditions. No Android changes, production access, signing, migration, deployment or patch retirement.
 
 **D-045 — Owner approved, 2026-12-12.** Implement B-014 secure recovery under P4-03. Preserve v152, existing workflow and unique Assignment-To. Never return existing secrets on identifier or assignment matches. Quarantine ambiguous enrollment and require controlled recovery. Close only on verification; all other holds remain.
+
+**D-046 — Owner approved, 2026-12-12.** Use Ubuntu WSL for isolated runtime validation with the four-service architecture. Bring forward only integration-test Compose work; keep history and production separate. Native licensing and B-007 remain in force. One physical Android device is available for later supervised acceptance.
