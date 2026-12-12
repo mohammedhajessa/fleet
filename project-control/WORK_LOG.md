@@ -111,3 +111,7 @@ Owner authorized P3-01 through P3-07 and a fresh experimental DPC build. D-035/0
 ### P3-01 — independent repository
 
 Verified the sibling was absent and the workspace parent outside Git. Created main with reviewed ignore rules, develop and feature/platform-foundation. No project remote. Imported selected Markdown and JSON governance, evidence and skills. Historical stop instructions remain snapshots. D-035/036 apply. Use local Codex attribution because Git has no configured author. Next verify the Fleet Gitlink and Android source import.
+
+### P3-06 — authorized Android import
+
+Compared all 220 source files with the historical working source via diff -qr before committing 0454f50. The only change in 1feb4b6 is versionCode 151 → 152. Started a clean unsigned build from git archive using the verified installed builder ID. Experimental signing uses a separate offline container with a new test-only RSA key stored outside the project. Fleet download proceeds independently. No production key, historical credential or device access.
