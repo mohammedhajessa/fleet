@@ -87,3 +87,9 @@ Stop at Gate 2 for approval of the patch dispositions and feature migration map.
 **D-035 — Owner approved, 2026-12-12.** Gate 2 and D-034 accepted with all holds. Activate D-032 exclusively in the independent fleet-platform repository. Use main, develop and temporary feature/* only. Phase 3 uses feature/platform-foundation. No project remotes or pushes. Tag only approved implementation milestones. Pin official Fleet v4.96.0 immutably. Keep four services and independent schemas. Phase 3 covers foundation contracts, composition and tests. Stop at Gate 3.
 
 **D-036 — Owner approved, 2026-12-12.** Import current Android source independently, increment versionCode, build, experimentally sign, test and retain a fresh APK with provenance. Preserve com.fleet.dpc and wire contracts. v151 is now reference only. This supersedes older binary-only requirements including the release-artifact portion of ADR-008. No production signing, deployment or device upgrade is authorized.
+
+## Phase 3 implementation record
+
+**D-037 — Engineering decision pending Gate 3 review.** Materialize verified Git objects using a separate temporary index and checkout. Stage the dedicated Go module under server/fleetcustom, since Fleet owns server/platform. No legacy patch is an approved composition input. Keep all production integration calls deferred to a separately authorized extraction slice.
+
+**D-038 — Engineering decision pending Gate 3 review.** Use 152 as the next source versionCode and retain versionName 1.0.0. Build with system trust defaults and a fresh isolated experimental signing key. Keep the APK and a manifest locally, with a second sanitized manifest in Git. No upgrade or production eligibility inferred.

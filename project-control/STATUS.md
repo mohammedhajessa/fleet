@@ -1,10 +1,10 @@
 # Project Status
 
 **Current phase:** Phase 3 — Platform Foundation
-**Overall status:** Gate 2 approved. D-035 and D-036 authorize Phase 3.
+**Overall status:** Foundation complete. Gate 3 owner review pending.
 **Production touched:** No  
-**Current approved task:** Foundation and experimental Android build
-**Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance verified; Gitlink change deferred.
+**Current approved task:** Stop for Gate 3 review.
+**Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
 - [x] Repository and Git state inspected; legacy committed, staged and checked-out Fleet revisions distinguished
@@ -28,13 +28,17 @@
 - [x] Prepared [Phase 2 report](../docs/phase-2/phase-2-final-report.md), [Gate 2 review](../docs/phase-2/gate-2-owner-review.md) and [Phase 3 plan](../docs/phase-2/phase-3-work-plan.md).
 - [x] Gate 2 approval and explicit Phase 3 authorization received
 
+- [x] Verified immutable pin, isolated composition, contracts, schema boundaries and regression fixtures.
+- [x] Built and verified experimental DPC 152. See the [Gate 3 submission](../docs/phase-3/gate-3-owner-review.md).
+- [ ] Gate 3 approved by owner.
+
 Reports: [Phase 0 index](../docs/phase-0/current-state.md), [official baseline](../docs/phase-0/official-baseline.md), [Phase 1 final report](../docs/phase-1/phase-1-final-report.md), and [ADR summary](../docs/phase-1/architecture-decision-summary.md).
 
 ## Current blockers
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/phase-1/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Follow D-035 and D-036 in the independent implementation repository. Stop at Gate 3.
+Await Gate 3 owner approval and separate Phase 4 authorization. No merge, tag or extraction yet.
 
 ## Last updated
 2026-12-12

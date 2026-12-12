@@ -147,3 +147,10 @@ Seven Python tests passed, including source comparison for the imported Android 
 ### P3-06 — unsigned build and offline signing
 
 The clean Gradle job completed 92 tasks. Both JVM variants passed 758 tests each and both lint tasks had zero errors and 43 warnings each. Verified offline experimental signing, SHA-256, CRC, alignment, receiver, SDK and package metadata. Archived the signed APK and reports under ignored artifacts/android/152 with the sanitized manifest also tracked. Compared literal routes and trust configuration to v151. The certificate differs. No device action or production signing.
+
+### P3-07 — Gate 3 submission
+
+- Clean repeat from 04b3e47 passed offline Go tests, vet, gofmt and dependency inspection. Combined statement coverage 88.6%. Seven Python checks passed. The committed composition dry run verified the pin before and after and passed four Go packages under the official module. Instrumentation packaging also passed offline. See [review](../docs/phase-3/gate-3-owner-review.md) for revisions, exact evidence and boundaries.
+- The legacy checkout was read only. No project remotes, pushes, feature extraction, production signing, migrations, deployment or excluded integrations. No changes to native Fleet code. No independent reviewer signoff claimed.
+- B-009 resolved. B-002–008 and B-010–012 remain open. Next exact task — stop for Gate 3 owner review and separate authorization before Phase 4.
+- Final checks resolved 282 local documentation links and anchors, verified 11 ADR tables with 17 fields, 124 dispositions, seven licensing holds and 66 receipt entries. Signed artifact checksum matched the tracked manifest. No diagrams changed.
