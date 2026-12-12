@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 
 backend = Path(__file__).resolve().parents[1] / "custom/backend"
-base = "github.com/fleetdm/fleet/v4/server/platform/"
+base = "github.com/fleetdm/fleet/v4/server/fleetcustom/"
 packages = subprocess.check_output(["go","list","-mod=readonly","-json=ImportPath,Imports,TestImports,XTestImports","./..."], cwd=backend, text=True)
 stdlib = set(subprocess.check_output(["go","list","std"], cwd=backend, text=True).split())
 decoder = json.JSONDecoder()

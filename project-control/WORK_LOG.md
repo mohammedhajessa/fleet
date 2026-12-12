@@ -135,3 +135,7 @@ Added typed ports for host identity, provider selection, scope, activity and tra
 ### P3-05 — storage contracts
 
 Validated schema names, runtime and migration account separation, distinct journal namespaces, exact restore metadata and simulated operation state transitions. Go tests and vet passed. No database or migration runner invoked. B-006 remains open for measured recovery and real concurrency.
+
+### P3-02 — overlay collision correction
+
+The verified tree already owns server/platform (tree 76c14903…). Confirmed via git ls-tree and the native endpointer import. Changed the dedicated composition namespace to server/fleetcustom, which is absent at the pin. No custom overlay was applied to the conflicting path. Retained collision rejection.

@@ -4,6 +4,6 @@
   "commit": "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0",
   "tree": "0eaee3e0aad2b1bb0749015d01bb8c738f58275b",
   "patches": [],
-  "overlays": {"custom/backend": "server/platform"},
+  "overlays": {"custom/backend": "server/fleetcustom"},
   "services": ["fleet", "remote-gateway", "mysql", "redis"]
 }

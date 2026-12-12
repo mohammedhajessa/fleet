@@ -1,3 +1,3 @@
-module github.com/fleetdm/fleet/v4/server/platform
+module github.com/fleetdm/fleet/v4/server/fleetcustom
 
 go 1.27.3

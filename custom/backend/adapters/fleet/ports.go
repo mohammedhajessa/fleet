@@ -4,7 +4,7 @@ package fleet
 
 import (
 	"context"
-	"github.com/fleetdm/fleet/v4/server/platform/contracts"
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 )
 
 type Provider string

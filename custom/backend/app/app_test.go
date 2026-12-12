@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fleetdm/fleet/v4/server/platform/adapters/fleet"
-	"github.com/fleetdm/fleet/v4/server/platform/contracts"
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/adapters/fleet"
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 )
 
 type fake struct {

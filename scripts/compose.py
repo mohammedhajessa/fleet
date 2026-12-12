@@ -9,7 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 UP = ROOT / "upstream/fleet"
 PIN = json.loads((ROOT / "tooling/composition.json").read_text())
-TARGET = "server/platform"
+TARGET = "server/fleetcustom"
 
 
 def git(*args, cwd=ROOT):
@@ -44,7 +44,7 @@ def verify(plan):
 
 
 def test(source):
-    subprocess.run(["go", "test", "-mod=readonly", "-count=1", "./server/platform/..."],
+    subprocess.run(["go", "test", "-mod=readonly", "-count=1", "./server/fleetcustom/..."],
                    cwd=source, check=True, env=dict(os.environ, GOPROXY="off",
                    GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="", CGO_ENABLED="0"))
 
