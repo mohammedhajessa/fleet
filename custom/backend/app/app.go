@@ -3,7 +3,9 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/storage"
 	"sync"
 
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/adapters/fleet"
@@ -58,4 +60,26 @@ func (a *App) Authorize(ctx context.Context, who contracts.Identity, expected co
 		return err
 	}
 	return contracts.Check(ctx, a.deps.Auth, a.deps.Audit, who, h, action)
+}
+
+// CheckStores verifies the actual database and authenticated principal of each pool.
+// Do not include driver errors in the startup log because they can contain credentials.
+func CheckStores(ctx context.Context, owners storage.Ownership, core, custom *sql.DB) error {
+	if err := owners.Validate(); err != nil {
+		return err
+	}
+	if core == nil || custom == nil || core == custom {
+		return storage.ErrUnsafe
+	}
+	for _, binding := range []struct {
+		db   *sql.DB
+		want storage.Pool
+	}{{core, owners.Core}, {custom, owners.Custom}} {
+		var schema, user string
+		err := binding.db.QueryRowContext(ctx, "SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(), '@', 1)").Scan(&schema, &user)
+		if err != nil || schema != binding.want.Schema || user != binding.want.RuntimeUser {
+			return storage.ErrUnsafe
+		}
+	}
+	return nil
 }

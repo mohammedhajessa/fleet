@@ -93,3 +93,9 @@ Stop at Gate 2 for approval of the patch dispositions and feature migration map.
 **D-037 — Engineering decision pending Gate 3 review.** Materialize verified Git objects using a separate temporary index and checkout. Stage the dedicated Go module under server/fleetcustom, since Fleet owns server/platform. No legacy patch is an approved composition input. Keep all production integration calls deferred to a separately authorized extraction slice.
 
 **D-038 — Engineering decision pending Gate 3 review.** Use 152 as the next source versionCode and retain versionName 1.0.0. Build with system trust defaults and a fresh isolated experimental signing key. Keep the APK and a manifest locally, with a second sanitized manifest in Git. No upgrade or production eligibility inferred.
+
+## Foundation validation and documentation
+
+**D-039 — Owner direction, 2026-12-12.** Gate 3 remains pending. Preserve the accepted foundation and Android 152. Complete full build and isolated lifecycle, database and security validation. No extraction, production work or signing changes. B-007 blocks only affected use.
+
+**D-040 — Owner direction, 2026-12-12.** Keep the implementation plan and four control files authoritative. Consolidate past reviews, organize durable evidence by responsibility and present future gate summaries in the response. No new phase directories or routine task reports.

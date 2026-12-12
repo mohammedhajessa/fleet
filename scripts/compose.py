@@ -1,4 +1,5 @@
 """Verify the approved pin and test a disposable source composition offline."""
+import argparse
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ def verify(plan):
             [plan["commit"], plan["tree"]], "unexpected Fleet source")
     require(not git("status", "--porcelain", "--untracked-files=all", cwd=UP), "dirty upstream")
     require(not git("status", "--porcelain", "--", "custom", "patches", "tooling",
-                    "scripts", "upstream", ".gitmodules"), "uncommitted composition inputs")
+                    "scripts", "tests/foundation.go", ".gitmodules"), "uncommitted composition inputs")
     require(not git("ls-files", "patches"), "patch inputs require separate review")
     for path in git("ls-files").splitlines():
         require(not path.endswith((".apk", ".jks", ".p12", ".key", ".idsig", ".class"))
@@ -49,11 +50,27 @@ def test(source):
                    GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="", CGO_ENABLED="0"))
 
 
-def run():
+def install_probe(source):
+    # Only the validation export gets this call. Production startup stays untouched.
+    cmd = source / "cmd/fleet"
+    serve = cmd / "serve.go"
+    original = subprocess.check_output(["git", "show", PIN["commit"] + ":cmd/fleet/serve.go"], cwd=UP)
+    anchor = b"\tvar ds fleet.Datastore = mds\n"
+    require(serve.resolve() == serve and serve.read_bytes() == original and original.count(anchor) == 1,
+            "unexpected serve.go")
+    call = (b'\tif err := checkFoundation(cmd.Context(), dbConns.Primary.DB); err != nil {\n'
+            b'\t\tinitFatal(err, "foundation ownership check")\n\t\treturn\n\t}\n')
+    with (cmd / "foundation_validation.go").open("xb") as target:
+        target.write(subprocess.check_output(["git", "show", "HEAD:tests/foundation.go"], cwd=ROOT))
+    serve.write_bytes(original.replace(anchor, call + anchor))
+
+
+def run(destination=None):
     verify(PIN)
     # A private index materializes the pinned tree without mutating upstream refs or index.
     with tempfile.TemporaryDirectory(prefix="fleet-foundation-") as work:
-        source = Path(work) / "source"
+        source = Path(work) / "source" if destination is None else destination.resolve()
+        require(not source.is_relative_to(ROOT), "validation export must be outside the repository")
         source.mkdir()
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(work) / "index"))
         for args in [["read-tree", PIN["commit"]], ["checkout-index", "--all", "--prefix", str(source)+"/"]]:
@@ -77,9 +94,14 @@ def run():
                 stream.write(data)
             digest.update(row.encode() + b"\n")
         print("Fleet", PIN["commit"], "overlay index SHA256", digest.hexdigest(), flush=True)
+        if destination is not None:
+            install_probe(source)
         test(source)
     verify(PIN)
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--validation-source", type=Path,
+                        help="create a fresh external lab export with the test-only startup probe")
+    run(parser.parse_args().validation_source)

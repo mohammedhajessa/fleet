@@ -1,9 +1,9 @@
 # Project Status
 
 **Current phase:** Phase 3 — Platform Foundation
-**Overall status:** Foundation complete. Gate 3 owner review pending.
+**Overall status:** Completing isolated validation under D-039. Gate 3 pending.
 **Production touched:** No  
-**Current approved task:** Stop for Gate 3 review.
+**Current approved task:** Remaining builds, runtime tests and documentation consolidation.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed

@@ -39,3 +39,22 @@ class CompositionTests(unittest.TestCase):
         with patch.object(compose, "git", side_effect=responses):
             with self.assertRaisesRegex(ValueError, "private file"):
                 compose.verify(pin)
+
+    def test_validation_hook_requires_pinned_source(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            cmd = root / "cmd/fleet"
+            cmd.mkdir(parents=True)
+            original = b"\tvar ds fleet.Datastore = mds\n"
+            serve = cmd / "serve.go"
+            serve.write_bytes(b"drift")
+            with patch.object(compose.subprocess, "check_output", return_value=original):
+                with self.assertRaisesRegex(ValueError, "serve.go"):
+                    compose.install_probe(root)
+                self.assertFalse((cmd / "foundation_validation.go").exists())
+                serve.write_bytes(original)
+                compose.install_probe(root)
+                self.assertEqual(serve.read_bytes().count(b"checkFoundation("), 1)
+                with self.assertRaises(ValueError):
+                    compose.install_probe(root)

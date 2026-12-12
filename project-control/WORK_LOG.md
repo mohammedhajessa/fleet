@@ -154,3 +154,7 @@ The clean Gradle job completed 92 tasks. Both JVM variants passed 758 tests each
 - The legacy checkout was read only. No project remotes, pushes, feature extraction, production signing, migrations, deployment or excluded integrations. No changes to native Fleet code. No independent reviewer signoff claimed.
 - B-009 resolved. B-002–008 and B-010–012 remain open. Next exact task — stop for Gate 3 owner review and separate authorization before Phase 4.
 - Final checks resolved 282 local documentation links and anchors, verified 11 ADR tables with 17 fields, 124 dispositions, seven licensing holds and 66 receipt entries. Signed artifact checksum matched the tracked manifest. No diagrams changed.
+
+### Foundation validation in progress
+
+D-039/040 authorize the remaining checks. Started frozen Dashboard dependencies and Go compilation inputs from the approved official Git export. A dedicated internal Docker network uses tmpfs MySQL 8.4.13 and Redis. All four accounts failed cross-schema USE with 1044. Both runtime accounts failed CREATE with 1142. Custom journal deletion failed with 1142, duplicate migration ID with 1062. One synthetic digest remained unchanged and rollback left zero probe rows. Next run Fleet prepare on the empty isolated core schema, then startup and shutdown.
