@@ -6,6 +6,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/WatchBeam/clock"
@@ -42,6 +44,27 @@ func (bootstrapStore) GetMDMIdPAccountByUUID(_ context.Context, id string) (*nat
 		return nil, contracts.ErrDenied
 	}
 	return &native.MDMIdPAccount{}, nil
+}
+
+func TestDPCEnrollmentReturnQuery(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet,
+		"/enroll?android_provider=fleet_dpc&assignment_to=A%26B%2B1&return_to=https%3A%2F%2Fother.invalid", nil)
+	returnURL, err := url.Parse("/enroll?enroll_secret=fixture&fully_managed=true" + DPCEnrollmentReturnQuery(request))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := url.Values{
+		"enroll_secret": {"fixture"}, "fully_managed": {"true"},
+		"android_provider": {"fleet_dpc"}, "assignment_to": {"A&B+1"},
+	}
+	if !reflect.DeepEqual(returnURL.Query(), want) {
+		t.Fatalf("unexpected enrollment return parameters: %v", returnURL.Query())
+	}
+	for _, path := range []string{"/enroll?byod=true", "/enroll?android_provider=google&assignment_to=fixture"} {
+		if got := DPCEnrollmentReturnQuery(httptest.NewRequest(http.MethodGet, path, nil)); got != "" {
+			t.Fatalf("native flow added DPC parameters: %q", got)
+		}
+	}
 }
 
 func TestBootstrapPolicy(t *testing.T) {

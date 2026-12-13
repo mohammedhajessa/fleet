@@ -106,63 +106,85 @@ func respond(w http.ResponseWriter, value any, err error) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+// Path is the fixed prefix for DPC routes.
+const Path = prefix
+
+func (h Handler) Valid() error {
+	if h.DB == nil || h.Ensure == nil || h.Verify == nil || h.BootstrapTeam == nil ||
+		h.AuthorizeWrite == nil || h.Server == "" || len(h.APK) == 0 {
+		return contracts.ErrDenied
+	}
+	return nil
+}
+
+// BootstrapHTTP is mounted inside Fleet's authenticated setup-gated router.
+func (h Handler) BootstrapHTTP(w http.ResponseWriter, r *http.Request) {
+	var b bootstrapRequest
+	if err := decode(w, r, &b); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	out, err := h.bootstrap(r, b)
+	respond(w, out, err)
+}
+
+func (h Handler) EnrollHTTP(w http.ResponseWriter, r *http.Request) {
+	var req Request
+	if err := decode(w, r, &req); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	out, err := h.Enroll(r.Context(), req)
+	respond(w, out, err)
+}
+
+func (h Handler) APKHTTP(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	w.Header().Set("Content-Disposition", `attachment; filename="fleet-dpc.apk"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(h.APK)))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(h.APK)
+}
+
+func (h Handler) AssignmentHTTP(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(r.PathValue("host_id"), 10, 64)
+	if err != nil || id == 0 {
+		respond(w, nil, ErrInvalid)
+		return
+	}
+	host, err := h.AuthorizeWrite(r, id)
+	if err != nil || host.ID != id {
+		respond(w, nil, contracts.ErrDenied)
+		return
+	}
+	var req struct {
+		Assignment string `json:"assignment_to"`
+	}
+	if err = decode(w, r, &req); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	v, err := assignment(req.Assignment)
+	if err == nil {
+		err = h.assign(r.Context(), host, v)
+	}
+	respond(w, map[string]any{"device": map[string]any{"host_id": id, "assignment_to": v}}, err)
+}
+
 // Register binds only DPC paths inside the setup-gated Fleet router.
 func (h Handler) Register(ctx context.Context, mux *http.ServeMux) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if mux == nil || h.DB == nil || h.Ensure == nil || h.Verify == nil || h.BootstrapTeam == nil ||
-		h.AuthorizeWrite == nil || h.Server == "" || len(h.APK) == 0 {
+	if mux == nil {
 		return contracts.ErrDenied
 	}
-	mux.HandleFunc("POST "+prefix+"/bootstrap", func(w http.ResponseWriter, r *http.Request) {
-		var b bootstrapRequest
-		if err := decode(w, r, &b); err != nil {
-			respond(w, nil, err)
-			return
-		}
-		out, err := h.bootstrap(r, b)
-		respond(w, out, err)
-	})
-	mux.HandleFunc("POST "+prefix+"/enroll", func(w http.ResponseWriter, r *http.Request) {
-		var req Request
-		if err := decode(w, r, &req); err != nil {
-			respond(w, nil, err)
-			return
-		}
-		out, err := h.Enroll(r.Context(), req)
-		respond(w, out, err)
-	})
-	mux.HandleFunc("GET "+prefix+"/apk", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-		w.Header().Set("Content-Disposition", `attachment; filename="fleet-dpc.apk"`)
-		w.Header().Set("Content-Length", strconv.Itoa(len(h.APK)))
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(h.APK)
-	})
-	mux.HandleFunc("PUT "+prefix+"/devices/{host_id}/assignment", func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseUint(r.PathValue("host_id"), 10, 64)
-		if err != nil || id == 0 {
-			respond(w, nil, ErrInvalid)
-			return
-		}
-		host, err := h.AuthorizeWrite(r, id)
-		if err != nil || host.ID != id {
-			respond(w, nil, contracts.ErrDenied)
-			return
-		}
-		var req struct {
-			Assignment string `json:"assignment_to"`
-		}
-		if err = decode(w, r, &req); err != nil {
-			respond(w, nil, err)
-			return
-		}
-		v, err := assignment(req.Assignment)
-		if err == nil {
-			err = h.assign(r.Context(), host, v)
-		}
-		respond(w, map[string]any{"device": map[string]any{"host_id": id, "assignment_to": v}}, err)
-	})
+	if err := h.Valid(); err != nil {
+		return err
+	}
+	mux.HandleFunc("POST "+prefix+"/bootstrap", h.BootstrapHTTP)
+	mux.HandleFunc("POST "+prefix+"/enroll", h.EnrollHTTP)
+	mux.HandleFunc("GET "+prefix+"/apk", h.APKHTTP)
+	mux.HandleFunc("PUT "+prefix+"/devices/{host_id}/assignment", h.AssignmentHTTP)
 	return nil
 }

@@ -18,6 +18,12 @@ services:
       FLEET_APP_TOKEN_KEY: ${LAB_APP_TOKEN_KEY:?}
       FLEET_VULNERABILITIES_DISABLE_SCHEDULE: "true"
       FOUNDATION_TEST_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
+      FLEET_CUSTOM_USER: custom_app
+      FLEET_CUSTOM_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
+      FLEET_DPC_APK: /opt/fleet/dpc.apk
+      FLEET_DPC_SERVER_URL: ${LAB_DPC_SERVER_URL:-http://127.0.0.1:19184}
+    volumes:
+      - ${LAB_DPC_APK:?set the verified DPC APK path}:/opt/fleet/dpc.apk:ro
     ports:
       - "127.0.0.1:${LAB_FLEET_PORT:-19184}:8080"
     depends_on:

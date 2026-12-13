@@ -93,7 +93,8 @@ func (s Service) Enroll(ctx context.Context, r Request) (*Response, error) {
 		}
 		return nil, err
 	}
-	if h.ID == 0 || h.UUID != expected.UUID || h.Team != expected.Team || h.Generation != expected.Generation {
+	if h.ID == 0 || (expected.ID != 0 && h.ID != expected.ID) ||
+		h.UUID != expected.UUID || h.Team != expected.Team || h.Generation != expected.Generation {
 		return nil, s.quarantine(ctx, op)
 	}
 	if err = s.Verify(ctx, h); err != nil {
@@ -132,9 +133,9 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	binding, _ := json.Marshal([]string{r.Device, r.Mode, r.Assignment})
 	fp := digest(string(binding))
 	var matches bool
-	err = tx.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),generation,
+	err = tx.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),generation,COALESCE(host_id,0),
 		state='reserved' AND fingerprint=? AND team_id=? FROM reservations WHERE operation_id=? FOR UPDATE`,
-		fp, h.Team, op).Scan(&h.UUID, &h.Generation, &matches)
+		fp, h.Team, op).Scan(&h.UUID, &h.Generation, &h.ID, &matches)
 	if err == nil {
 		if !matches {
 			return h, ErrRecovery
@@ -213,8 +214,8 @@ func (s Service) activate(ctx context.Context, op string, token []byte, h contra
 		return err
 	}
 	if err = changed(tx.ExecContext(ctx, `UPDATE reservations SET host_id=?,state='active'
-		WHERE operation_id=? AND state='reserved' AND generation=? AND proposed_uuid=UUID_TO_BIN(?) AND team_id=?`,
-		h.ID, op, h.Generation, h.UUID, h.Team)); err != nil {
+		WHERE operation_id=? AND state='reserved' AND generation=? AND proposed_uuid=UUID_TO_BIN(?) AND team_id=?
+		AND (host_id IS NULL OR host_id=?)`, h.ID, op, h.Generation, h.UUID, h.Team, h.ID)); err != nil {
 		return err
 	}
 	if err = changed(tx.ExecContext(ctx, `UPDATE enrollment SET secret_digest=? WHERE operation_id=?

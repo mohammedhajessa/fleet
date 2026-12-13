@@ -1,5 +1,6 @@
 """Prepare only the Compose integration project's two lab databases."""
 import argparse
+import hashlib
 from pathlib import Path
 import os
 import re
@@ -25,11 +26,16 @@ def prepare(directory):
                                "-e", "FLEET_MYSQL_PASSWORD", "fleet", "prepare", "db", "--no-prompt"],
                    stdin=subprocess.DEVNULL, env=migration_env, check=True)
 
-    def sql(query):
+    def sql(query, user="root"):
+        command = compose + ["exec", "-T"]
+        client_env = env
+        if user == "root":
+            command += ["mysql", "sh", "-ec", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -BN']
+        else:
+            command += ["-e", "MYSQL_PWD", "mysql", "mysql", "-u", user, "-BN", "fleet_custom"]
+            client_env = dict(env, MYSQL_PWD=config["LAB_CUSTOM_DDL_PASSWORD"])
         return subprocess.check_output(
-            compose + ["exec", "-T", "mysql", "sh", "-ec",
-                       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -BN'],
-            input=query, text=True, env=env,
+            command, input=query, text=True, env=client_env,
         )
 
     tables = sql("SELECT TABLE_NAME FROM information_schema.TABLES "
@@ -40,7 +46,53 @@ def prepare(directory):
         raise ValueError("unexpected table identifier")
     sql("\n".join(f"GRANT INSERT, UPDATE, DELETE ON fleet_core.`{table}` TO 'core_app'@'%';"
                   for table in tables if table not in ("migration_status_data", "migration_status_tables")))
-    print("Fleet journals present; runtime DML available only on non-journal tables")
+
+    custom = Path(__file__).resolve().parents[2] / "custom/database"
+    def custom_sql(query):
+        return sql(query, "custom_ddl")
+
+    tables = set(custom_sql("SHOW TABLES;").splitlines())
+    if not tables:
+        custom_sql("CREATE TABLE platform (`VERSION` INT PRIMARY KEY, digest CHAR(64) NOT NULL);")
+        tables = {"platform"}
+    if "platform" not in tables:
+        raise ValueError("missing custom schema journal")
+    applied = [line.split("\t") for line in
+               custom_sql("SELECT `VERSION`,digest FROM platform ORDER BY `VERSION`;").splitlines()]
+    steps = sorted(custom.glob("[0-9]*.sql"))
+    if len(applied) > len(steps):
+        raise ValueError("custom schema journal ahead of candidate")
+    expected_tables = {"platform"}
+    for (recorded_version, recorded_digest), step in zip(applied, steps):
+        version, table = step.stem.split("_", 1)
+        # Existing lab volumes may have been prepared from a Windows checkout.
+        lf = step.read_bytes().replace(b"\r\n", b"\n")
+        digests = {hashlib.sha256(data).hexdigest() for data in (lf, lf.replace(b"\n", b"\r\n"))}
+        if recorded_version != str(int(version)) or recorded_digest not in digests:
+            raise ValueError(f"custom schema journal drift at {step.name}")
+        expected_tables.add(table)
+    if tables != expected_tables:
+        raise ValueError("custom schema does not match the journal; check for partial DDL")
+    for step in steps[len(applied):]:
+        version, table = step.stem.split("_", 1)
+        custom_sql(step.read_text())
+        custom_sql(f"INSERT INTO platform(`VERSION`,digest) "
+                   f"VALUES({int(version)},'{hashlib.sha256(step.read_bytes()).hexdigest()}');")
+        expected_tables.add(table)
+
+    # Narrow the bootstrap-only schema grant after provisioning the journal.
+    for table in sorted(expected_tables - {"platform"}):
+        sql(f"GRANT SELECT, INSERT, UPDATE ON fleet_custom.`{table}` TO 'custom_app'@'%';")
+    grants = sql("SHOW GRANTS FOR 'custom_app'@'%';").splitlines()
+    schema_grant = "GRANT SELECT, INSERT, UPDATE, DELETE ON `fleet_custom`.* TO `custom_app`@`%`"
+    if schema_grant in grants:
+        sql("REVOKE SELECT, INSERT, UPDATE, DELETE ON fleet_custom.* FROM 'custom_app'@'%';")
+    expected = {"GRANT USAGE ON *.* TO `custom_app`@`%`"}
+    expected.update(f"GRANT SELECT, INSERT, UPDATE ON `fleet_custom`.`{table}` TO `custom_app`@`%`"
+                    for table in expected_tables - {"platform"})
+    if set(sql("SHOW GRANTS FOR 'custom_app'@'%';").splitlines()) != expected:
+        raise ValueError("custom app account grant drift")
+    print("Fleet journals present; custom schema versioned; runtime DML limited to non-journal tables")
 
 
 if __name__ == "__main__":

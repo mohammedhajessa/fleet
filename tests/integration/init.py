@@ -9,8 +9,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="new private Linux directory")
     parser.add_argument("--fleet-image", required=True)
+    parser.add_argument("--dpc-apk", required=True, type=Path)
     parser.add_argument("--port", type=int, default=19184)
+    parser.add_argument("--server-url", default=None)
     args = parser.parse_args()
+    if not args.dpc_apk.is_file():
+        parser.error("DPC APK must be a verified local file")
     if not 1024 <= args.port <= 65535:
         parser.error("use a non-privileged port")
     if not args.directory.is_absolute() or any(
@@ -27,7 +31,7 @@ def main():
     for owner in ("core", "custom"):
         schema = f"fleet_{owner}"
         sql.append(f"CREATE DATABASE {schema} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;")
-        for role, grant in (("app", "SELECT"), ("ddl", "ALL PRIVILEGES")):
+        for role, grant in (("app", "SELECT, INSERT, UPDATE, DELETE"), ("ddl", "ALL PRIVILEGES")):
             user = f"{owner}_{role}"
             sql.extend(
                 (f"CREATE USER '{user}'@'%' IDENTIFIED BY '{accounts[user]}';",
@@ -39,10 +43,12 @@ def main():
     values = {
         "LAB_FLEET_IMAGE": args.fleet_image,
         "LAB_FLEET_PORT": args.port,
+        "LAB_DPC_APK": args.dpc_apk.resolve(),
         "LAB_DATABASE_INIT": seed,
         "LAB_MYSQL_PASSWORD": secrets.token_hex(24),
         "LAB_REDIS_PASSWORD": secrets.token_hex(24),
         "LAB_APP_TOKEN_KEY": secrets.token_hex(32),
+        "LAB_DPC_SERVER_URL": args.server_url or f"http://127.0.0.1:{args.port}",
         **{f"LAB_{user.upper()}_PASSWORD": password for user, password in accounts.items()},
     }
     with open(args.directory / ".env", "x", opener=private_file) as env:

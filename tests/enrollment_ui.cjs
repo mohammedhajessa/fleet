@@ -9,7 +9,7 @@ const page = readFileSync(process.argv[2], "utf8")
   .replaceAll("{{.AndroidMDMEnabled}}", "true")
   .replaceAll("{{.ErrorMessage}}", "");
 
-async function open(query, allowed = true) {
+async function open(query, allowed = true, employeeID) {
   const calls = [];
   const qr = [];
   const server = "https://fixture.invalid/fleet";
@@ -31,11 +31,18 @@ async function open(query, allowed = true) {
   });
   await new Promise(resolve => setImmediate(resolve));
   const root = dom.window.document.querySelector("#main-content");
+  if (employeeID !== undefined) {
+    assert.equal(calls.length, 0);
+    const input = root.querySelector('input[name="assignment_to"]');
+    input.value = employeeID;
+    root.querySelector("form").requestSubmit();
+    await new Promise(resolve => setImmediate(resolve));
+  }
   return { calls, qr, root };
 }
 
 test("BYOD handoff keeps the prefix and encodes the token once", async () => {
-  const { calls, root } = await open("android_provider=fleet_dpc&fully_managed=false");
+  const { calls, root } = await open("android_provider=fleet_dpc&fully_managed=false", true, "  LAB+A&B  ");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, "/fleet/api/v1/fleet/android_dpc/bootstrap");
   assert.equal(calls[0].options.credentials, "same-origin");
@@ -43,6 +50,7 @@ test("BYOD handoff keeps the prefix and encodes the token once", async () => {
   assert.equal(link.protocol, "fleetdpc:");
   assert.equal(link.searchParams.get("enroll_token"), "opaque+a");
   assert.equal(link.searchParams.get("management_mode"), "profile_owner");
+  assert.equal(link.searchParams.get("assignment_to"), "LAB+A&B");
   assert.equal(root.querySelector(".download-link").pathname, "/fleet/api/v1/fleet/android_dpc/apk");
 });
 
@@ -58,7 +66,7 @@ test("managed Assignment-To and native QR stay separate", async () => {
 });
 
 test("denied bootstrap never falls through to Google or publishes a link", async () => {
-  const {calls, root} = await open("android_provider=fleet_dpc", false);
+  const {calls, root} = await open("android_provider=fleet_dpc&assignment_to=LAB-1", false);
   assert.equal(calls.length, 1);
   assert.equal(root.querySelector(".enroll-link"), null);
   assert.match(root.textContent, /contact your IT admin/i);

@@ -46,13 +46,30 @@ Use a private network without published ports, empty MySQL 8.4 schemas and Redis
 
 ```sh
 lab="$HOME/.local/state/fleet-integration"
-python3 tests/integration/init.py "$lab" --fleet-image "$verified_fleet_image"
+python3 tests/integration/init.py "$lab" --fleet-image "$verified_fleet_image" --dpc-apk "$apk"
 python3 tests/integration/prepare.py "$lab"
 docker --context default compose --env-file "$lab/.env" -f tests/integration/compose.yaml up -d fleet
 python3 tests/integration/native_tl.py free --admin-password-file "$lab/admin.pass"
 ```
 
 When reusing this lab, retain its private seed and credentials with its volumes. Run the control with a stock or candidate executable bound to its source revision. The loopback HTTP configuration is for the native lab cases; physical-device validation needs a trusted HTTPS fixture. Compose shutdown without `-v` preserves the test data.
+
+For the P4-03 candidate, run from a private validation snapshot with the verified v152 APK
+and the retained Gate 3 Dashboard export. `candidate.py` checks the Dashboard digest before
+embedding it and builds from the Fleet pin. Use the existing initialized lab, including its
+private `admin.pass`. Run the cases sequentially because they share one Compose project.
+
+```sh
+python3 tests/integration/candidate.py "$candidate" --apk "$apk" \
+  --fleet-source "$pinned_fleet_checkout" --dashboard "$dashboard_export"
+python3 tests/integration/run_p403.py "$candidate" --lab "$lab" --apk "$apk"
+python3 tests/integration/run_p403.py "$candidate" --lab "$lab" --apk "$apk" --dev-license
+```
+
+The second run uses Fleet's built-in development license and the synthetic `Fixture A` and
+`Fixture B` fleets, enrollment secrets and matching team-user fixtures from the native controls.
+The runner registers synthetic devices, deletes one through Fleet, and verifies that the new
+enrollment uses a new host and credential. Its output is partial P4-03 evidence.
 
 ## Detached validation jobs
 

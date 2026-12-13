@@ -20,13 +20,13 @@ class API:
         self.url = f"http://127.0.0.1:{port}"
         self.http = build_opener(ProxyHandler({}), NoRedirect())
 
-    def request(self, path, token=None, body=None, expect=200):
+    def request(self, path, token=None, body=None, expect=200, method=None):
         headers = {}
         if token:
             headers["Authorization"] = "Bearer " + token
         if body is not None:
             headers["Content-Type"] = "application/json"
-        req = Request(self.url + path, None if body is None else json.dumps(body).encode(), headers)
+        req = Request(self.url + path, None if body is None else json.dumps(body).encode(), headers, method=method)
         try:
             reply = self.http.open(req, timeout=10)
         except HTTPError as err:
@@ -35,12 +35,12 @@ class API:
             if reply.code != expect:
                 raise AssertionError(f"{req.get_method()} {path}: {reply.code} != {expect}")
             value = reply.read()
-            if reply.headers.get_content_type() == "application/json":
+            if value and reply.headers.get_content_type() == "application/json":
                 value = json.loads(value)
             return value, reply.headers
 
-    def api(self, path, token=None, body=None, expect=200):
-        return self.request("/api/v1/fleet" + path, token, body, expect)
+    def api(self, path, token=None, body=None, expect=200, method=None):
+        return self.request("/api/v1/fleet" + path, token, body, expect, method)
 
 
 def admin(api, private):
