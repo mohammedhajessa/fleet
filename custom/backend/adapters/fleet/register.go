@@ -8,7 +8,10 @@ package fleet
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -67,6 +70,19 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			return
 		}
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
+		hash := sha256.Sum256(apk)
+		settings := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"server_url": handler.Server,
+				"apk_url":    handler.Server + custom.Path + "/apk",
+				"apk_sha256": hex.EncodeToString(hash[:]),
+			})
+		})
+		r.Handle(base+"/settings",
+			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, settings)),
+		).Methods(http.MethodGet)
 		r.HandleFunc(base+"/bootstrap", handler.BootstrapHTTP).Methods(http.MethodPost)
 		r.HandleFunc(base+"/enroll", handler.EnrollHTTP).Methods(http.MethodPost)
 		r.HandleFunc(base+"/apk", handler.APKHTTP).Methods(http.MethodGet)

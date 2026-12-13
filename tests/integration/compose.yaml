@@ -8,6 +8,7 @@ services:
     environment:
       FLEET_SERVER_ADDRESS: 0.0.0.0:8080
       FLEET_SERVER_TLS: "false"
+      FLEET_SERVER_PRIVATE_KEY: ${LAB_SERVER_PRIVATE_KEY:-}
       FLEET_MYSQL_ADDRESS: mysql:3306
       FLEET_MYSQL_DATABASE: fleet_core
       FLEET_MYSQL_USERNAME: core_app

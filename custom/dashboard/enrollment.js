@@ -11,7 +11,7 @@ if (dpcParams.get("android_provider") === "fleet_dpc") {
   const promptForEmployeeID = () => {
     const form = document.createElement("form");
     const label = document.createElement("label");
-    label.textContent = "Employee ID";
+    label.textContent = "Employee ID (Assignment-To)";
     const input = document.createElement("input");
     input.name = "assignment_to";
     input.required = true;
@@ -19,7 +19,9 @@ if (dpcParams.get("android_provider") === "fleet_dpc") {
     const submit = document.createElement("button");
     submit.type = "submit";
     submit.textContent = "Continue";
-    form.append(label, submit);
+    const help = document.createElement("p");
+    help.textContent = "Use an Employee ID that is not assigned to another enrolled device.";
+    form.append(label, help, submit);
     document.querySelector("#main-content").replaceChildren(form);
     return new Promise((resolve) => {
       input.addEventListener("input", () => input.setCustomValidity(""));
@@ -57,9 +59,13 @@ if (dpcParams.get("android_provider") === "fleet_dpc") {
         data.management_mode !== mode || !data.enrollment_token) throw new Error();
     if (managed) {
       if (!data.provisioning_payload) throw new Error();
+      const { renderQR } = await import("{{.URLPrefix}}/assets/fleet-dpc-enrollment-qr.js");
       renderContent("fully-managed-template");
-      renderQRCode(data.provisioning_payload, document.querySelector(".qr-code"),
-        { width: 245, color: { dark: "#515774", light: "#fff" } });
+      const canvas = document.querySelector(".qr-code");
+      const qr = document.createElement("div");
+      qr.className = canvas.className;
+      canvas.replaceWith(qr);
+      renderQR(qr, data.provisioning_payload);
     } else {
       if (data.apk_url !== data.server_url + "/api/v1/fleet/android_dpc/apk") throw new Error();
       const link = new URL("fleetdpc://enroll");

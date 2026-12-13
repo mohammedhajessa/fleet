@@ -55,9 +55,10 @@ python3 tests/integration/native_tl.py free --admin-password-file "$lab/admin.pa
 When reusing this lab, retain its private seed and credentials with its volumes. Run the control with a stock or candidate executable bound to its source revision. The loopback HTTP configuration is for the native lab cases; physical-device validation needs a trusted HTTPS fixture. Compose shutdown without `-v` preserves the test data.
 
 For the P4-03 candidate, run from a private validation snapshot with the verified v152 APK
-and the retained Gate 3 Dashboard export. `candidate.py` checks the Dashboard digest before
-embedding it and builds from the Fleet pin. Use the existing initialized lab, including its
-private `admin.pass`. Run the cases sequentially because they share one Compose project.
+and the retained Gate 3 Dashboard dependency export. `candidate.py` checks the pinned Yarn
+lockfile and rebuilds the Dashboard and its local QR module before embedding them. Use the
+existing initialized lab, including its private `admin.pass`. Run the cases sequentially
+because they share one Compose project.
 
 ```sh
 python3 tests/integration/candidate.py "$candidate" --apk "$apk" \
@@ -70,6 +71,17 @@ The second run uses Fleet's built-in development license and the synthetic `Fixt
 `Fixture B` fleets, enrollment secrets and matching team-user fixtures from the native controls.
 The runner registers synthetic devices, deletes one through Fleet, and verifies that the new
 enrollment uses a new host and credential. Its output is partial P4-03 evidence.
+
+For Dashboard enrollment, use Fleet's built-in TLS listener and set `FLEET_DPC_SERVER_URL`
+to its device-reachable HTTPS origin. Mount the TLS files read-only from private storage.
+Settings → Integrations → MDM → Fleet DPC enrollment settings displays the active address,
+APK digest, and download. Hosts → Add hosts → Android offers personal and company-owned Fleet
+DPC enrollment without a Google connection. Users enter a unique Employee ID (Assignment-To)
+before provisioning. The separate Google Android Enterprise connection uses Fleet's server
+private key; keep `LAB_SERVER_PRIVATE_KEY` stable in the private lab environment file.
+`tests/integration/dpc_dashboard.cjs` runs the navigation and provisioning cases in Edge
+against the loopback HTTPS fixture (arguments: Edge executable, private password file,
+certificate, and HTTPS origin). A physical device requires its own trusted HTTPS endpoint.
 
 ## Detached validation jobs
 

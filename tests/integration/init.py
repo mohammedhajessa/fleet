@@ -48,6 +48,7 @@ def main():
         "LAB_MYSQL_PASSWORD": secrets.token_hex(24),
         "LAB_REDIS_PASSWORD": secrets.token_hex(24),
         "LAB_APP_TOKEN_KEY": secrets.token_hex(32),
+        "LAB_SERVER_PRIVATE_KEY": secrets.token_urlsafe(32),
         "LAB_DPC_SERVER_URL": args.server_url or f"http://127.0.0.1:{args.port}",
         **{f"LAB_{user.upper()}_PASSWORD": password for user, password in accounts.items()},
     }

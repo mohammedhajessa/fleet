@@ -7,7 +7,8 @@ const { JSDOM } = require("jsdom");
 const page = readFileSync(process.argv[2], "utf8")
   .replaceAll("{{.URLPrefix}}", "/fleet")
   .replaceAll("{{.AndroidMDMEnabled}}", "true")
-  .replaceAll("{{.ErrorMessage}}", "");
+  .replaceAll("{{.ErrorMessage}}", "")
+  .replace('import("/fleet/assets/fleet-dpc-enrollment-qr.js")', "window.testQRModule");
 
 async function open(query, allowed = true, employeeID) {
   const calls = [];
@@ -18,6 +19,7 @@ async function open(query, allowed = true, employeeID) {
     runScripts: "dangerously",
     beforeParse(window) {
       window.QRCode = { toCanvas: (_, text) => qr.push(text) };
+      window.testQRModule = { renderQR: (_, text) => qr.push(text) };
       window.fetch = async (path, options) => {
         calls.push({path, options});
         const mode = options.body && JSON.parse(options.body).management_mode;
