@@ -3,7 +3,7 @@
 **Current phase:** Phase 4 — Incremental Feature Extraction
 **Overall status:** D-044 authorized after B-013 passed; Gate 3 conditions retained.
 **Production touched:** No  
-**Current approved task:** P4-03 enrollment integration after native licensing controls in Ubuntu WSL (D-046). Historical entitlement comparison remains open under B-007; B-014 remains open.
+**Current approved task:** P4-03 enrollment acceptance in Ubuntu WSL (D-045/046). Live synthetic enrollment, scoped assignment and deletion recovery passed. B-014 remains open for remaining integration and device acceptance; B-007 remains open for historical licensing.
 **Mandatory initial release:** Official Fleet v4.96.0 (`fleet-v4.96.0`), commit `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`, tree `0eaee3e0aad2b1bb0749015d01bb8c738f58275b`. Provenance and independent Gitlink verified.
 
 ## Completed
@@ -34,6 +34,8 @@
 - [x] Gate 3 approved with all open conditions. `develop` and `main` fast-forwarded to `3470f1c` and annotated `gate-3-approved`.
 - [x] Baseline checkpoint, recovery, and detached-job protocol implemented. Disposable WSL checks passed.
 - [x] Authenticated Codex ↔ OpenCode pilot passed under D-044.
+- [x] P4-01 native licensing controls and P4-02 disposable MySQL recovery; see [work log](WORK_LOG.md). Historical licensing parity remains open.
+- [x] P4-03 WSL Free and development Premium API smoke: verified v152 APK/QR, one-time concurrent enrollment, scoped assignment and recovery following native Fleet deletion.
 
 Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).
 
@@ -41,7 +43,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Use the isolated WSL Compose project for P4-03. Verify the Fleet-owned host seam, actual route registration, SSO return and device parity before activation. Complete the historical and current-candidate [TL comparison](../docs/testing/regression-matrix.md#tl-integration-comparison) when reference provenance and candidate services are available.
+Use the isolated WSL candidate for the native SAML return and AMAPI coexistence cases, and arrange supervised v152 testing on an Android-reachable endpoint with a certificate trusted by the device. Confirm the v151 reference fixture and compare where approved. Complete historical [TL comparison](../docs/testing/regression-matrix.md#tl-integration-comparison) once the reference runtime and licensing authorization are available. P4-04 and later depend on P4-03 acceptance.
 
 ## Last updated
-2026-12-12
+2026-12-13
