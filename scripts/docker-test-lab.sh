@@ -27,6 +27,8 @@ PORT="${LAB_FLEET_PORT:-19184}"
 SERVER_URL="${LAB_DPC_SERVER_URL:-}"
 ENABLE_TLS="true"
 DISABLE_LEGACY="false"
+DEV_LICENSE="false"
+LICENSE_KEY_FILE=""
 PULL_PINNED="true"
 COMMAND="up"
 
@@ -52,6 +54,9 @@ Options:
   --port <port>            Loopback port on 127.0.0.1 (default: 19184)
   --server-url <url>       External HTTPS URL for DPC settings (optional)
   --disable-legacy         Disable legacy /bootstrap and /enroll endpoints
+  --dev-license            Run official Fleet `serve --dev_license` (lab-only,
+                           matches tests/integration/run_p403.py; never production)
+  --license-key-file <p>   Load a valid Fleet license key from a private file
   --http-only              Run Fleet without TLS (disables RFC 9421 and Wake)
   --no-pull                Do not pull missing pinned digest base images
   -h, --help               Show this help text
@@ -68,6 +73,8 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="$2"; shift 2 ;;
     --server-url) SERVER_URL="$2"; shift 2 ;;
     --disable-legacy) DISABLE_LEGACY="true"; shift ;;
+    --dev-license) DEV_LICENSE="true"; shift ;;
+    --license-key-file) LICENSE_KEY_FILE="$2"; shift 2 ;;
     --http-only) ENABLE_TLS="false"; shift ;;
     --no-pull) PULL_PINNED="false"; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -120,9 +127,13 @@ get_env_var() {
 }
 
 compose_cmd() {
+  local extra=()
+  if [[ -f "${LAB_DIR}/dev-license.yaml" ]]; then
+    extra+=(-f "${LAB_DIR}/dev-license.yaml")
+  fi
   docker --context default compose -p "$PROJECT" \
     --env-file "${LAB_DIR}/.env" \
-    -f "$COMPOSE_FILE" "$@"
+    -f "$COMPOSE_FILE" "${extra[@]}" "$@"
 }
 
 run_checks() {
@@ -372,6 +383,23 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
     set_env_var "${LAB_DIR}/.env" LAB_CUSTOM_MAX_OPEN_CONNS "16"
 
+    if [[ -n "$LICENSE_KEY_FILE" ]]; then
+      [[ -f "$LICENSE_KEY_FILE" ]] || { echo "ERROR: license key file not found: $LICENSE_KEY_FILE" >&2; exit 1; }
+      license_val="$(tr -d '\r\n' < "$LICENSE_KEY_FILE")"
+      set_env_var "${LAB_DIR}/.env" LAB_LICENSE_KEY "$license_val"
+      rm -f "${LAB_DIR}/dev-license.yaml"
+    elif [[ "$DEV_LICENSE" == "true" ]]; then
+      echo "==> Enabling official Fleet lab-only --dev_license flag (never for production)"
+      cat >"${LAB_DIR}/dev-license.yaml" <<'YAML'
+services:
+  fleet:
+    command: [serve, --dev_license]
+YAML
+      chmod 600 "${LAB_DIR}/dev-license.yaml"
+    else
+      rm -f "${LAB_DIR}/dev-license.yaml"
+    fi
+
     echo "==> Preparing Fleet Core and Custom databases (migrations + least-privilege grants)"
     python3 "${REPO_ROOT}/tests/integration/prepare.py" "$LAB_DIR"
 
@@ -381,6 +409,12 @@ case "$COMMAND" in
     wait_for_fleet
 
     scheme="$([[ "$ENABLE_TLS" == "true" ]] && echo https || echo http)"
+    license_mode="free (stock Fleet default)"
+    if [[ -n "$LICENSE_KEY_FILE" ]]; then
+      license_mode="licensed (from private key file)"
+    elif [[ "$DEV_LICENSE" == "true" ]]; then
+      license_mode="development-premium (official Fleet --dev_license, lab-only)"
+    fi
     cat <<EOF
 
 ====================================================================
@@ -393,6 +427,7 @@ Fleet Platform Docker Test Lab is READY
   Gateway image:         ${GATEWAY_IMAGE}
   DPC APK:               ${DPC_APK}
   TLS enabled:           ${ENABLE_TLS}
+  License mode:          ${license_mode}
   Legacy enrollment off: ${DISABLE_LEGACY}
 
 Notes:
