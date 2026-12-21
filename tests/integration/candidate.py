@@ -88,6 +88,321 @@ export default AndroidPanel;"""))
     ))
 
 
+def install_android_pubsub(source):
+    # Do not redirect POSTs from subscriptions already registered with a
+    # double slash. Keep dispatch inside Fleet's original router and auth.
+    serve = source / "cmd/fleet/serve.go"
+    anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
+    serve.write_bytes(replace_once(
+        serve.read_bytes(), anchor,
+        b"\thandler = embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix)\n" + anchor,
+    ))
+    # Generate a clean callback URL for new subscriptions.
+    android = source / "server/mdm/android/service/service.go"
+    android.write_bytes(replace_once(
+        android.read_bytes(),
+        b'PubSubPushURL:   appConfig.ServerSettings.ServerURL + pubSubPushPath + "?token=" + pubSubToken,',
+        b'PubSubPushURL:   strings.TrimRight(appConfig.ServerSettings.ServerURL, "/") + pubSubPushPath + "?token=" + pubSubToken,',
+    ))
+
+
+def install_dpc_team_transfer(source):
+    serve = source / "cmd/fleet/serve.go"
+    anchor = b"\t\tapiHandler = service.WithMDMSSOCallbackRedirect(svc, logger, apiHandler)\n"
+    serve.write_bytes(replace_once(
+        serve.read_bytes(), anchor,
+        b"\t\tapiHandler = embedded.WithDPCTransferReconciliation(apiHandler, ds, dpcDB)\n" + anchor,
+    ))
+
+    transfers = source / "server/service/hosts.go"
+    original = replace_once(
+        transfers.read_bytes(), b'\t"github.com/fleetdm/fleet/v4/server/fleet"\n',
+        b'\t"github.com/fleetdm/fleet/v4/server/fleet"\n' + IMPORT.encode(),
+    )
+    anchor = b"\tif err := svc.ds.AddHostsToTeam(ctx, fleet.NewAddHostsToTeamParams(teamID, hostIDs)); err != nil {\n"
+    if original.count(anchor) != 2:
+        raise ValueError("unexpected Fleet transfer anchors")
+    original = original.replace(anchor, b"\tif err := embedded.CheckDPCTeamTransfer(ctx, hostIDs, teamID); err != nil {\n\t\treturn err\n\t}\n" + anchor)
+    for arg in (b"nil", b"hostNames"):
+        call = b"svc.createTransferredHostsActivity(ctx, teamID, hostIDs, " + arg + b")"
+        original = replace_once(
+            original, b"\treturn " + call + b"\n",
+            b"\tif err := " + call + b"; err != nil {\n\t\treturn err\n\t}\n"
+            b"\treturn embedded.ReconcileDPCTeamTransfer(ctx, hostIDs, teamID)\n",
+        )
+    transfers.write_bytes(original)
+
+
+def install_dpc_monitoring(source):
+    models = source / "server/fleet/hosts.go"
+    text = models.read_bytes()
+    text = replace_once(text, b"type MDMHostData struct {\n", b"""type DPCMonitoringReport struct {
+\tLastSeen *time.Time `json:"last_seen"`
+\tInventoryAt *time.Time `json:"inventory_at"`
+\tOwnerObservedAt *time.Time `json:"owner_observed_at"`
+\tDeviceOwner *bool `json:"device_owner"`
+\tProfileOwner *bool `json:"profile_owner"`
+\tVersion string `json:"dpc_version,omitempty"`
+}
+
+type MDMHostData struct {
+\tAndroidProvider string `json:"android_provider,omitempty" db:"-" csv:"-"`
+\tAndroidManagementMode string `json:"android_management_mode,omitempty" db:"-" csv:"-"`
+\tAndroidDPC *DPCMonitoringReport `json:"android_dpc,omitempty" db:"-" csv:"-"`
+""")
+    text = replace_once(text, b"type Host struct {\n",
+        b'type Host struct {\n\tAssignmentTo *string `json:"assignment_to,omitempty" db:"-" csv:"-"`\n'
+        b'\tDPCStatus HostStatus `json:"-" db:"-" csv:"-"`\n')
+    text = replace_once(text, b'\tStatusOffline = HostStatus("offline")\n',
+        b'\tStatusOffline = HostStatus("offline")\n'
+        b'\t// StatusUnknown is returned for a Custom DPC without usable report evidence.\n'
+        b'\tStatusUnknown = HostStatus("unknown")\n')
+    text = replace_once(text, b"case StatusOnline, StatusOffline, StatusNew, StatusMissing, StatusMIA, StatusEnrolled:",
+        b"case StatusOnline, StatusOffline, StatusUnknown, StatusNew, StatusMissing, StatusMIA, StatusEnrolled:")
+    text = replace_once(text, b"type HostSummary struct {\n",
+        b'type HostSummary struct {\n\tUnknownCount uint `json:"unknown_count" db:"dpc_unknown"`\n')
+    anchor = b"func (h *Host) Status(now time.Time) HostStatus {\n"
+    models.write_bytes(replace_once(text, anchor,
+        anchor + b"\tif h.DPCStatus != \"\" {\n\t\treturn h.DPCStatus\n\t}\n"))
+    (source / "server/fleet/dpc_connectivity.go").write_text("""package fleet
+
+import (
+    "context"
+    "strconv"
+    "strings"
+)
+
+type dpcConnectivityContextKey struct{}
+type DPCConnectivity map[string]HostStatus
+
+func DPCConnectivityKey(id uint64, uuid string, team uint64) string {
+    return strconv.FormatUint(id, 10) + ":" + strings.ToLower(uuid) + ":" + strconv.FormatUint(team, 10)
+}
+
+func WithDPCConnectivity(ctx context.Context, statuses DPCConnectivity) context.Context {
+    return context.WithValue(ctx, dpcConnectivityContextKey{}, statuses)
+}
+
+func DPCConnectivityFromContext(ctx context.Context) (DPCConnectivity, bool) {
+    statuses, ok := ctx.Value(dpcConnectivityContextKey{}).(DPCConnectivity)
+    return statuses, ok
+}
+
+const CustomDPCPlatformLike = "fleet-dpc"
+
+func IsCustomDPCConnectivityHost(h *Host) bool {
+    return h.Platform == "android" && h.PlatformLike == CustomDPCPlatformLike &&
+        h.NodeKey == nil && h.OrbitNodeKey == nil && h.OsqueryHostID == nil
+}
+""", encoding="utf-8")
+
+    host_service = source / "server/service/hosts.go"
+    text = host_service.read_bytes()
+    if text.count(IMPORT.encode()) != 1:
+        raise ValueError("the DPC Fleet import is required")
+    anchor = b"func hostDetailResponseForHost(ctx context.Context, svc fleet.Service, host *fleet.HostDetail) (*fleet.HostDetailResponse, error) {\n"
+    text = replace_once(text, anchor,
+        b"""// applyDPCMonitoring runs only after native Fleet selected an authorized host.
+func applyDPCMonitoring(ctx context.Context, host *fleet.Host) error {
+\tview, err := embedded.ObserveDPC(ctx, host)
+\tif err != nil {
+\t\treturn err
+\t}
+\tif view == nil {
+\t\tembedded.ApplyDPCConnectivity(ctx, host, time.Now(), nil)
+\t\treturn nil
+\t}
+\tembedded.ApplyDPCConnectivity(ctx, host, time.Now(), view.ConnectivitySeen)
+\thost.AssignmentTo = &view.Assignment
+\thost.MDM.AndroidProvider = "fleet_dpc"
+\thost.MDM.AndroidManagementMode = view.Mode
+\thost.MDM.AndroidDPC = &fleet.DPCMonitoringReport{
+\t\tLastSeen: view.Report.LastSeen, InventoryAt: view.Report.InventoryAt,
+\t\tOwnerObservedAt: view.Report.OwnerObservedAt, DeviceOwner: view.Report.DeviceOwner,
+\t\tProfileOwner: view.Report.ProfileOwner, Version: view.Report.Version,
+\t}
+\treturn nil
+}
+
+""" + anchor + b"\tif err := applyDPCMonitoring(ctx, &host.Host); err != nil {\n\t\treturn nil, err\n\t}\n")
+    for anchor, return_error in (
+        (b"\thosts, err := svc.ds.ListHosts(ctx, filter, opt)\n", b"nil, err"),
+        (b"\tvar count int\n\tvar err error\n\tif labelID != nil {\n", b"0, err"),
+        (b"\thostSummary, err := svc.ds.GenerateHostStatusStatistics(ctx, filter, svc.clock.Now(), platform, lowDiskSpace)\n", b"nil, err"),
+    ):
+        text = replace_once(text, anchor,
+            b"\tdpcCtx, err := embedded.WithDPCConnectivity(ctx, svc.clock.Now())\n"
+            b"\tif err != nil {\n\t\treturn " + return_error + b"\n\t}\n\tctx = dpcCtx\n" +
+            anchor.replace(b"\tvar err error\n", b""))
+    anchor = b"\t\t\t\tif !yield(host, nil) {\n"
+    host_service.write_bytes(replace_once(text, anchor,
+        b"\t\t\t\tif err := applyDPCMonitoring(ctx, host); err != nil {\n\t\t\t\t\tyield(nil, err)\n\t\t\t\t\treturn\n\t\t\t\t}\n" + anchor))
+
+    labels = source / "server/service/labels.go"
+    text = replace_once(labels.read_bytes(), b'\t"github.com/fleetdm/fleet/v4/server/fleet"\n',
+        b'\t"github.com/fleetdm/fleet/v4/server/fleet"\n' + IMPORT.encode())
+    anchor = b"\thosts, err := svc.ds.ListHostsInLabel(ctx, filter, lid, opt)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n"
+    labels.write_bytes(replace_once(text, anchor,
+        b"\tctx, err := embedded.WithDPCConnectivity(ctx, svc.clock.Now())\n"
+        b"\tif err != nil {\n\t\treturn nil, err\n\t}\n" + anchor +
+        b"\tfor _, host := range hosts {\n\t\tif err := applyDPCMonitoring(ctx, host); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n"))
+    install_dpc_connectivity_transport(source)
+    install_dpc_connectivity_sql(source)
+
+
+def install_dpc_connectivity_transport(source):
+    transport = source / "server/service/transport.go"
+    transport.write_bytes(replace_once(transport.read_bytes(),
+        b"case fleet.StatusNew, fleet.StatusOnline, fleet.StatusOffline, fleet.StatusMIA, fleet.StatusMissing, fleet.StatusEnrolled:",
+        b"case fleet.StatusNew, fleet.StatusOnline, fleet.StatusOffline, fleet.StatusUnknown, fleet.StatusMIA, fleet.StatusMissing, fleet.StatusEnrolled:"))
+
+
+def install_dpc_connectivity_sql(source):
+    mysql = source / "server/datastore/mysql"
+    hosts = mysql / "hosts.go"
+    text = hosts.read_bytes()
+    if b'\t"encoding/json"\n' not in text:
+        text = replace_once(text, b'\t"context"\n', b'\t"context"\n\t"encoding/json"\n')
+    anchor = b"func filterHostsByStatus(now time.Time, sql string, opt fleet.HostListOptions, params []interface{}) (string, []interface{}) {\n"
+    text = replace_once(text, anchor, b"""// Use a single bound JSON object rather than one placeholder per device.
+// The Fleet account never reads the Custom schema. The same snapshot used
+// to populate the API response is applied before native pagination or counts.
+const customDPCRow = `h.platform = 'android' AND h.platform_like = '` + fleet.CustomDPCPlatformLike + `' AND
+    h.node_key IS NULL AND h.orbit_node_key IS NULL AND h.osquery_host_id IS NULL`
+const customDPCStatus = `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(?, CONCAT('$."', h.id, ':', LOWER(h.uuid), ':', COALESCE(h.team_id,0), '"'))), 'unknown')`
+
+func customDPCSnapshot(ctx context.Context) (string, bool) {
+    m, ok := fleet.DPCConnectivityFromContext(ctx)
+    if !ok {
+        return "", false
+    }
+    // The map has string keys and values, so it always encodes.
+    b, _ := json.Marshal(m)
+    return string(b), true
+}
+
+func filterHostsByStatusFromContext(ctx context.Context, now time.Time, q string, opt fleet.HostListOptions, args []any) (string, []any) {
+    snapshot, ok := customDPCSnapshot(ctx)
+    if opt.StatusFilter == fleet.StatusUnknown {
+        if !ok {
+            return q + " AND 1=0", args
+        }
+        return q + " AND (" + customDPCRow + ") AND " + customDPCStatus + " = 'unknown'", append(args, snapshot)
+    }
+    if !ok || (opt.StatusFilter != fleet.StatusOnline && opt.StatusFilter != fleet.StatusOffline) {
+        return filterHostsByStatus(now, q, opt, args)
+    }
+    native, nativeArgs := filterHostsByStatus(now, "", opt, nil)
+    q += " AND (CASE WHEN " + customDPCRow + " THEN " + customDPCStatus + " = ?" +
+        " ELSE (" + strings.TrimPrefix(native, "AND ") + ") END)"
+    return q, append(append(args, snapshot, string(opt.StatusFilter)), nativeArgs...)
+}
+
+""" + anchor)
+    text = replace_once(text, b"= filterHostsByStatus(now, sqlStmt, opt, whereParams)",
+        b"= filterHostsByStatusFromContext(ctx, now, sqlStmt, opt, whereParams)")
+    anchor = b"\tstmt, args, err := sqlx.In(sqlStatement, args...)\n"
+    begin = text.index(b"func (ds *Datastore) GenerateHostStatusStatistics(")
+    end = text.index(b"\n\t// get the counts per platform", begin)
+    part = replace_once(text[begin:end], anchor, b"""    if snapshot, ok := customDPCSnapshot(ctx); ok {
+        sqlStatement = strings.Replace(sqlStatement, "COUNT(*) total,",
+            "COUNT(*) total, COALESCE(SUM(CASE WHEN " + customDPCRow + " THEN " + customDPCStatus + " = 'unknown' ELSE 0 END), 0) dpc_unknown,", 1)
+        sqlStatement = strings.Replace(sqlStatement, "WHEN h.platform IN ('ios','ipados','android')",
+            "WHEN " + customDPCRow + " THEN " + customDPCStatus + " = 'offline'\\n WHEN h.platform IN ('ios','ipados','android')", 1)
+        // The second mobile branch is the online aggregate.
+        index := strings.LastIndex(sqlStatement, "WHEN h.platform IN ('ios','ipados','android')")
+        sqlStatement = sqlStatement[:index] + "WHEN " + customDPCRow + " THEN " + customDPCStatus + " = 'online'\\n " + sqlStatement[index:]
+        args = append([]any{snapshot, now, now, snapshot, now, now, snapshot}, args[4:]...)
+    }
+""" + anchor)
+    hosts.write_bytes(text[:begin] + part + text[end:])
+    labels = mysql / "labels.go"
+    labels.write_bytes(replace_once(labels.read_bytes(),
+        b"= filterHostsByStatus(ds.clock.Now(), query, opt, whereParams)",
+        b"= filterHostsByStatusFromContext(ctx, ds.clock.Now(), query, opt, whereParams)"))
+
+
+def install_dpc_monitoring_dashboard(source, dashboard):
+    shutil.copyfile(dashboard / "DpcMonitoring.tsx", source / "frontend/fleetcustom/DpcMonitoring.tsx")
+    core = source / "frontend/layouts/CoreLayout/CoreLayout.tsx"
+    text = replace_once(core.read_bytes(), b'import paths from "router/paths";',
+        b'import { useHostConnectivityRefresh } from "fleetcustom/DpcMonitoring";\nimport paths from "router/paths";')
+    core.write_bytes(replace_once(text, b"  if (!currentUser || !config) {\n",
+        b"  useHostConnectivityRefresh(!!currentUser && !!config);\n\n  if (!currentUser || !config) {\n"))
+    models = source / "frontend/interfaces/host.ts"
+    text = replace_once(models.read_bytes(), b"export interface IHost {\n",
+                        b"export interface IHost {\n  assignment_to?: string;\n")
+    text = replace_once(text, b'export type HostStatus = "online" | "offline" | "new" | "missing";',
+        b'export type HostStatus = "online" | "offline" | "unknown" | "new" | "missing";')
+    models.write_bytes(replace_once(text, b"export interface IHostMdmData {\n", b"""export interface IHostMdmData {
+  android_provider?: string;
+  android_management_mode?: string;
+  android_dpc?: {
+    last_seen: string | null;
+    inventory_at: string | null;
+    owner_observed_at: string | null;
+    device_owner: boolean | null;
+    profile_owner: boolean | null;
+    dpc_version?: string;
+  };
+"""))
+    hosts = source / "frontend/pages/hosts/ManageHostsPage"
+    config = hosts / "HostsPageConfig.tsx"
+    config.write_bytes(replace_once(config.read_bytes(), b'    {\n      disabled: false,\n      label: "Missing hosts",',
+        b'''    {
+      disabled: false,
+      label: "Unknown hosts",
+      value: "unknown",
+      helpText: "Custom DPC hosts without usable connectivity evidence.",
+    },
+    {
+      disabled: false,
+      label: "Missing hosts",'''))
+    helpers = hosts / "helpers.ts"
+    helpers.write_bytes(replace_once(helpers.read_bytes(), b'    filter === "offline" ||',
+        b'    filter === "offline" ||\n    filter === "unknown" ||'))
+    table = hosts / "HostTableConfig.tsx"
+    text = replace_once(table.read_bytes(), b'import PATHS from "router/paths";',
+        b'import { androidHostStatus, isDpcHost } from "fleetcustom/DpcMonitoring";\nimport PATHS from "router/paths";')
+    text = replace_once(text,
+        b"""          title={lastSeenTime(
+            cellProps.row.original.status,
+            cellProps.row.original.seen_time,
+            cellProps.row.original.platform
+          )}
+""",
+        b"""          title={
+            isDpcHost(cellProps.row.original)
+              ? androidHostStatus(cellProps.row.original).status
+              : lastSeenTime(
+                  cellProps.row.original.status,
+                  cellProps.row.original.seen_time,
+                  cellProps.row.original.platform
+                )
+          }
+""")
+    table.write_bytes(replace_once(text, b"  // Fleet\n", b"""  {
+    title: "Assignment-To",
+    Header: () => <HeaderCell value="Assignment-To" />,
+    accessor: "assignment_to",
+    id: "assignment_to",
+    disableSortBy: true,
+    disableHidden: true,
+    Cell: ({ value }) => <TextCell value={value || undefined} />,
+  },
+  // Fleet
+"""))
+    details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"
+    text = replace_once(details.read_bytes(), b'import HostSummaryCard from "../cards/HostSummary";',
+        b'import { DpcMonitoring } from "fleetcustom/DpcMonitoring";\nimport HostSummaryCard from "../cards/HostSummary";')
+    details.write_bytes(replace_once(text, b"                <VitalsCard\n",
+        b"                <DpcMonitoring host={host} className={fullWidthCardClass} />\n                <VitalsCard\n"))
+
+
+DPC_REVOCATION_STARTUP = ("\t\tif dpcErr := embedded.CheckDPCRevocationStartup(ctx, dpcDB); dpcErr != nil {\n"
+                          "\t\t\tinitFatal(dpcErr, \"protected DPC revocation startup\")\n\t\t}\n")
+
+
 def build(source, apk, binary, go_bin, cache, dashboard):
     serve = source / "cmd/fleet/serve.go"
     original = serve.read_bytes()
@@ -100,17 +415,22 @@ def build(source, apk, binary, go_bin, cache, dashboard):
         raise ValueError("unexpected MakeHandler anchor")
     hook = ("\t\tvar dpcDB *sql.DB\n\t\tdpcDB, dpcErr := embedded.CustomDatabase()\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"custom enrollment database\")\n\t\t}\n"
-            "\t\tdpcAPK, dpcErr := os.ReadFile(os.Getenv(\"FLEET_DPC_APK\"))\n"
+            + DPC_REVOCATION_STARTUP + "\t\tdpcAPK, dpcErr := os.ReadFile(os.Getenv(\"FLEET_DPC_APK\"))\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"DPC APK\")\n\t\t}\n")
     replacement = ("\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
                    "redisPool, carveStore,\n"
                    "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), "
                    "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes, "
                     "embedded.DPCRoutes(ctx, logger, ds, redisWrapperDS, svc, config, "
-                    "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK, "
-                   "os.Getenv(\"FLEET_DPC_SERVER_URL\"))}, "
+                     "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK)}, "
                    "extra...)")
-    serve.write_bytes(original.replace(MAKE.encode(), (hook + replacement).encode(), 1))
+    mounted = original.replace(MAKE.encode(), (hook + replacement).encode(), 1)
+    wake_mount = b'\trootMux.Handle("/api/latest/fleet/scim/details", apiHandler)\n'
+    serve.write_bytes(replace_once(mounted, wake_mount, wake_mount +
+        b"\tembedded.MountDPCWake(rootMux, apiHandler, config.Server.URLPrefix)\n"))
+    install_android_pubsub(source)
+    install_dpc_team_transfer(source)
+    install_dpc_monitoring(source)
 
     frontend = source / "server/service/frontend.go"
     content = replace_once(
@@ -136,6 +456,7 @@ def build(source, apk, binary, go_bin, cache, dashboard):
     import compose
     compose.install_enrollment_ui(source, (ROOT / "custom/dashboard/enrollment.js").read_bytes())
     install_dashboard(source)
+    install_dpc_monitoring_dashboard(source, ROOT / "custom/dashboard")
     if sha(source / "yarn.lock") != sha(dashboard / "yarn.lock") or not (dashboard / "node_modules").is_dir():
         raise ValueError("cached Dashboard dependencies must match the pinned yarn.lock")
 

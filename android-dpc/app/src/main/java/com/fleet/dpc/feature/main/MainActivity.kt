@@ -19,11 +19,13 @@ import android.os.PersistableBundle
 import android.os.Process
 import android.os.UserManager
 import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,6 +36,7 @@ import com.fleet.dpc.BuildConfig
 import com.fleet.dpc.R
 import com.fleet.dpc.core.network.DpcApi
 import com.fleet.dpc.core.persistence.DpcConfig
+import com.fleet.dpc.core.persistence.TrustedEnrollmentState
 import com.fleet.dpc.feature.commands.CommandExecutor
 import com.fleet.dpc.feature.configuration.ConfigApplier
 import com.fleet.dpc.feature.configuration.ConfigUpdate
@@ -42,6 +45,7 @@ import com.fleet.dpc.feature.devicepolicy.adminComponent
 import com.fleet.dpc.feature.devicepolicy.isDeviceOwner
 import com.fleet.dpc.feature.enrollment.EnrollmentAssignment
 import com.fleet.dpc.feature.enrollment.EnrollmentWorker
+import com.fleet.dpc.feature.heartbeat.Heartbeat
 import com.fleet.dpc.feature.heartbeat.HeartbeatScheduler
 import com.fleet.dpc.feature.heartbeat.HeartbeatService
 import com.fleet.dpc.feature.main.CatalogPresentation
@@ -59,6 +63,9 @@ class MainActivity : Activity() {
     private lateinit var serverEdit: EditText
     private lateinit var tokenEdit: EditText
     private lateinit var assignmentEdit: EditText
+    private lateinit var trustedEnrollmentButton: Button
+    private lateinit var keyRecoveryButton: Button
+    private lateinit var keyRotationButton: Button
     private lateinit var statusText: TextView
     private lateinit var setupSection: View
     private lateinit var successSection: View
@@ -110,6 +117,9 @@ class MainActivity : Activity() {
         serverEdit = findViewById(R.id.serverUrl)
         tokenEdit = findViewById(R.id.token)
         assignmentEdit = findViewById(R.id.assignmentTo)
+        trustedEnrollmentButton = findViewById(R.id.btnTrustedEnrollment)
+        keyRecoveryButton = findViewById(R.id.btnKeyRecovery)
+        keyRotationButton = findViewById(R.id.btnKeyRotation)
         statusText = findViewById(R.id.status)
         setupSection = findViewById(R.id.setupSection)
         successSection = findViewById(R.id.successSection)
@@ -124,6 +134,9 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.btnPersonal).setOnClickListener { startPersonal() }
         findViewById<Button>(R.id.btnCompany).setOnClickListener { startCompany() }
+        trustedEnrollmentButton.setOnClickListener { openTrustedEnrollment() }
+        keyRecoveryButton.setOnClickListener { openTrustedEnrollment(recovery = true) }
+        keyRotationButton.setOnClickListener { rotateReportingKey() }
         findViewById<Button>(R.id.btnReset).setOnClickListener { confirmResetEnrollment() }
         refreshButton.setOnClickListener { loadCatalog() }
         searchEdit.addTextChangedListener(object : TextWatcher {
@@ -161,8 +174,14 @@ class MainActivity : Activity() {
         refreshUi()
         updateButtonLabels()
         if (isManaged()) {
-            HeartbeatScheduler.startReporting(this)
-            loadCatalog()
+            if (DpcConfig.keyRecoveryInProgress(this)) resumeKeyRecovery() else {
+                HeartbeatScheduler.startReporting(this)
+                loadCatalog()
+            }
+        } else if (isWorkSide() && DpcConfig.hasPendingTrustedEnrollment(this)) {
+            EnrollmentWorker.resumeTrustedEnrollment(applicationContext) {
+                runOnUiThread { if (!isFinishing && !isDestroyed) refreshUi() }
+            }
         }
         startUiTicking()
     }
@@ -263,6 +282,7 @@ class MainActivity : Activity() {
         val workSide = isWorkSide()
         val link = currentLink()
         val stored = DpcConfig.isEnrolled(this)
+        trustedEnrollmentButton.visibility = if (workSide && !stored) View.VISIBLE else View.GONE
 
         // The enrollment form is shown for exactly one reason: Fleet answered a
         // request this device actually made and said it no longer knows the device.
@@ -281,12 +301,15 @@ class MainActivity : Activity() {
         val rejectedByServer = unenrolledStatus != 0
         val managed = stored && workSide && !rejectedByServer
         catalogSection.visibility = if (managed) View.VISIBLE else View.GONE
+        keyRecoveryButton.visibility = if (managed) View.VISIBLE else View.GONE
+        keyRotationButton.visibility = if (managed && DpcConfig.requestSigningBinding(this) != null) View.VISIBLE else View.GONE
 
         if (managed) {
             setupSection.visibility = View.GONE
             successSection.visibility = View.GONE
             val resetGuard = com.fleet.dpc.feature.devicepolicy.AndroidResetAppPreferencesGuard.statusText(this)
-            showStatus(managedStatus(link) + (resetGuard?.let { "\n\n$it" } ?: ""))
+            val status = if (DpcConfig.keyRecoveryInProgress(this)) getString(R.string.key_recovery_pending) else managedStatus(link)
+            showStatus(status + (resetGuard?.let { "\n\n$it" } ?: ""))
             return
         }
 
@@ -323,6 +346,79 @@ class MainActivity : Activity() {
     }
 
     private fun isWorkSide(): Boolean = isDeviceOwner(this) || isProfileOwnerComponent()
+
+    private fun resumeKeyRecovery() {
+        EnrollmentWorker.resumeKeyRecovery(applicationContext) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) refreshUi() }
+        }
+    }
+
+    private fun rotateReportingKey() {
+        keyRotationButton.isEnabled = false
+        Thread {
+            val rotated = runCatching { Heartbeat.rotateReportingKey(applicationContext) }.isSuccess
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                keyRotationButton.isEnabled = true
+                val message = if (rotated) R.string.key_rotation_complete else R.string.key_rotation_pending
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                refreshUi()
+            }
+        }.start()
+    }
+
+    private fun openTrustedEnrollment(recovery: Boolean = false) {
+        val button = if (recovery) keyRecoveryButton else trustedEnrollmentButton
+        button.isEnabled = false
+        val onPrepared: (Result<TrustedEnrollmentState>) -> Unit = { result ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                button.isEnabled = true
+                val state = result.getOrElse {
+                    val message = if (recovery) R.string.key_recovery_prepare_failed else R.string.trusted_enrollment_prepare_failed
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val input = EditText(this).apply {
+                    hint = getString(R.string.trusted_enrollment_grant)
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    isSaveEnabled = false
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                }
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle(if (recovery) R.string.key_recovery else R.string.trusted_enrollment)
+                    .setMessage(getString(
+                        if (recovery) R.string.key_recovery_verify else R.string.trusted_enrollment_verify,
+                        state.serverUrl, state.recoveryDeviceId ?: EnrollmentWorker.deviceIdentifier(this), state.keyId,
+                    ))
+                    .setView(input)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.connect_to_fleet) { _, _ ->
+                        val grant = input.text.toString()
+                        input.text.clear()
+                        button.isEnabled = false
+                        val onCompleted: (Result<TrustedEnrollmentState>) -> Unit = { completion ->
+                            runOnUiThread completionUi@{
+                                if (isFinishing || isDestroyed) return@completionUi
+                                button.isEnabled = true
+                                refreshUi()
+                                if (completion.isFailure) {
+                                    val message = if (recovery) R.string.key_recovery_pending else R.string.trusted_enrollment_pending
+                                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                                    if (recovery && DpcConfig.keyRecoveryInProgress(this)) resumeKeyRecovery()
+                                }
+                            }
+                        }
+                        if (recovery) EnrollmentWorker.completeKeyRecovery(applicationContext, grant, onCompleted)
+                        else EnrollmentWorker.completeTrustedEnrollment(applicationContext, grant, onCompleted)
+                    }
+                    .show()
+                dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        if (recovery) EnrollmentWorker.prepareKeyRecovery(applicationContext, onPrepared)
+        else EnrollmentWorker.prepareTrustedEnrollment(applicationContext, normalizeServerUrl(serverEdit.text.toString()), onPrepared)
+    }
 
     /** How much the stored enrollment state can currently be trusted. */
     private fun currentLink(): HeartbeatLink = heartbeatLink(
@@ -630,9 +726,8 @@ class MainActivity : Activity() {
                     sigB64 = sig,
                     publicKeyDerB64 = BuildConfig.CONFIG_UPDATE_PUBLIC_KEY,
                     nowEpochSec = System.currentTimeMillis() / 1000L,
-                    // No organization identity is recorded on the device, so the
-                    // org binding in the payload is not checked here. Identity is
-                    // proven instead by the credential probe in ConfigApplier.
+                    // This build pins the configuration signing key. ConfigApplier
+                    // requires device scope and verifies its existing Fleet binding.
                     currentOrg = null,
                     seenNonces = DpcConfig.appliedConfigNonces(prefs),
                     lastAppliedIat = DpcConfig.lastAppliedConfigIat(prefs),

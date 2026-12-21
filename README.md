@@ -72,8 +72,9 @@ The second run uses Fleet's built-in development license and the synthetic `Fixt
 The runner registers synthetic devices, deletes one through Fleet, and verifies that the new
 enrollment uses a new host and credential. Its output is partial P4-03 evidence.
 
-For Dashboard enrollment, use Fleet's built-in TLS listener and set `FLEET_DPC_SERVER_URL`
-to its device-reachable HTTPS origin. Mount the TLS files read-only from private storage.
+For Dashboard enrollment, use Fleet's built-in TLS listener and set Fleet's **Server URL**
+to its device-reachable HTTPS address. DPC publishes that address, not the current
+browser origin or an environment override. Mount the TLS files read-only from private storage.
 Settings → Integrations → MDM → Fleet DPC enrollment settings displays the active address,
 APK digest, and download. Hosts → Add hosts → Android offers personal and company-owned Fleet
 DPC enrollment without a Google connection. Users enter a unique Employee ID (Assignment-To)

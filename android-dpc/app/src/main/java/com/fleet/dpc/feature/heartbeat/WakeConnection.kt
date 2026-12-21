@@ -2,6 +2,8 @@ package com.fleet.dpc.feature.heartbeat
 
 import android.content.Context
 import android.os.SystemClock
+import com.fleet.dpc.core.network.AndroidDeviceRequestKey
+import com.fleet.dpc.core.network.HeartbeatHttp
 import com.fleet.dpc.core.persistence.DpcConfig
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -20,7 +22,8 @@ internal class WakeConnection(private val context: Context) {
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS).writeTimeout(10, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    private val http = HeartbeatHttp(client)
     @Volatile private var socket: WebSocket? = null
     @Volatile private var closed = false
     @Volatile var healthy = false
@@ -36,26 +39,19 @@ internal class WakeConnection(private val context: Context) {
         if (closed || !DpcConfig.isEnrolled(context)) return
         val server = DpcConfig.serverUrl(context)?.trimEnd('/') ?: return
         val device = DpcConfig.deviceIdentifier(context) ?: return
-        val secret = DpcConfig.secret(context) ?: return
+        val binding = DpcConfig.requestSigningBinding(context)
+        val credential = binding ?: DpcConfig.secret(context) ?: return
         // Never send a device credential through plaintext HTTP or to a gateway
         // URL supplied by another origin. Local insecure labs use synthetic clients.
         if (!server.startsWith("https://")) { retry(); return }
-        val identity = InventoryDeltaReporter.identity(server, device, secret)
+        val identity = InventoryDeltaReporter.identity(server, device, credential)
         val attempt = ++epoch
         scope = identity
         try {
-            val request = Request.Builder().url(server + "/remote/ws/wake/register")
-                .header("Authorization", "Bearer $secret").header("X-Fleet-DPC-Device-Identifier", device)
-                .post(ByteArray(0).toRequestBody(null)).build()
-            val lease = client.newCall(request).execute().use { response ->
-                // These statuses do NOT enter heartbeat's enrollment-clearing path.
-                check(response.isSuccessful)
-                val body = response.body ?: error("missing wake registration")
-                check(body.contentLength() <= 4096)
-                val source = body.source()
-                source.request(4097)
-                check(source.buffer.size <= 4096)
-                JSONObject(source.buffer.readUtf8())
+            val lease = if (binding != null) {
+                http.post(server, HeartbeatHttp.WAKE_REGISTER, JSONObject(), AndroidDeviceRequestKey.load(binding))
+            } else {
+                registerLegacyWake(server, device, credential)
             }
             check(lease.optInt("version") == 1 && lease.optString("path") == "/remote/ws/wake")
             val token = lease.getString("token")
@@ -64,10 +60,10 @@ internal class WakeConnection(private val context: Context) {
             validUntil = SystemClock.elapsedRealtime() + ttl * 1000
             val wsRequest = Request.Builder().url(server.replaceFirst("https://", "wss://") + "/remote/ws/wake")
                 .header("Authorization", "Bearer $token").build()
-            if (closed) return
+            if (closed || identity != currentScope()) return
             socket = client.newWebSocket(wsRequest, object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (closed || epoch != attempt) return
+                    if (closed || epoch != attempt || identity != currentScope()) return
                     if (text.length > 256) { webSocket.cancel(); return }
                     val message = runCatching { JSONObject(text) }.getOrNull() ?: run { webSocket.cancel(); return }
                     if (message.optInt("version") != 1) { webSocket.cancel(); return }
@@ -90,6 +86,20 @@ internal class WakeConnection(private val context: Context) {
         } catch (_: Exception) { lost(attempt) }
     }
 
+    private fun registerLegacyWake(server: String, device: String, secret: String): JSONObject {
+        val request = Request.Builder().url(server + HeartbeatHttp.WAKE_REGISTER)
+            .header("Authorization", "Bearer $secret").header("X-Fleet-DPC-Device-Identifier", device)
+            .post(ByteArray(0).toRequestBody(null)).build()
+        return client.newCall(request).execute().use { response ->
+            check(response.isSuccessful)
+            val body = response.body ?: error("missing wake registration")
+            check(body.contentLength() <= 4096)
+            val source = body.source()
+            source.request(4097)
+            check(source.buffer.size <= 4096)
+            JSONObject(source.buffer.readUtf8())
+        }
+    }
     @Synchronized private fun lost(attempt: Long) {
         if (epoch != attempt || closed) return
         epoch++
@@ -99,11 +109,15 @@ internal class WakeConnection(private val context: Context) {
     @Synchronized private fun retry() {
         if (!closed) worker.schedule({ connect() }, WakeTiming.retryMillis(failures++, Random.nextDouble()), TimeUnit.MILLISECONDS)
     }
+    private fun currentScope(): String? {
+        val server = DpcConfig.serverUrl(context)?.trimEnd('/') ?: return null
+        val device = DpcConfig.deviceIdentifier(context) ?: return null
+        val credential = DpcConfig.requestSigningBinding(context) ?: DpcConfig.secret(context) ?: return null
+        return InventoryDeltaReporter.identity(server, device, credential)
+    }
+
     fun isHealthy(): Boolean {
-        val server = DpcConfig.serverUrl(context)
-        val device = DpcConfig.deviceIdentifier(context)
-        val secret = DpcConfig.secret(context)
-        if (server == null || device == null || secret == null || scope != InventoryDeltaReporter.identity(server.trimEnd('/'), device, secret)) {
+        if (scope != currentScope()) {
             healthy = false
             socket?.cancel()
         }

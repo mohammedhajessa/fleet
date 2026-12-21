@@ -2,6 +2,7 @@ package android
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 )
 
 const prefix = "/api/v1/fleet/android_dpc"
+const maxDeviceRequestBytes = 8 << 20
 
 type Handler struct {
 	Service
@@ -23,6 +25,18 @@ type Handler struct {
 	BootstrapTeam  func(*http.Request, string) (uint64, error)
 	AuthorizeWrite func(*http.Request, uint64) (contracts.Host, error)
 	APK            []byte
+	// Online relocation needs configuration-write authority and a pinned
+	// public verification key in addition to the normal host write check.
+	AuthorizeConfigWrite func(*http.Request) error
+	ConfigUpdateKey      *ecdsa.PublicKey
+	EnableKeyRotation    bool
+	// Optional trust-policy seam. Only a composition with an authenticated
+	// operator and independent verification of the exact host/key may set it.
+	AuthorizeSupervisedKey func(*http.Request, uint64) (DeviceKeyApproval, error)
+	// Supplies independently approved identity and key for a new reservation.
+	AuthorizeTrustedEnrollment func(*http.Request) (TrustedEnrollmentApproval, error)
+	// Authorization must independently verify operator, host and replacement key.
+	AuthorizeKeyRecovery func(*http.Request, uint64) (DeviceKeyApproval, error)
 }
 
 type bootstrapRequest struct {
@@ -55,7 +69,11 @@ func (h Handler) bootstrap(r *http.Request, b bootstrapRequest) (*bootstrapRespo
 	if err != nil {
 		return nil, err
 	}
-	response := &bootstrapResponse{Token: randomText(), Server: h.Server, APK: h.Server + prefix + "/apk",
+	server, err := h.serverURL(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	response := &bootstrapResponse{Token: randomText(), Server: server, APK: server + prefix + "/apk",
 		Mode: b.Mode, Expires: time.Now().UTC().Add(time.Hour).Truncate(time.Second)}
 	if b.Mode == "device_owner" {
 		hash := sha256.Sum256(h.APK)
@@ -64,7 +82,7 @@ func (h Handler) bootstrap(r *http.Request, b bootstrapRequest) (*bootstrapRespo
 			"android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": response.APK,
 			"android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM":          base64.RawURLEncoding.EncodeToString(hash[:]),
 			"android.app.extra.PROVISIONING_DEVICE_ADMIN_EXTRAS_BUNDLE": map[string]string{
-				"fleet_server_url": h.Server, "enroll_token": response.Token, "management_mode": b.Mode, "assignment_to": b.Assignment},
+				"fleet_server_url": server, "enroll_token": response.Token, "management_mode": b.Mode, "assignment_to": b.Assignment},
 		})
 		if err != nil {
 			return nil, err
@@ -80,10 +98,29 @@ func (h Handler) bootstrap(r *http.Request, b bootstrapRequest) (*bootstrapRespo
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDeviceRequestBytes))
 	if dec.Decode(v) != nil || dec.Decode(new(any)) != io.EOF {
 		return ErrInvalid
 	}
+	return nil
+}
+
+// Never fall back to the legacy credential if a request attempts to use
+// message signatures. Only the server can attach a verified signing identity.
+func (h Handler) decodeDevice(w http.ResponseWriter, r *http.Request, maxBody int64, v any, cred *deviceCredential) error {
+	var signed *signedDevice
+	if signatureHeadersPresent(r) {
+		var err error
+		signed, err = h.authenticateSignature(w, r, maxBody)
+		if err != nil {
+			return err
+		}
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := decode(w, r, v); err != nil {
+		return err
+	}
+	cred.signed = signed
 	return nil
 }
 
@@ -97,7 +134,7 @@ func respond(w http.ResponseWriter, value any, err error) {
 			code = http.StatusUnauthorized
 		case errors.Is(err, ErrInvalid):
 			code = http.StatusBadRequest
-		case errors.Is(err, ErrRecovery):
+		case errors.Is(err, ErrRecovery), errors.Is(err, errConfigPending):
 			code = http.StatusConflict
 		}
 		w.WriteHeader(code)
@@ -109,9 +146,12 @@ func respond(w http.ResponseWriter, value any, err error) {
 // Path is the fixed prefix for DPC routes.
 const Path = prefix
 
+// VerifyBindingPath is the signed, read-only endpoint relocation probe.
+const VerifyBindingPath = Path + "/binding/verify"
+
 func (h Handler) Valid() error {
 	if h.DB == nil || h.Ensure == nil || h.Verify == nil || h.BootstrapTeam == nil ||
-		h.AuthorizeWrite == nil || h.Server == "" || len(h.APK) == 0 {
+		h.AuthorizeWrite == nil || (h.Server == "" && h.ServerURL == nil) || len(h.APK) == 0 {
 		return contracts.ErrDenied
 	}
 	return nil
@@ -184,7 +224,33 @@ func (h Handler) Register(ctx context.Context, mux *http.ServeMux) error {
 	}
 	mux.HandleFunc("POST "+prefix+"/bootstrap", h.BootstrapHTTP)
 	mux.HandleFunc("POST "+prefix+"/enroll", h.EnrollHTTP)
+	mux.HandleFunc("POST "+prefix+"/heartbeat", h.HeartbeatHTTP)
+	mux.HandleFunc("POST "+prefix+"/results", h.ResultsHTTP)
+	mux.HandleFunc("POST "+VerifyBindingPath, h.VerifyBindingHTTP)
+	if h.EnableKeyRotation {
+		mux.HandleFunc("POST "+KeyRotationPreparePath, h.PrepareRotationHTTP)
+		mux.HandleFunc("POST "+KeyRotationCompletePath, h.CompleteRotationHTTP)
+	}
+	mux.HandleFunc("POST "+prefix+"/commands", h.IssueCommandHTTP)
 	mux.HandleFunc("GET "+prefix+"/apk", h.APKHTTP)
 	mux.HandleFunc("PUT "+prefix+"/devices/{host_id}/assignment", h.AssignmentHTTP)
+	if h.Wake != nil {
+		mux.HandleFunc("POST "+WakeRegisterPath, h.WakeRegisterHTTP)
+		mux.HandleFunc("GET "+WakePath, h.WakeConnectHTTP)
+	}
+	if h.AuthorizeSupervisedKey != nil {
+		mux.HandleFunc("POST "+prefix+"/key_activation/approve", h.approveDeviceKeyHTTP)
+		mux.HandleFunc("POST "+prefix+"/key_activation/complete", h.activateDeviceKeyHTTP)
+	}
+	if h.AuthorizeTrustedEnrollment != nil {
+		mux.HandleFunc("POST "+prefix+"/trusted_enrollment/prepare", h.PrepareTrustedEnrollmentHTTP)
+		mux.HandleFunc("POST "+prefix+"/trusted_enrollment/complete", h.CompleteTrustedEnrollmentHTTP)
+		mux.HandleFunc("POST "+prefix+"/trusted_enrollment/confirm", h.ConfirmDeviceKeyHTTP)
+	}
+	if h.AuthorizeKeyRecovery != nil {
+		mux.HandleFunc("POST "+KeyRecoveryApprovePath, h.ApproveDeviceKeyRecoveryHTTP)
+		mux.HandleFunc("POST "+KeyRecoveryCompletePath, h.CompleteDeviceKeyRecoveryHTTP)
+		mux.HandleFunc("POST "+KeyRecoveryConfirmPath, h.ConfirmDeviceKeyHTTP)
+	}
 	return nil
 }

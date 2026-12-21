@@ -6,19 +6,24 @@ import shutil
 import subprocess
 import tempfile
 
-from mysql_recovery import Fixture, check, sha256
+from mysql_recovery import STEPS, Fixture, check, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", default=".", help="Go test selection")
+    args = parser.parse_args()
     manifest = json.loads((ROOT / "docs/android/android-release-manifest.json").read_text())
     apk = ROOT / "artifacts/android/152/fleet-dpc-152-experimental.apk"
     check(sha256(apk.read_bytes()).hexdigest() == manifest["sha256"], "APK drift")
     with tempfile.TemporaryDirectory() as work:
         target = Path(work) / "server/fleetcustom"
         shutil.copytree(ROOT / "custom/backend", target, ignore=shutil.ignore_patterns("go.mod"))
-        shutil.copy(ROOT / "tests/enrollment_test.go", target / "modules/android")
+        for name in ("enrollment_test.go", "key_activation_test.go", "trusted_enrollment_test.go"):
+            shutil.copy(ROOT / "tests" / name, target / "modules/android")
         for name in ("go.mod", "go.sum"):
             shutil.copy(ROOT / "upstream/fleet" / name, work)
         binary = Path(work) / "enrollment.test"
@@ -29,13 +34,14 @@ def main():
         db = Fixture()
         try:
             db.start()
+            db.migrate(steps=STEPS[:4])
             db.migrate()
             db.grant_runtime()
             db.verify_runtime()
             for path, name in ((binary, "enrollment.test"), (apk, "fixture.apk")):
                 subprocess.run(["docker", "cp", path, f"{db.container}:/tmp/{name}"], check=True)
             subprocess.run(["docker", "exec", "-e", "FIXTURE_PASSWORD", db.container,
-                            "/tmp/enrollment.test", "-test.v", "-test.timeout=60s"],
+                             "/tmp/enrollment.test", "-test.v", "-test.timeout=60s", "-test.run=" + args.run],
                            env=dict(os.environ, FIXTURE_PASSWORD=db.password["app"]), check=True)
         finally:
             db.close()

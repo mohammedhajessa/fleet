@@ -2,6 +2,7 @@ package com.fleet.dpc
 
 import android.content.SharedPreferences
 import com.fleet.dpc.core.persistence.DpcConfig
+import com.fleet.dpc.core.persistence.TrustedEnrollmentState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +38,35 @@ class EnrollmentClearTest {
             .putString(DpcConfig.KEY_MANAGEMENT_MODE, "device_owner")
             .putBoolean(DpcConfig.KEY_ENROLLED, true)
             .apply()
+    }
+
+    @Test
+    fun keyRecoveryKeepsEnrollmentAndSurvivesACommitFailure() {
+        enroll()
+        prefs.edit().putString(DpcConfig.KEY_APPLIED_CONFIG_PROFILE, "retained-policy").commit()
+        val draft = TrustedEnrollmentState(
+            "https://fleet.example.com", "device_owner", "fleet_dpc_request_fixture",
+            keyId = "a".repeat(64), recoveryDeviceId = "android-abc123",
+        )
+        val pending = draft.copy(hostUuid = "ee8c9fa0-86b4-4c95-8c68-93199d45dc51")
+        DpcConfig.keyRecoveryStore(prefs).save(null, draft)
+        DpcConfig.keyRecoveryStore(prefs).save(draft, pending)
+        assertTrue(prefs.getBoolean(DpcConfig.KEY_ENROLLED, false))
+
+        prefs.failNextCommit = true
+        assertTrue(runCatching { DpcConfig.keyRecoveryStore(prefs).confirm(pending) }.isFailure)
+        assertEquals(pending, DpcConfig.keyRecoveryStore(prefs).read())
+        assertNull(prefs.getString("request_signing_binding", null))
+
+        DpcConfig.keyRecoveryStore(prefs).confirm(pending)
+        assertNull(DpcConfig.keyRecoveryStore(prefs).read())
+        assertNull(prefs.getString(DpcConfig.KEY_SECRET, null))
+        assertEquals(pending.binding, prefs.getString("request_signing_binding", null))
+        assertTrue(prefs.getBoolean(DpcConfig.KEY_ENROLLED, false))
+        assertEquals("android-abc123", prefs.getString(DpcConfig.KEY_DEVICE_ID, null))
+        assertEquals("https://fleet.example.com", prefs.getString(DpcConfig.KEY_SERVER_URL, null))
+        assertEquals("device_owner", prefs.getString(DpcConfig.KEY_MANAGEMENT_MODE, null))
+        assertEquals("retained-policy", prefs.getString(DpcConfig.KEY_APPLIED_CONFIG_PROFILE, null))
     }
 
     /**
@@ -213,8 +243,9 @@ class EnrollmentClearTest {
     }
 
     /** Map-backed SharedPreferences, so this runs on the JVM with no Android runtime. */
-    private class FakePrefs : SharedPreferences {
+    internal class FakePrefs : SharedPreferences {
         private val store = mutableMapOf<String, Any?>()
+        var failNextCommit = false
 
         override fun getAll(): MutableMap<String, *> = store
 
@@ -270,7 +301,9 @@ class EnrollmentClearTest {
 
             override fun commit(): Boolean {
                 flush()
-                return true
+                val succeeded = !failNextCommit
+                failNextCommit = false
+                return succeeded
             }
 
             override fun apply() = flush()

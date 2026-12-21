@@ -81,15 +81,19 @@ def prepare(directory):
         expected_tables.add(table)
 
     # Narrow the bootstrap-only schema grant after provisioning the journal.
-    for table in sorted(expected_tables - {"platform"}):
-        sql(f"GRANT SELECT, INSERT, UPDATE ON fleet_custom.`{table}` TO 'custom_app'@'%';")
+    runtime_grants = {table: ("SELECT, INSERT, UPDATE, DELETE" if table == "device_command_wakes"
+                              else "SELECT, INSERT, DELETE" if table == "device_request_replays"
+                              else "SELECT, INSERT, UPDATE")
+                      for table in expected_tables - {"platform"}}
+    for table, grant in sorted(runtime_grants.items()):
+        sql(f"GRANT {grant} ON fleet_custom.`{table}` TO 'custom_app'@'%';")
     grants = sql("SHOW GRANTS FOR 'custom_app'@'%';").splitlines()
     schema_grant = "GRANT SELECT, INSERT, UPDATE, DELETE ON `fleet_custom`.* TO `custom_app`@`%`"
     if schema_grant in grants:
         sql("REVOKE SELECT, INSERT, UPDATE, DELETE ON fleet_custom.* FROM 'custom_app'@'%';")
     expected = {"GRANT USAGE ON *.* TO `custom_app`@`%`"}
-    expected.update(f"GRANT SELECT, INSERT, UPDATE ON `fleet_custom`.`{table}` TO `custom_app`@`%`"
-                    for table in expected_tables - {"platform"})
+    expected.update(f"GRANT {grant} ON `fleet_custom`.`{table}` TO `custom_app`@`%`"
+                    for table, grant in runtime_grants.items())
     if set(sql("SHOW GRANTS FOR 'custom_app'@'%';").splitlines()) != expected:
         raise ValueError("custom app account grant drift")
     print("Fleet journals present; custom schema versioned; runtime DML limited to non-journal tables")

@@ -1,10 +1,13 @@
 package com.fleet.dpc
 
 import com.fleet.dpc.core.network.HeartbeatHttp
+import com.fleet.dpc.core.network.DeviceRequestSigner
 import com.fleet.dpc.core.network.HttpError
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -62,6 +65,20 @@ class HeartbeatHttpContractTest {
         assertTrue(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/results"))
         assertFalse(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/catalog"))
         assertFalse(HeartbeatHttp.handles("/api/v1/fleet/android_dpc/enroll"))
+    }
+
+    @Test
+    fun signedControlCallsRequireTlsAndRejectLegacyCredentialFields() {
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val signer = DeviceRequestSigner(pair.private, pair.public)
+        val path = "/api/v1/fleet/android_dpc/heartbeat"
+        val client = HeartbeatHttp()
+        assertThrows(IllegalArgumentException::class.java) {
+            client.post("http://127.0.0.1:1", path, JSONObject(), signer)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.post("https://127.0.0.1:1", path, JSONObject().put("secret", "fixture"), signer)
+        }
     }
 
     @Test

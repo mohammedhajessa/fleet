@@ -19,7 +19,7 @@ const useEnrollmentSettings = () =>
   useQuery<IEnrollmentSettings>(
     ["fleet-dpc-enrollment-settings"],
     () => sendRequest("GET", "/v1/fleet/android_dpc/settings"),
-    { retry: false, staleTime: 60_000 }
+    { retry: false }
   );
 
 export const DpcEnrollmentSettingsLink = () => {
@@ -84,76 +84,69 @@ export const AndroidEnrollment = ({
   if (isLoading) return <Spinner />;
   if (!data) return <>{children}</>;
 
+  const useGoogle = google && googleConfigured;
   const enrollment = new URL(`${data.server_url}/enroll`);
   enrollment.searchParams.set("enroll_secret", enrollSecret);
-  enrollment.searchParams.set("android_provider", "fleet_dpc");
+  enrollment.searchParams.set("android_provider", useGoogle ? "google" : "fleet_dpc");
   if (managed) enrollment.searchParams.set("fully_managed", "true");
-  const useGoogle = google && googleConfigured;
 
   return (
-    <>
-      {googleConfigured ? (
+    <div className="android-panel">
+      <form>
         <fieldset className="form-field" aria-label="Android enrollment provider">
           <Radio
-            name="android-provider"
-            id="fleet-dpc-provider"
+            name="androidProvider"
+            id="fleetDpc"
             label="Fleet DPC (no Google services)"
-            value="fleet-dpc"
+            value="fleetDpc"
             checked={!useGoogle}
             onChange={() => setGoogle(false)}
           />
+          {googleConfigured && (
+            <Radio
+              name="androidProvider"
+              id="google"
+              label="Google Android Enterprise"
+              value="google"
+              checked={useGoogle}
+              onChange={() => setGoogle(true)}
+            />
+          )}
+        </fieldset>
+        <fieldset className="form-field" aria-label="Android enrollment type">
           <Radio
-            name="android-provider"
-            id="google-android-provider"
-            label="Google Android Enterprise"
-            value="google"
-            checked={useGoogle}
-            onChange={() => setGoogle(true)}
+            name="enrollmentType"
+            id="workProfile"
+            label="Personal (BYOD)"
+            value="workProfile"
+            checked={!managed}
+            onChange={() => setManaged(false)}
+          />
+          <Radio
+            name="enrollmentType"
+            id="fullyManaged"
+            label="Company-owned (fully-managed)"
+            value="fullyManaged"
+            checked={managed}
+            onChange={() => setManaged(true)}
           />
         </fieldset>
-      ) : (
-        <p>Fleet DPC (no Google services)</p>
-      )}
-      {useGoogle ? children : (
-        <>
-          <fieldset className="form-field" aria-label="Fleet DPC enrollment type">
-            <Radio
-              name="dpc-mode"
-              id="dpc-profile-owner"
-              label="Personal (BYOD)"
-              value="profile-owner"
-              checked={!managed}
-              onChange={() => setManaged(false)}
+        {useGoogle || enrollment.protocol === "https:" ? (
+          <>
+            <InputField
+              label="Share this link with your end users:"
+              enableCopy
+              readOnly
+              inputWrapperClass="android-panel__enroll-link"
+              name="enroll-link"
+              value={enrollment.href}
             />
-            <Radio
-              name="dpc-mode"
-              id="dpc-device-owner"
-              label="Company-owned (fully-managed)"
-              value="device-owner"
-              checked={managed}
-              onChange={() => setManaged(true)}
-            />
-          </fieldset>
-          {enrollment.protocol === "https:" ? (
-            <>
-              <InputField
-                label="Share this link with your end users:"
-                enableCopy
-                readOnly
-                name="dpc-enroll-link"
-                value={enrollment.href}
-              />
-              <a href={enrollment.href} target="_blank" rel="noopener noreferrer">
-                Open Fleet DPC enrollment
-              </a>
-              {!managed && <EnrollQrCode url={enrollment.href} />}
-            </>
-          ) : (
-            <p>Fleet DPC enrollment requires a device-reachable HTTPS server address.</p>
-          )}
-          <p>Enter a unique Employee ID (Assignment-To) on the enrollment page.</p>
-        </>
-      )}
-    </>
+            {!managed && <EnrollQrCode url={enrollment.href} />}
+          </>
+        ) : (
+          <p>Fleet DPC enrollment requires a device-reachable HTTPS server address.</p>
+        )}
+      </form>
+    </div>
   );
 };

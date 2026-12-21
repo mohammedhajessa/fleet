@@ -8,10 +8,12 @@ package fleet
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -35,22 +37,50 @@ import (
 // service.MakeHandler. It fails closed unless every trusted dependency exists.
 func DPCRoutes(ctx context.Context, logger *slog.Logger,
 	ds native.Datastore, limiter native.EnrollHostLimiter, svc native.Service, cfg config.FleetConfig,
-	kv native.KeyValueStore, clk clock.Clock, customDB *sql.DB, apk []byte, serverURL string) endpointer.HandlerRoutesFunc {
+	kv native.KeyValueStore, clk clock.Clock, customDB *sql.DB, apk []byte) endpointer.HandlerRoutesFunc {
 	return func(r *mux.Router, _ []kithttp.ServerOption) {
-		if ds == nil || limiter == nil || svc == nil || customDB == nil || kv == nil || clk == nil || len(apk) == 0 || serverURL == "" {
+		if ds == nil || limiter == nil || svc == nil || customDB == nil || kv == nil || clk == nil || len(apk) == 0 {
 			return
 		}
 		a := &HostAuthority{DS: ds, DB: customDB, Limiter: limiter}
+		wake, err := configuredWake()
+		if err != nil {
+			logger.Warn("Custom DPC Wake disabled by invalid private Gateway configuration")
+		}
 		authorizer := authz.Must()
+		var configUpdateKey *ecdsa.PublicKey
+		if encoded := os.Getenv("FLEET_DPC_CONFIG_UPDATE_PUBLIC_KEY"); encoded != "" {
+			configUpdateKey, err = custom.ConfigVerificationKey(encoded)
+			if err != nil {
+				logger.Warn("Custom DPC online endpoint update disabled by invalid public verification key")
+			}
+		}
+		serverURL := func(ctx context.Context) (string, error) {
+			app, err := ds.AppConfig(ctx)
+			if err != nil {
+				return "", err
+			}
+			if app == nil {
+				return "", errDPCServerURL
+			}
+			return canonicalDPCServer(app.ServerSettings.ServerURL, cfg.Server.URLPrefix)
+		}
 		handler := custom.Handler{
 			Service: custom.Service{
-				DB:     customDB,
-				Server: strings.TrimRight(serverURL, "/") + strings.TrimRight(cfg.Server.URLPrefix, "/"),
-				Ensure: a.Ensure,
-				Verify: a.Verify,
+				DB:               customDB,
+				ServerURL:        serverURL,
+				Ensure:           a.Ensure,
+				Verify:           a.Verify,
+				ProjectInventory: a.ProjectInventory,
+				Wake:             wake,
 			},
-			APK:           apk,
-			BootstrapTeam: BootstrapTeam(ds, kv, clk),
+			APK:               apk,
+			BootstrapTeam:     BootstrapTeam(ds, kv, clk),
+			ConfigUpdateKey:   configUpdateKey,
+			EnableKeyRotation: os.Getenv("FLEET_DPC_ENABLE_KEY_ROTATION") == "true",
+			AuthorizeConfigWrite: func(r *http.Request) error {
+				return authorizer.Authorize(r.Context(), &native.AppConfig{}, native.ActionWrite)
+			},
 			AuthorizeWrite: func(r *http.Request, id uint64) (contracts.Host, error) {
 				ctx := r.Context()
 				h := contracts.Host{ID: id}
@@ -69,14 +99,24 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		if err := handler.Valid(); err != nil {
 			return
 		}
+		handler.AuthorizeKeyRecovery, err = configuredRecoveryPolicy(handler.AuthorizeWrite)
+		if err != nil {
+			logger.Warn("Custom DPC incident recovery disabled by invalid independent approval configuration")
+		}
+		handler.AuthorizeTrustedEnrollment = configuredTrustedEnrollment(handler.AuthorizeConfigWrite)
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
 		hash := sha256.Sum256(apk)
-		settings := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		settings := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
+			server, err := serverURL(r.Context())
+			if err != nil {
+				http.Error(w, "Fleet Server URL unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]string{
-				"server_url": handler.Server,
-				"apk_url":    handler.Server + custom.Path + "/apk",
+				"server_url": server,
+				"apk_url":    server + custom.Path + "/apk",
 				"apk_sha256": hex.EncodeToString(hash[:]),
 			})
 		})
@@ -85,6 +125,40 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		).Methods(http.MethodGet)
 		r.HandleFunc(base+"/bootstrap", handler.BootstrapHTTP).Methods(http.MethodPost)
 		r.HandleFunc(base+"/enroll", handler.EnrollHTTP).Methods(http.MethodPost)
+		r.HandleFunc(base+"/heartbeat", handler.HeartbeatHTTP).Methods(http.MethodPost)
+		r.HandleFunc(base+"/results", handler.ResultsHTTP).Methods(http.MethodPost)
+		r.Handle(custom.VerifyBindingPath, restoreDPCPathPrefix(
+			http.HandlerFunc(handler.VerifyBindingHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+		if handler.AuthorizeTrustedEnrollment != nil {
+			r.Handle(base+"/trusted_enrollment/prepare", auth.SetRequestsContextMiddleware(svc,
+				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.PrepareTrustedEnrollmentHTTP)))).Methods(http.MethodPost)
+			r.Handle(custom.Path+"/trusted_enrollment/complete", restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteTrustedEnrollmentHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			r.Handle(custom.Path+"/trusted_enrollment/confirm", restoreDPCPathPrefix(
+				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+		}
+		if handler.EnableKeyRotation {
+			r.Handle(custom.KeyRotationPreparePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.PrepareRotationHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			r.Handle(custom.KeyRotationCompletePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteRotationHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+		}
+		if handler.AuthorizeKeyRecovery != nil {
+			r.Handle(base+"/key_recovery/approve", auth.SetRequestsContextMiddleware(svc,
+				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.ApproveDeviceKeyRecoveryHTTP)))).Methods(http.MethodPost)
+			r.Handle(custom.KeyRecoveryCompletePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteDeviceKeyRecoveryHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			r.Handle(custom.KeyRecoveryConfirmPath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+		}
+		if wake != nil {
+			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
+			r.HandleFunc(prefix+custom.WakeRegisterPath, handler.WakeRegisterHTTP).Methods(http.MethodPost)
+			r.HandleFunc(prefix+custom.WakePath, handler.WakeConnectHTTP).Methods(http.MethodGet)
+			go handler.RunWake(ctx)
+		}
+		r.Handle(base+"/commands", auth.SetRequestsContextMiddleware(svc,
+			auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.IssueCommandHTTP)))).Methods(http.MethodPost)
 		r.HandleFunc(base+"/apk", handler.APKHTTP).Methods(http.MethodGet)
 		assignment := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r.SetPathValue("host_id", mux.Vars(r)["host_id"])
@@ -95,6 +169,24 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		).Methods(http.MethodPut)
 		go a.reconcile(ctx, handler.Service, logger)
 	}
+}
+
+var errDPCServerURL = errors.New("invalid or missing Fleet Server URL")
+
+// Use Fleet's configured address, never the incoming Host or a DPC override.
+// As with Fleet's service links, append the runtime prefix only if absent.
+func canonicalDPCServer(serverURL, prefix string) (string, error) {
+	base := strings.TrimRight(strings.TrimSpace(serverURL), "/")
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") ||
+		u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(base, "#") {
+		return "", errDPCServerURL
+	}
+	prefix = strings.TrimRight(prefix, "/")
+	if prefix != "" && !strings.HasSuffix(u.Path, prefix) {
+		return url.JoinPath(base, prefix)
+	}
+	return base, nil
 }
 
 // DPCEnrollmentReturnQuery preserves the custom flow in Fleet's validated SSO

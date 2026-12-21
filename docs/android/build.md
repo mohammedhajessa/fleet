@@ -1,20 +1,26 @@
 # Experimental Android build
 
-D-036 supersedes earlier release guidance. Use versionCode 152, versionName 1.0.0, application ID com.fleet.dpc and the existing receiver. Import commit 0454f50 preserves the working source. Commit 1feb4b6 changes only versionCode. No Kotlin, XML or protocol changes were made. Source parity with the historical v151 binary has never been established. The Assignment-To label, unbounded unhealthy-wake fallback, kiosk and policy behavior still need physical verification. Preserve employee identifiers and enrollments.
+D-036 established the experimental v152 baseline. Import commit 0454f50 preserves the working source; commit 1feb4b6 changed only versionCode. Source parity with the historical v151 binary has never been established. The P4-04 candidate is versionCode 153, versionName 1.0.0, application ID `com.fleet.dpc` and retains the existing receiver. D-055 authorizes a separate local signing identity for v153 and later builds.
 
 ## Build and verification
 
 Run from the repository root with Git, Bash, Python 3 and Docker. Use the local builder content ID in `tooling/android-image.id`. Its source recipe and SDK checksums are in `tooling/android-builder/`. On a new machine import the exact approved builder image, or rebuild the pinned recipe after SDK license review and verify the resulting toolchain before approving a new image ID. A rebuilt image can have a different ID. No production runtime service uses this builder.
 
 1. Choose a new absolute scratch directory outside Git. Run `bash scripts/android-build.sh "$JOB"`. Gradle resolves dependencies from the declared repositories in an isolated cache. No signing material is mounted.
-2. Keep the experimental PKCS12 file and its password file in a restricted directory outside Git with filenames experimental.p12 and password. Use alias experiment. Supply no production credentials. Run `bash scripts/android-check.sh "$JOB" "$TEST_KEYS"`. This checks source tree identity and alignment, signs offline and verifies APK signatures, metadata and ZIP integrity. Inspect lint and JUnit results before accepting any artifact.
+2. Inspect lint and JUnit results. For the D-055 signing identity, on the offline Windows signing workstation run `pwsh -File scripts/android-sign-local.ps1 -UnsignedApk <unsigned-apk> -OutputApk <new-apk-path>`. It uses the SDK Build Tools 36.0.0 from `ANDROID_SDK_ROOT`, validates the package and version, and publishes the signed APK only after signature, certificate and alignment verification. `scripts/android-check.sh` remains the separate verifier for the original v152 signing identity if it is recovered.
 3. Keep the verified APK and manifest under ignored artifacts/ in the project. Track only sanitized provenance. Recompute the signed hash after any new build. Signer, timestamp and dependency resolution can affect byte identity.
 
 ## Compatibility limits
 
 The release build uses the source default system trust profile and embedded configuration verification public key. No managed CA or server-side private key is imported. Validate trust and signed handoff against the intended test environment. APK signing is independent of configuration signing.
 
-The new experimental certificate has no established lineage to the historical signer. A higher versionCode alone cannot authorize an in-place replacement. Treat this as a fresh lab installation candidate only. Do not uninstall, reset or reprovision enrolled devices. Require approved cohort-specific upgrade and rollback evidence covering Device Owner, Profile Owner, existing credentials, pending work, offline recovery and OEM/API differences. Production signing requires a separate decision.
+The installed OPD2415 v152 uses a different signer. A D-055 APK cannot update that installation, even with a higher versionCode. Keep the existing installation and enrollment intact. Provisioning with the D-055 identity is for devices explicitly authorized for new enrollment; it does not migrate Host #4.
+
+## Local signer custody
+
+- PKCS#12: `secrets/android-signing/fleet-dpc-local.p12`, ignored by Git and restricted to the Windows signing account. Alias: `fleet-dpc-local`. Certificate SHA-256: `bb7ac04b37293ca071bc1c97568f4a467e96a8f6b3dca07b72fbf53d409d42a7`.
+- Passphrase: `%LOCALAPPDATA%\FleetPlatform\android-signing\password.dpapi`, protected by Windows DPAPI for the signing account and a restricted filesystem ACL. It is unlocked only on the signing workstation and passed to the signing process without writing plaintext to disk or printing it.
+- Back up the encrypted PKCS#12 to encrypted offline storage. Keep a recoverable copy of its passphrase separately in an existing password vault or on a separate encrypted offline medium; transfer it directly from the signing account without console output, logs, or plaintext temporary files. The DPAPI file alone is not a portable backup. On a replacement workstation, restore the keystore and protect the recovered passphrase with that signing account's DPAPI. Before using the restored key, verify the certificate fingerprint above and sign and verify a disposable unsigned build.
 
 ## Phase 3 evidence
 

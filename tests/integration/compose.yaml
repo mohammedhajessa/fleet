@@ -22,9 +22,13 @@ services:
       FLEET_CUSTOM_USER: custom_app
       FLEET_CUSTOM_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
       FLEET_DPC_APK: /opt/fleet/dpc.apk
-      FLEET_DPC_SERVER_URL: ${LAB_DPC_SERVER_URL:-http://127.0.0.1:19184}
+      FLEET_DPC_ENABLE_KEY_ROTATION: ${LAB_DPC_ENABLE_KEY_ROTATION:-false}
+      FLEET_WAKE_GATEWAY_URL: ${LAB_WAKE_GATEWAY_URL:-}
+      FLEET_WAKE_GATEWAY_TOKEN: ${LAB_WAKE_GATEWAY_TOKEN:-}
+      FLEET_WAKE_GATEWAY_CA: /opt/fleet/wake-ca.pem
     volumes:
       - ${LAB_DPC_APK:?set the verified DPC APK path}:/opt/fleet/dpc.apk:ro
+      - ${LAB_WAKE_GATEWAY_CA:-/dev/null}:/opt/fleet/wake-ca.pem:ro
     ports:
       - "127.0.0.1:${LAB_FLEET_PORT:-19184}:8080"
     depends_on:
@@ -39,6 +43,13 @@ services:
     profiles: [gateway]
     image: ${LAB_GATEWAY_IMAGE:-fleet-platform-gateway:unbuilt}
     pull_policy: never
+    environment:
+      FLEET_WAKE_GATEWAY_TOKEN: ${LAB_WAKE_GATEWAY_TOKEN:-}
+      FLEET_WAKE_GATEWAY_CERT: /opt/fleet/wake.crt
+      FLEET_WAKE_GATEWAY_KEY: /opt/fleet/wake.key
+    volumes:
+      - ${LAB_WAKE_GATEWAY_CERT:-/dev/null}:/opt/fleet/wake.crt:ro
+      - ${LAB_WAKE_GATEWAY_KEY:-/dev/null}:/opt/fleet/wake.key:ro
     networks: [transport]
 
   mysql:

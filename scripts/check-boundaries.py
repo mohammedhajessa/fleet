@@ -21,6 +21,11 @@ while packages.strip():
         allowed.add(base + "adapters/fleet")
         allowed.add(base + "storage")
         allowed.add(base + "modules/android")
+    if name == "modules/android":
+        # RFC 9421/9530 implementation already pinned by Fleet v4.96.0.
+        allowed.add("github.com/remitly-oss/httpsig-go")
+        # RFC 6455 upgrade and framing use Fleet's existing pinned library.
+        allowed.add("github.com/gorilla/websocket")
     for key in ["Imports", "TestImports", "XTestImports"]:
         for dep in obj.get(key) or []:
             if dep not in allowed and dep != obj["ImportPath"]:

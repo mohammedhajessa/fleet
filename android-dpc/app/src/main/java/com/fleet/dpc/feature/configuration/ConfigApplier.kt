@@ -2,10 +2,16 @@ package com.fleet.dpc.feature.configuration
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
-import com.fleet.dpc.core.network.DpcApi
+import com.fleet.dpc.BuildConfig
+import com.fleet.dpc.core.network.AndroidDeviceRequestKey
+import com.fleet.dpc.core.network.DeviceRequestSigner
+import com.fleet.dpc.core.network.HeartbeatHttp
 import com.fleet.dpc.core.network.HttpError
 import com.fleet.dpc.core.persistence.DpcConfig
+import com.fleet.dpc.feature.heartbeat.WakeSignals
+import java.util.UUID
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONObject
 
 /**
@@ -18,7 +24,7 @@ import org.json.JSONObject
  * identity. That single check is what makes the whole feature safe:
  *
  *  - A moved Fleet (same database, new address) still knows the device's
- *    identifier and secret, so the probe succeeds and the device moves.
+ *    identifier and approved signing key, so the probe succeeds and the device moves.
  *  - A *different* Fleet does not, so the probe is refused, and the device stays
  *    where it is. It is never silently re-enrolled against a server it cannot
  *    authenticate to -- re-enrollment is a separate, explicitly authorized
@@ -31,8 +37,6 @@ import org.json.JSONObject
  * *not committing*.
  */
 object ConfigApplier {
-
-    private const val TAG = "ConfigApplier"
 
     /** What the probe of the candidate server came back with. */
     sealed class ProbeOutcome {
@@ -73,7 +77,7 @@ object ConfigApplier {
     ): Outcome {
         val normalizedCandidate = candidateServer?.trimEnd('/')
         val serverChanged = normalizedCandidate != null &&
-            !normalizedCandidate.equals(currentServer?.trimEnd('/'), ignoreCase = true)
+            normalizedCandidate.toHttpUrlOrNull() != currentServer?.trimEnd('/')?.toHttpUrlOrNull()
 
         if (!serverChanged) {
             // A gateway-only update, or a payload naming the current address. The
@@ -111,91 +115,143 @@ object ConfigApplier {
     /**
      * Runs a validated update against live state: probe, then commit or refuse.
      *
-     * The probe posts a heartbeat to the candidate server using the credentials
-     * already on the device. Success means that server accepts this device, so the
-     * move is safe. [onApplied] is invoked only after a successful commit, so the
-     * caller can restart the heartbeat loop and file channel against the new
-     * address without ever doing so on a refused update.
+     * The candidate must prove it holds the existing binding before the endpoint
+     * and replay guard can change. Reads from the former server are unnecessary.
      */
     fun apply(
         context: Context,
         validated: ConfigUpdate.Validated,
-        prefs: SharedPreferences = prefsFor(context),
-        probe: (String) -> ProbeOutcome = { realProbe(context, it) },
         onApplied: (Outcome.Applied) -> Unit = {},
     ): Outcome {
-        if (!DpcConfig.isEnrolled(context)) {
-            return Outcome.Refused("this device is not enrolled; nothing to re-point")
-        }
-
-        val currentServer = DpcConfig.serverUrl(context)
-        val outcome = decide(
-            candidateServer = validated.serverUrl,
-            candidateGateway = validated.gatewayUrl,
-            currentServer = currentServer,
-            probe = if (validated.serverUrl != null) probe(validated.serverUrl) else null,
-        )
-
-        when (outcome) {
-            is Outcome.Applied -> {
-                DpcConfig.updateEndpoints(context, outcome.serverUrl, outcome.gatewayUrl)
-                // Recorded only on success, so a refused URI can be presented
-                // again later without being mistaken for an applied one, and an
-                // applied one can never be replayed.
-                DpcConfig.recordConfigApplied(prefs, validated.nonce, validated.iat)
-                Log.w(
-                    TAG,
-                    "configuration applied: server=${outcome.serverUrl} " +
-                        "gateway=${outcome.gatewayUrl} (was $currentServer)",
-                )
-                onApplied(outcome)
-            }
-
-            is Outcome.Refused -> Log.w(TAG, "configuration refused: ${outcome.reason}")
-            Outcome.NoChange -> Log.i(TAG, "configuration named the current address; no change")
+        val prefs = context.applicationContext.getSharedPreferences("fleet_dpc", Context.MODE_PRIVATE)
+        val outcome = apply(prefs, validated, HeartbeatHttp(), AndroidDeviceRequestKey::load)
+        if (outcome is Outcome.Applied) {
+            WakeSignals.request()
+            onApplied(outcome)
         }
         return outcome
     }
 
-    /**
-     * The real probe: a heartbeat to the candidate server with the device's
-     * existing credentials.
-     *
-     * Deliberately minimal -- only the fields authentication needs -- so the probe
-     * is cheap and does not push a full vitals payload at a server that may turn
-     * out not to be this device's. A 401/403 is treated as "this server does not
-     * know this device", which is the one outcome that must never cause a move.
-     */
-    private fun realProbe(context: Context, serverUrl: String): ProbeOutcome {
-        val deviceId = DpcConfig.deviceIdentifier(context)
-        val secret = DpcConfig.secret(context)
-        if (deviceId.isNullOrBlank() || secret.isNullOrBlank()) {
-            return ProbeOutcome.Unreachable("this device has no stored credentials")
+    internal fun applyCommand(
+        context: Context,
+        uuid: String,
+        wire: JSONObject,
+        onApplied: (Outcome.Applied) -> Unit,
+    ) {
+        val prefs = context.applicationContext.getSharedPreferences("fleet_dpc", Context.MODE_PRIVATE)
+        when (val outcome = applyCommand(prefs, uuid, wire, BuildConfig.CONFIG_UPDATE_PUBLIC_KEY,
+            HeartbeatHttp(), AndroidDeviceRequestKey::load)) {
+            is Outcome.Applied -> {
+                WakeSignals.request()
+                onApplied(outcome)
+            }
+            is Outcome.Refused -> error("config_update refused: ${outcome.reason}")
+            Outcome.NoChange -> Unit
         }
+    }
+
+    internal fun applyCommand(
+        prefs: SharedPreferences,
+        uuid: String,
+        wire: JSONObject,
+        publicKey: String,
+        http: HeartbeatHttp,
+        loadKey: (String) -> DeviceRequestSigner,
+    ): Outcome {
+        val binding = DpcConfig.endpointBinding(prefs)
+            ?: return Outcome.Refused("a confirmed reporting key is required to change endpoints")
+        val payload = wire.getString("payload")
+        val signature = wire.getString("sig")
+        require(UUID.fromString(uuid).toString() == uuid && payload.length in 1..6144 && signature.length in 1..128)
+        // A redelivery after a lost result must acknowledge only the exact
+        // command and signed envelope committed with the address.
+        val receipt = "$uuid\n$payload\n$signature".encodeUtf8().sha256().hex()
+        if (DpcConfig.configCommandAcknowledged(prefs, receipt)) return Outcome.NoChange
+        val validated = ConfigUpdate.parseAndValidate(
+            payload, signature, publicKey, System.currentTimeMillis() / 1000L,
+            seenNonces = DpcConfig.appliedConfigNonces(prefs),
+            lastAppliedIat = DpcConfig.lastAppliedConfigIat(prefs),
+            currentDeviceIdentifier = binding.device,
+        )
+        return apply(prefs, validated, http, loadKey, commandReceipt = receipt)
+    }
+
+    internal fun apply(
+        prefs: SharedPreferences,
+        validated: ConfigUpdate.Validated,
+        http: HeartbeatHttp,
+        loadKey: (String) -> DeviceRequestSigner,
+    ): Outcome = apply(prefs, validated, http, loadKey, commandReceipt = null)
+
+    private fun apply(
+        prefs: SharedPreferences,
+        validated: ConfigUpdate.Validated,
+        http: HeartbeatHttp,
+        loadKey: (String) -> DeviceRequestSigner,
+        commandReceipt: String?,
+    ): Outcome {
+        val binding = DpcConfig.endpointBinding(prefs)
+            ?: return Outcome.Refused("a confirmed reporting key is required to change endpoints")
+        if (DpcConfig.rotationNeedsResume(prefs)) return Outcome.Refused("finish reporting key rotation before changing endpoints")
+        if (validated.deviceIdentifier != binding.device || validated.iat <= 0 ||
+            validated.exp <= validated.iat || validated.exp <= System.currentTimeMillis() / 1000L ||
+            validated.iat <= DpcConfig.lastAppliedConfigIat(prefs) ||
+            validated.nonce in DpcConfig.appliedConfigNonces(prefs)
+        ) return Outcome.Refused("configuration is out of scope, expired or already superseded")
+
+        val server = validated.serverUrl
+        val candidate = server?.toHttpUrlOrNull()
+        if (server != null && (candidate == null || !candidate.isHttps || candidate.username.isNotEmpty() ||
+                candidate.password.isNotEmpty() || candidate.query != null || candidate.fragment != null)
+        ) return Outcome.Refused("candidate must be an HTTPS address without credentials, query or fragment")
+        val gateway = validated.gatewayUrl
+        if (gateway != null && !(gateway.startsWith("wss://", ignoreCase = true) ||
+                gateway.startsWith("https://", ignoreCase = true))) {
+            return Outcome.Refused("candidate gateway must use TLS")
+        }
+        val outcome = decide(
+            candidateServer = candidate?.toString()?.trimEnd('/'),
+            candidateGateway = gateway,
+            currentServer = binding.server,
+            probe = if (candidate != null && candidate != binding.server.toHttpUrlOrNull()) {
+                probeBinding(http, candidate.toString(), binding, loadKey)
+            } else null,
+        )
+        if (outcome is Outcome.Refused) return outcome
+        val applied = outcome as? Outcome.Applied
+        if (!DpcConfig.commitEndpointUpdate(
+                prefs, binding, applied?.serverUrl, applied?.gatewayUrl,
+                validated.nonce, validated.iat, validated.exp, commandReceipt,
+            )
+        ) {
+            return Outcome.Refused("configuration changed or could not be saved")
+        }
+        return outcome
+    }
+
+    private fun probeBinding(
+        http: HeartbeatHttp,
+        serverUrl: String,
+        binding: DpcConfig.EndpointBinding,
+        loadKey: (String) -> DeviceRequestSigner,
+    ): ProbeOutcome {
         return try {
-            val body = JSONObject()
-                .put("device_identifier", deviceId)
-                .put("secret", secret)
-            val resp = DpcApi.post(
-                serverUrl.trimEnd('/'),
-                "/api/v1/fleet/android_dpc/heartbeat",
-                body,
-            )
-            ProbeOutcome.Authenticated(
-                gatewayUrl = resp.optString("gateway_url").takeIf { it.isNotBlank() },
-            )
+            val signer = loadKey(binding.signingBinding)
+            val receipt = http.post(serverUrl, HeartbeatHttp.VERIFY_BINDING,
+                JSONObject().put("enrollment_id", binding.device), signer)
+            val uuid = receipt.getString("host_uuid")
+            check(UUID.fromString(uuid).toString() == uuid && (binding.hostUuid == null || binding.hostUuid == uuid) &&
+                receipt.getString("key_id") == signer.keyId &&
+                receipt.getString("management_mode") == binding.mode)
+            ProbeOutcome.Authenticated(gatewayUrl = null)
         } catch (e: HttpError) {
             if (e.code == 401 || e.code == 403) {
                 ProbeOutcome.Rejected(e.code)
             } else {
                 ProbeOutcome.Unreachable("HTTP ${e.code}")
             }
-        } catch (e: Exception) {
-            ProbeOutcome.Unreachable(e.message ?: e.javaClass.simpleName)
+        } catch (_: Exception) {
+            ProbeOutcome.Unreachable("could not verify the enrolled device binding")
         }
     }
-
-    // Split out so tests can pass a map-backed store without an Android Context.
-    private fun prefsFor(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences("fleet_dpc", Context.MODE_PRIVATE)
 }

@@ -84,13 +84,11 @@ class HeartbeatService : Service() {
 
     private fun loop() {
         try {
-            var nextHttp = android.os.SystemClock.elapsedRealtime() + HeartbeatRecovery.initialMillis(Random.nextDouble())
+            val cadence = HeartbeatCadence(android.os.SystemClock.elapsedRealtime(), Random.nextDouble())
             var nextLocal = android.os.SystemClock.elapsedRealtime()
             var retryAt = 0L
-            var nextDrain = Long.MAX_VALUE
             var failures = 0
             var urgent = false
-            var wasHealthy = false
             while (running && !Thread.currentThread().isInterrupted) {
                 if (!Heartbeat.configured(this)) break
 
@@ -101,22 +99,19 @@ class HeartbeatService : Service() {
                     urgent = true
                 }
                 urgent = WakeSignals.take() || urgent
-                val healthy = wakeConnection?.isHealthy() == true
-                if (!wasHealthy && healthy) nextHttp = minOf(nextHttp, now + HeartbeatRecovery.initialMillis(Random.nextDouble()))
-                if (wasHealthy && !healthy) nextHttp = minOf(nextHttp, now + Random.nextLong(1, 5_001))
-                wasHealthy = healthy
+                // Still validate the socket's enrollment scope and lease.
+                wakeConnection?.isHealthy()
                 if (now >= nextLocal) {
                     urgent = runCatching { Heartbeat.localChanges(this) }.getOrDefault(false) || urgent
                     nextLocal = android.os.SystemClock.elapsedRealtime() + 5_000
                 }
                 now = android.os.SystemClock.elapsedRealtime()
-                if (now < retryAt || (!urgent && now < minOf(nextHttp, nextDrain))) {
-                    val networkDue = if (now < retryAt) retryAt else minOf(nextHttp, nextDrain)
+                if (now < retryAt || (!urgent && now < cadence.due)) {
+                    val networkDue = if (now < retryAt) retryAt else cadence.due
                     WakeSignals.await((minOf(networkDue, nextLocal) - now).coerceAtLeast(1))
                     continue
                 }
                 urgent = false
-                nextDrain = Long.MAX_VALUE
 
                 val executed = try {
                     Heartbeat.runCycles(this)
@@ -126,7 +121,7 @@ class HeartbeatService : Service() {
                     // unexpected. Ending the loop over one bad cycle would leave a
                     // device that looks fine on the dashboard and silently receives
                     // nothing, with no error to explain it.
-                    Log.e(TAG, "heartbeat cycle failed; continuing", error)
+                    Log.e(TAG, "heartbeat cycle failed (${error.javaClass.simpleName}); continuing")
                     0
                 }
 
@@ -145,13 +140,11 @@ class HeartbeatService : Service() {
                 now = android.os.SystemClock.elapsedRealtime()
                 if (!Heartbeat.lastAttemptSucceeded) {
                     retryAt = now + HeartbeatRecovery.retryMillis(failures++, Random.nextDouble())
-                    nextDrain = retryAt
+                    urgent = true // retry even when a wake fetch preceded the periodic deadline
                 } else {
                     failures = 0
                     retryAt = 0
-                    nextHttp = if (healthy) WakeTiming.nextPeriodicMillis(nextHttp, now, Random.nextDouble())
-                        else now + jitteredDelayMillis(minOf(5, DpcConfig.heartbeatIntervalSeconds(this)).toLong(), Random.nextDouble())
-                    if (executed > 0) nextDrain = now + jitteredDelayMillis(DRAIN_AFTER_COMMAND_SECONDS, Random.nextDouble())
+                    cadence.succeeded(now, executed > 0, Random.nextDouble(), Random.nextDouble())
                 }
             }
         } catch (error: InterruptedException) {
@@ -304,48 +297,5 @@ class HeartbeatService : Service() {
         /** Kept so callers that predate [Heartbeat] keep compiling. */
         const val EXTRA_HTTP_CODE = Heartbeat.EXTRA_HTTP_CODE
 
-        /** Seconds to wait before reporting again after a cycle executed commands. */
-        private const val DRAIN_AFTER_COMMAND_SECONDS = 2L
     }
 }
-
-/**
- * The next wait before reporting again, spread so a fleet does not report in
- * unison.
- *
- * Every enrolled device is armed with the same interval, and a batch
- * configuration update is what makes that visible: hundreds of devices apply the
- * update on their own heartbeats, then all wait the same two seconds, and all
- * arrive at the newly configured server together. The server survives the
- * requests; what it cannot do is tell a synchronised fleet from a synchronised
- * fault, and the burst is the device-side half of a reconnect storm.
- *
- * The spread is only ever added, never subtracted. An interval is a promise about
- * how often a device reports, and reporting *sooner* than asked is what turns a
- * fleet into a flood. A fifth longer is well inside what the server already
- * tolerates -- it calls a device silent only after six missed cycles, with a five
- * minute floor -- and it is enough to break a lockstep.
- *
- * @param baseSeconds the interval the device would otherwise use.
- * @param jitter sampled per wait from `0.0..1.0`. Injected rather than drawn
- *   inside so the bounds can be asserted, which a random number does not allow.
- */
-internal fun jitteredDelayMillis(baseSeconds: Long, jitter: Double): Long {
-    if (baseSeconds <= 0L) return 0L
-    val base = baseSeconds * 1000L
-    val spread = maxOf((base * MAX_HEARTBEAT_JITTER).toLong(), MIN_JITTER_MILLIS)
-    return base + (spread * jitter.coerceIn(0.0, 1.0)).toLong()
-}
-
-/** Largest fraction of a wait that may be added to break synchronisation. */
-internal const val MAX_HEARTBEAT_JITTER = 0.2
-
-/**
- * Floor on the spread, in milliseconds.
- *
- * A fifth of the two-second post-command drain is 400ms, which is not enough to
- * separate a large fleet from itself. The floor is applied to the spread before
- * the jitter fraction, so short waits get a usable spread without inflating a
- * long wait's.
- */
-private const val MIN_JITTER_MILLIS = 1_000L

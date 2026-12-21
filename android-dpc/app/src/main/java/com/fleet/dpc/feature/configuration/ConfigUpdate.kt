@@ -68,6 +68,7 @@ object ConfigUpdate {
         val iat: Long,
         val exp: Long,
         val nonce: String,
+        val deviceIdentifier: String?,
     )
     // ---------------------------------------------------------------------
     // base64url (no padding)
@@ -225,7 +226,7 @@ object ConfigUpdate {
             throw ValidationException("this configuration was issued for a different device")
         }
 
-        return Validated(serverUrl, gatewayUrl, org, iat, exp, nonce)
+        return Validated(serverUrl, gatewayUrl, org, iat, exp, nonce, boundDevice)
     }
 
     private fun verifySignature(keyDer: ByteArray, message: ByteArray, sig: ByteArray) {

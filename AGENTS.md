@@ -114,6 +114,16 @@ Run long builds and tests as [detached WSL jobs](README.md#detached-validation-j
 
 Stop edits and confirm tool children with write access have stopped before releasing the lock. Record any continuing detached validation job and its private receipt location or job ID. The next agent re-reads owner decisions, compares the checkpoint with Git and the worktree, and checks for active writers and jobs. If evidence disagrees, preserve all changes and resolve the discrepancy before writing. Never reset, clean, stash or apply a snapshot merely to make the handoff clean. Review existing artifacts with read-only commands before resuming or rerunning a job.
 
+### Physical-device and historical-parity requirements
+
+For every applicable work package, inspect the actual historical implementation in `fleet-old-resourse/` at the selected source revision and relevant patches before changing behavior. Compare routes, payloads, database mappings, Dashboard controls, device contracts and tests with the running candidate. Preserve historical functionality within the approved isolated architecture; do not invent replacement workflows, fabricated inventory values or new requirements.
+
+The dedicated OnePlus OPD2415 tablet (ADB `65ef32ec`) is the physical test device for development. Mobile MCP, ADB and scrcpy are development-only tools. Routine UI, app, configuration, debugging, Logcat and end-to-end acceptance operations are authorized without repeated approval. Factory reset, bootloader or OS modification, unauthorized APK replacement, and credential-bearing tunnel tests still require their separate conditions. Use the physical device for applicable acceptance; use synthetic devices only for concurrency, negative, scale or unsafe-to-reproduce cases. Verify tunnel capture and sensitive logging settings before transmitting credentials.
+
+Build and run the actual WSL candidate for applicable acceptance. Verify the device through its real workflow and the running Dashboard, correlate the observed result with scoped APIs, database state and redacted logs, and record the result against the tested build. A local Android reading, synthetic request or source comparison does not alone establish physical-device or Dashboard acceptance.
+
+All custom Dashboard features must follow Fleet's native design system. Use the closest native surface as the layout reference; reuse Fleet components, shared SCSS and theme tokens, responsive grids, typography, spacing, status indicators, tooltips and date formatters. Do not copy native styles or create a parallel design system. Verify the result in the running Dashboard at wide and narrow widths in light and dark modes.
+
 ## 8. Phase Control
 
 Work only on the current approved phase in `FLEET_PLATFORM_IMPLEMENTATION_PLAN.md`. Do not skip phase gates. Do not begin feature extraction before Phase 0 inventory and Phase 1 architecture decisions are reviewed.

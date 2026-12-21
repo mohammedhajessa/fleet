@@ -31,9 +31,13 @@ async function withEnrollment(page, managed, assignment, check) {
     } else {
       await dialog.getByTestId("enroll-qr-code").locator("svg").waitFor();
     }
-    const popupOpened = page.waitForEvent("popup");
-    await dialog.getByRole("link", { name: "Open Fleet DPC enrollment" }).click();
-    popup = await popupOpened;
+    const shared = new URL(await dialog.locator("input[name=enroll-link]").inputValue());
+    assert.equal(shared.origin, new URL(page.url()).origin);
+    assert.equal(shared.pathname, "/enroll");
+    assert.equal(shared.searchParams.get("android_provider"), "fleet_dpc");
+    assert.equal(shared.searchParams.get("fully_managed"), managed ? "true" : null);
+    popup = await page.context().newPage();
+    await popup.goto(shared.href);
     await popup.getByLabel("Employee ID (Assignment-To)").fill(assignment);
     const bootstrap = popup.waitForResponse(response =>
       new URL(response.url()).pathname === `${dpc}/bootstrap`);

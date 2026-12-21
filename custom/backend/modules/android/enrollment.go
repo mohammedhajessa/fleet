@@ -44,10 +44,17 @@ type Response struct {
 type Service struct {
 	DB     *sql.DB
 	Server string
+	Wake   *Wake
+	// ServerURL resolves the operator-configured address. Server is used by
+	// compositions that publish a fixed address (including standalone tests).
+	ServerURL func(context.Context) (string, error)
 	// Ensure must serialize on the reserved UUID and never adopt a caller-supplied ID.
 	Ensure func(context.Context, string, contracts.Host, Inventory) (contracts.Host, error)
 	// Verify checks a unique DPC provider match on the primary, including team and generation.
 	Verify func(context.Context, contracts.Host) error
+	// ProjectInventory refreshes the native Fleet inventory of an already
+	// verified DPC host. Only the embedded Fleet integration supplies it.
+	ProjectInventory func(context.Context, contracts.DPCInventory) error
 }
 
 func assignment(value string) (string, error) {
@@ -71,13 +78,27 @@ func digest(value string) []byte {
 	return sum[:]
 }
 
+func (s Service) serverURL(ctx context.Context) (string, error) {
+	if s.ServerURL != nil {
+		return s.ServerURL(ctx)
+	}
+	if s.Server == "" {
+		return "", contracts.ErrDenied
+	}
+	return s.Server, nil
+}
+
 func (s Service) Enroll(ctx context.Context, r Request) (*Response, error) {
 	value, err := assignment(r.Assignment)
 	if err != nil || !validMode(r.Mode) || r.Token == "" || strings.TrimSpace(r.Device) == "" || len(r.Device) > 255 {
 		return nil, ErrInvalid
 	}
-	if s.DB == nil || s.Ensure == nil || s.Verify == nil || s.Server == "" {
+	if s.DB == nil || s.Ensure == nil || s.Verify == nil {
 		return nil, contracts.ErrDenied
+	}
+	server, err := s.serverURL(ctx)
+	if err != nil {
+		return nil, err
 	}
 	r.Assignment = value
 	token := digest(r.Token)
@@ -109,7 +130,7 @@ func (s Service) Enroll(ctx context.Context, r Request) (*Response, error) {
 	}
 	// A commit with a lost reply cannot be distinguished from a second caller.
 	// Never retrieve or rotate a prior secret here, even on a matching retry.
-	return &Response{Device: r.Device, Secret: secret, Server: s.Server, Mode: r.Mode}, nil
+	return &Response{Device: r.Device, Secret: secret, Server: server, Mode: r.Mode}, nil
 }
 
 func (s Service) reserve(ctx context.Context, op string, token []byte, r Request) (contracts.Host, error) {
@@ -129,9 +150,7 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	if err != nil {
 		return h, err
 	}
-	// Inventory may change during a retry; it is not identity evidence.
-	binding, _ := json.Marshal([]string{r.Device, r.Mode, r.Assignment})
-	fp := digest(string(binding))
+	fp := enrollmentFingerprint(r)
 	var matches bool
 	err = tx.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),generation,COALESCE(host_id,0),
 		state='reserved' AND fingerprint=? AND team_id=? FROM reservations WHERE operation_id=? FOR UPDATE`,
@@ -148,6 +167,24 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	if !available {
 		return h, contracts.ErrDenied
 	}
+	h, err = insertEnrollmentReservation(ctx, tx, op, token, h.Team, r)
+	if err != nil {
+		return h, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE enrollment_tokens SET pending=pending+1 WHERE digest=?`, token); err != nil {
+		return h, err
+	}
+	return h, tx.Commit()
+}
+
+func enrollmentFingerprint(r Request) []byte {
+	// Inventory may change during a retry; it is not identity evidence.
+	binding, _ := json.Marshal([]string{r.Device, r.Mode, r.Assignment})
+	return digest(string(binding))
+}
+
+func insertEnrollmentReservation(ctx context.Context, tx *sql.Tx, op string, token []byte, team uint64, r Request) (contracts.Host, error) {
+	h := contracts.Host{Team: team, Generation: 1}
 	inventory, err := json.Marshal(r.Inventory)
 	if err != nil {
 		return h, ErrInvalid
@@ -157,19 +194,15 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	id[6] = id[6]&0x0f | 0x40
 	id[8] = id[8]&0x3f | 0x80
 	h.UUID = fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
-	h.Generation = 1
 	if _, err = tx.ExecContext(ctx, `INSERT INTO reservations(operation_id,fingerprint,proposed_uuid,team_id)
-		VALUES(?,?,?,?)`, op, fp, id[:], h.Team); err != nil {
+		VALUES(?,?,?,?)`, op, enrollmentFingerprint(r), id[:], h.Team); err != nil {
 		return h, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO enrollment(operation_id,token_digest,device_identifier,
 		assignment_to,management_mode,inventory) VALUES(?,?,?,?,?,?)`, op, token, r.Device, r.Assignment, r.Mode, string(inventory)); err != nil {
 		return h, conflict(err)
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE enrollment_tokens SET pending=pending+1 WHERE digest=?`, token); err != nil {
-		return h, err
-	}
-	return h, tx.Commit()
+	return h, nil
 }
 
 // The database driver lives in the composition root. Do not expose duplicate-key values.
@@ -209,23 +242,31 @@ func (s Service) activate(ctx context.Context, op string, token []byte, h contra
 		return err
 	}
 	defer tx.Rollback()
-	if err = changed(tx.ExecContext(ctx, `UPDATE enrollment_tokens SET pending=pending-1,uses=uses+1
-		WHERE digest=? AND pending>0 AND NOT revoked AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP(6))`, token)); err != nil {
-		return err
-	}
-	if err = changed(tx.ExecContext(ctx, `UPDATE reservations SET host_id=?,state='active'
-		WHERE operation_id=? AND state='reserved' AND generation=? AND proposed_uuid=UUID_TO_BIN(?) AND team_id=?
-		AND (host_id IS NULL OR host_id=?)`, h.ID, op, h.Generation, h.UUID, h.Team, h.ID)); err != nil {
+	if err = activateEnrollmentReservation(ctx, tx, op, token, h); err != nil {
 		return err
 	}
 	if err = changed(tx.ExecContext(ctx, `UPDATE enrollment SET secret_digest=? WHERE operation_id=?
 		AND token_digest=? AND NOT released AND secret_digest IS NULL`, hash, op, token)); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO outbox(event_id,operation_id,generation) VALUES(?,?,?)`, op, op, h.Generation); err != nil {
+	return tx.Commit()
+}
+
+func activateEnrollmentReservation(ctx context.Context, tx *sql.Tx, op string, token []byte, h contracts.Host) error {
+	if err := changed(tx.ExecContext(ctx, `UPDATE enrollment_tokens SET pending=pending-1,uses=uses+1
+		WHERE digest=? AND team_id=? AND pending>0 AND NOT revoked AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP(6))`,
+		token, h.Team)); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := changed(tx.ExecContext(ctx, `UPDATE reservations r JOIN enrollment e USING(operation_id)
+		SET r.host_id=?,r.state='active'
+		WHERE r.operation_id=? AND r.state='reserved' AND r.generation=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=?
+		AND (r.host_id IS NULL OR r.host_id=?) AND e.token_digest=? AND NOT e.released AND e.secret_digest IS NULL`,
+		h.ID, op, h.Generation, h.UUID, h.Team, h.ID, token)); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO outbox(event_id,operation_id,generation) VALUES(?,?,?)`, op, op, h.Generation)
+	return err
 }
 
 // Deleted is an internal reconciliation input after confirmed primary deletion,

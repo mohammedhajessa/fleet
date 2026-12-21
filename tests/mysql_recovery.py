@@ -10,7 +10,12 @@ import time
 IMAGE = "mysql@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00"
 SQL = Path(__file__).resolve().parents[1] / "custom/database"
 STEPS = [SQL / name for name in ("001_reservations.sql", "002_outbox.sql",
-                                "003_enrollment_tokens.sql", "004_enrollment.sql")]
+                                  "003_enrollment_tokens.sql", "004_enrollment.sql",
+                                  "005_device_reports.sql", "006_device_commands.sql",
+                                  "007_device_signing_keys.sql", "008_device_request_replays.sql",
+                                  "009_device_key_activations.sql", "010_device_key_recoveries.sql",
+                                   "011_device_command_wakes.sql", "012_device_key_rotations.sql")]
+RUNTIME_TABLES = [step.stem.split("_", 1)[1] for step in STEPS]
 
 
 def check(condition, message):
@@ -87,15 +92,22 @@ class Fixture:
             self.custom(f"INSERT INTO platform VALUES ({i+1},'{expected[i].split()[1]}')")
 
     def grant_runtime(self):
-        for table in ("reservations", "outbox", "enrollment_tokens", "enrollment"):
-            self.run(f"GRANT SELECT, INSERT, UPDATE ON fleet_custom.{table} TO app@localhost")
+        for table, grant in self.runtime_grants().items():
+            self.run(f"GRANT {grant} ON fleet_custom.{table} TO app@localhost")
 
     def verify_runtime(self):
         grants = self.run("SHOW GRANTS", "app").splitlines()
         expected = {"GRANT USAGE ON *.* TO `app`@`localhost`"}
-        for table in ("reservations", "outbox", "enrollment_tokens", "enrollment"):
-            expected.add(f"GRANT SELECT, INSERT, UPDATE ON `fleet_custom`.`{table}` TO `app`@`localhost`")
+        for table, grant in self.runtime_grants().items():
+            expected.add(f"GRANT {grant} ON `fleet_custom`.`{table}` TO `app`@`localhost`")
         check(set(grants) == expected, "privilege drift")
+
+    @staticmethod
+    def runtime_grants():
+        return {table: ("SELECT, INSERT, UPDATE, DELETE" if table == "device_command_wakes"
+                        else "SELECT, INSERT, DELETE" if table == "device_request_replays"
+                        else "SELECT, INSERT, UPDATE")
+                for table in RUNTIME_TABLES}
 
 
 def rejects(action, reason):

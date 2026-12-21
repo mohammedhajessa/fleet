@@ -26,6 +26,9 @@ func (a *HostAuthority) reconcile(ctx context.Context, svc custom.Service, logge
 		case <-ticker.C:
 			pass, cancel := context.WithTimeout(ctx, 4*time.Second)
 			last, err := a.reconcileBatch(pass, svc, after)
+			if purgeErr := svc.PurgeDeviceReplays(pass); purgeErr != nil && ctx.Err() == nil {
+				logger.WarnContext(ctx, "DPC request replay cleanup deferred")
+			}
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.WarnContext(ctx, "DPC deletion reconciliation deferred")

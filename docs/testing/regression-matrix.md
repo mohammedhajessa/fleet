@@ -25,11 +25,20 @@ All cases are planned. Use the same clean v4.96.0 and candidate fixtures for nat
 
 ## Mandatory variants and evidence
 
+For each Phase 4 slice, inventory the historical controls and workflows from the
+selected source, patches, and client contract before changing the Dashboard.
+Compare the running candidate's navigation, fields, actions, results and
+negative cases with that inventory. Record scope exclusions explicitly and
+carry them to the owning slice. A substitute control or a source-only
+comparison does not establish historical parity.
+
 For every applicable row, run a permitted case and a denied case with a wrong team, expired credential, disallowed tier or invalid input. Repeat after timeout, concurrent duplicate and injected failure, then recover with and without process restart. Expect no unauthorized disclosure or state change, no extra committed effect and a consistent result or explicit quarantine. For read-only views require stable scope and ordering. For tooling repeat from clean inputs and reject drift. Record response status, normalized payload, state delta, audit correlation and resource cleanup. Redact secrets and personal data.
 
 Use Go unit, race and integration fixtures, frontend component and asset tests, MySQL recovery snapshots and physical v151 trials as appropriate. Reuse assertions such as P14 TestTransitionBindsTheSessionUUIDIntoTheWhereClause, P16 TestReconcileReclaimsAStaleConnectingSession, P25 TestBrowserAppEvidenceRequiresActualDPMReadback, P29 TestFourPolicyReadbackContract and P50 TestAndroidMonitoringHostDataPreservesUnknownAndFalse. Compare with native TestReconcileAndroidApps and TestBatchAndroidApps. Report fixture provenance, commit/tree, environment, expected versus actual outcome and reviewer. Require every applicable assertion to pass. Document historical results separately from new runs.
 
 Missing fixtures include a sanitized representative journal and matched backup, authorized role and license combinations, real signed-device exchanges across supported OEMs and management modes, and a reference workload. Data owner sets retention and recovery objectives. Security approves lease and revocation limits. Platform owner approves latency, error, resource and drain thresholds before tests. Unset thresholds block acceptance.
+
+The P4-04 mixed-traffic fixture is `tests/dpc_mixed_workload_test.go`. In a disposable, pinned Fleet export, compile it beside the Android signature tests and run `TestMixedDPCWorkload` with `FIXTURE_DPC_MIXED_INPUT` pointing to a private fixture manifest. The manifest supplies a trusted CA file, a disposable Fleet operator token, and distinct synthetic host IDs, UUIDs and PKCS#8 keys. The fixture accepts only `https://localhost:19198`; the runner responds to its `stop_gateway` and `start_gateway` phase markers after stopping or starting the disposable private Gateway. The smoke profile uses 3–8 identities and accelerated timing. With `restart_services: true`, it instead emits `DPC_MIXED_RESTART <service> <command UUID>` for Fleet, MySQL and Redis. The runner must verify the command is pending on both sides of each separate restart and confirm with `<service>_restarted`. That case requires persistence across container stop/start for MySQL and Redis. The capacity profile requires the recorded approval reference, 50/200/600 identities, 30–120 minutes of steady work and an `apps_per_device` inventory size. It uses the DPC's 0–60 s startup spread, 60–72 s periodic reporting and 15-minute full reconciliation. It records per-path status, latency and body bytes for full inventory, changed and unchanged inventory deltas, and management traffic. Collect infrastructure counters independently and agree representative inventory and workload limits before treating a capacity run as evidence. Remote support and file transfer quality remain in their own gated tests.
 
 ## Extraction fixture inventory
 

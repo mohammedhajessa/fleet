@@ -6,8 +6,8 @@ import org.json.JSONObject
 /** Assemble the existing heartbeat payload; the coordinator owns when and where it is sent. */
 internal object HeartbeatRequest {
     fun build(
-        deviceId: String,
-        secret: String,
+        deviceId: String?,
+        secret: String?,
         version: String,
         osInfo: () -> JSONObject,
         hardwareInfo: () -> JSONObject,
