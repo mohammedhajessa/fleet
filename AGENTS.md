@@ -99,34 +99,30 @@ For cross-domain tasks, read all relevant skills. Skills do not override the pro
 ## 7. Session Protocol
 
 ### Start
-- Where a repository exists, inspect it read-only with `git --no-optional-locks status`. Do not initialize a missing repository.
-- Read project-control files.
-- Confirm the active phase and approved task.
-- Identify files and systems that may be changed.
-- State the intended plan before broad or risky changes.
 
-### During work
-- Work in small, reviewable steps.
-- Keep upstream source immutable.
-- Use deterministic scripts and pinned versions.
-- Record commands and outputs.
-- Add tests with behavior changes.
-- Stop on unexplained regressions.
-- Do not widen scope.
+Start in the Fleet Platform Git root. Confirm the repository, branch, HEAD, Fleet Gitlink and checked-out Fleet revision with read-only Git commands. Inspect staged and unstaged diffs and list non-ignored untracked paths. Read the records in section 1. Confirm the specific owner decision, task, permitted paths and side effects before a write. If the task or approval is ambiguous, stay read-only and resolve it. A tool approval, old session, work log or Git tag cannot grant project authority.
 
-### End
-Update:
-- `project-control/STATUS.md`
-- `project-control/WORK_LOG.md`
-- `project-control/BLOCKERS.md`
-- `project-control/DECISIONS.md` if a decision was made
+Acquire the WSL writer lock before editing files, the index or Git refs. Use the same lock for linked worktrees and Windows-launched clients. Other sessions may inspect a stable snapshot read-only. Follow the [writer lock and handoff procedure](docs/development/git-workflow.md#writer-lock-and-handoff).
 
-Report:
-- What changed and what did not.
-- Tests and exact outcomes.
-- Whether production was touched.
-- Remaining risks.
-- Exact next task.
+### Checkpoint during work
+
+Update the task entry in `project-control/WORK_LOG.md` after a meaningful change or test, before a long job and before handing off. Record the task ID, decision reference, HEAD, affected paths and staging state, job ID or verified result, open issue and exact next action. Update status, decisions and blockers when their contents change. Use small reviewed commits on the authorized feature branch. Preserve partial work in the existing checkout, including its index, unstaged edits and untracked files.
+
+Run long builds and tests as [detached WSL jobs](README.md#detached-validation-jobs) over immutable inputs. Record a result only when its receipt matches the inputs and expected outputs. Keep credentials, raw logs, keys, private snapshots and sensitive artifacts outside Git, tool transcripts and shared reports. Publish sanitized results and hashes.
+
+### Handoff and recovery
+
+Stop edits and confirm tool children with write access have stopped before releasing the lock. Record any continuing detached validation job and its private receipt location or job ID. The next agent re-reads owner decisions, compares the checkpoint with Git and the worktree, and checks for active writers and jobs. If evidence disagrees, preserve all changes and resolve the discrepancy before writing. Never reset, clean, stash or apply a snapshot merely to make the handoff clean. Review existing artifacts with read-only commands before resuming or rerunning a job.
+
+### Physical-device and historical-parity requirements
+
+For every applicable work package, inspect the actual historical implementation in `fleet-old-resourse/` at the selected source revision and relevant patches before changing behavior. Compare routes, payloads, database mappings, Dashboard controls, device contracts and tests with the running candidate. Preserve historical functionality within the approved isolated architecture; do not invent replacement workflows, fabricated inventory values or new requirements.
+
+The dedicated OnePlus OPD2415 tablet (ADB `65ef32ec`) is the physical test device for development. Mobile MCP, ADB and scrcpy are development-only tools. Routine UI, app, configuration, debugging, Logcat and end-to-end acceptance operations are authorized without repeated approval. Factory reset, bootloader or OS modification, unauthorized APK replacement, and credential-bearing tunnel tests still require their separate conditions. Use the physical device for applicable acceptance; use synthetic devices only for concurrency, negative, scale or unsafe-to-reproduce cases. Verify tunnel capture and sensitive logging settings before transmitting credentials.
+
+Build and run the actual WSL candidate for applicable acceptance. Verify the device through its real workflow and the running Dashboard, correlate the observed result with scoped APIs, database state and redacted logs, and record the result against the tested build. A local Android reading, synthetic request or source comparison does not alone establish physical-device or Dashboard acceptance.
+
+All custom Dashboard features must follow Fleet's native design system. Use the closest native surface as the layout reference; reuse Fleet components, shared SCSS and theme tokens, responsive grids, typography, spacing, status indicators, tooltips and date formatters. Do not copy native styles or create a parallel design system. Verify the result in the running Dashboard at wide and narrow widths in light and dark modes.
 
 ## 8. Phase Control
 
@@ -142,10 +138,6 @@ The owner supports in-process modules in principle. ADR-001 compares the options
 - A separate Custom API process using supported Fleet APIs/contracts.
 
 Use recorded ADR decision states when classifying dependencies. Escalate unresolved decisions in the Gate 3 review.
-
-## 10. Work resumption
-
-Start from `project-control/STATUS.md` and the most recent entry in `WORK_LOG.md`. Do not repeat accepted Phase 0 investigation unless needed to verify a new design claim. Record official sources and historical receipts separately from Phase 1 checks or proposed behavior.
 
 ## Documentation policy
 

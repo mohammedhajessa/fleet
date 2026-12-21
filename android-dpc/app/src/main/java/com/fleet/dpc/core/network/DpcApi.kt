@@ -16,11 +16,18 @@ import org.json.JSONObject
 
 /** HTTP entry points for Fleet enrollment, heartbeat, catalog, and APK retrieval. */
 object DpcApi {
-    private val heartbeatHttp by lazy { HeartbeatHttp() }
+    internal val heartbeatHttp by lazy { HeartbeatHttp() }
 
     fun post(serverUrl: String, path: String, body: JSONObject): JSONObject {
         return request(serverUrl, path, "POST", body)
     }
+
+    internal fun post(
+        serverUrl: String,
+        path: String,
+        body: JSONObject,
+        signer: DeviceRequestSigner?,
+    ): JSONObject = heartbeatHttp.post(serverUrl, path, body, signer)
 
     fun getAuthenticated(
         serverUrl: String,

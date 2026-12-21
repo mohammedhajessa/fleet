@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,10 +17,46 @@ type fake struct {
 	matches []fleet.Target
 }
 
+func TestEnrollmentBoundary(t *testing.T) {
+	host := contracts.Host{ID: 5, UUID: "fixture", Team: 3, Generation: 1}
+	f := &fake{matches: []fleet.Target{{Host: host, Provider: fleet.DPC}}}
+	a, err := New(contracts.Config{Origin: "https://fixture.invalid", RequestTimeout: time.Second}, Dependencies{f, f, f, f, f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/fleet/android_enterprise/enrollment_token", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(418) })
+	deny := func(*http.Request, string) (uint64, error) { return 0, contracts.ErrDenied }
+	operator := func(*http.Request, uint64) (contracts.Identity, contracts.Host, error) {
+		return contracts.Identity{Kind: contracts.Operator, Subject: "fixture", Team: 4}, host, nil
+	}
+	if err = a.RegisterEnrollment(t.Context(), mux, new(sql.DB), []byte("fixture"), deny, operator); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path, body string
+		code               int
+	}{
+		{"GET", "android_enterprise/enrollment_token", "", 418},
+		{"POST", "android_dpc/bootstrap", `{"enroll_secret":"invalid","management_mode":"profile_owner","idp_session_id":"forged"}`, 401},
+		{"PUT", "android_dpc/devices/5/assignment", `{"assignment_to":"wrong team"}`, 401},
+		{"POST", "android_dpc/enroll/extra", "", 404},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(tc.method, "/api/v1/fleet/"+tc.path, strings.NewReader(tc.body)))
+		if w.Code != tc.code {
+			t.Fatalf("%s: %d", tc.path, w.Code)
+		}
+	}
+	if err = a.RegisterEnrollment(t.Context(), mux, new(sql.DB), []byte("fixture"), deny, operator); err == nil {
+		t.Fatal("duplicate mount")
+	}
+}
+
 func (f *fake) Resolve(ctx context.Context, id uint64) ([]fleet.Target, error) {
 	return f.matches, ctx.Err()
 }
-func (f *fake) Ensure(context.Context, string, string) (contracts.Host, error) {
+func (f *fake) Ensure(context.Context, string, contracts.Host, contracts.EnrollmentInventory) (contracts.Host, error) {
 	panic("unexpected write")
 }
 func (f *fake) List(context.Context, contracts.Identity, fleet.Scope) ([]fleet.Target, uint, error) {

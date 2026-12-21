@@ -1,0 +1,56 @@
+//go:build fleetembedded
+
+package fleet
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+
+	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
+)
+
+// MountDPCWake sends the two historical non-API paths through Fleet's setup-gated
+// API handler. The outer Fleet mux strips its URL prefix before calling root.
+func MountDPCWake(root *http.ServeMux, api http.Handler, prefix string) {
+	api = restoreDPCPathPrefix(api, prefix)
+	root.Handle(custom.WakeRegisterPath, api)
+	root.Handle(custom.WakePath, api)
+}
+
+func restoreDPCPathPrefix(next http.Handler, prefix string) http.Handler {
+	prefix = strings.TrimRight(prefix, "/")
+	if prefix == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// RFC 9421 verification must see the path the device signed.
+		request := r.Clone(r.Context())
+		request.URL.Path = prefix + r.URL.Path
+		if r.URL.RawPath != "" {
+			request.URL.RawPath = prefix + r.URL.RawPath
+		}
+		next.ServeHTTP(w, request)
+	})
+}
+
+func configuredWake() (*custom.Wake, error) {
+	address := os.Getenv("FLEET_WAKE_GATEWAY_URL")
+	if address == "" {
+		return nil, nil
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	if path := os.Getenv("FLEET_WAKE_GATEWAY_CA"); path != "" {
+		pem, err := os.ReadFile(path)
+		roots := x509.NewCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(pem) {
+			return nil, errors.New("invalid private Wake Gateway trust anchor")
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
+	return custom.NewWake(address, os.Getenv("FLEET_WAKE_GATEWAY_TOKEN"), transport)
+}

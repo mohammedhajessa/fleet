@@ -4,16 +4,20 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.fleet.dpc.BuildConfig
+import com.fleet.dpc.core.network.AndroidDeviceRequestKey
 import com.fleet.dpc.core.network.DpcApi
+import com.fleet.dpc.core.network.HeartbeatHttp
 import com.fleet.dpc.core.network.HttpError
 import com.fleet.dpc.core.persistence.DpcConfig
 import com.fleet.dpc.feature.commands.CommandExecutor
 import com.fleet.dpc.feature.devicepolicy.OwnerUserRestrictions
 import com.fleet.dpc.feature.enrollment.EnrollmentWorker
+import com.fleet.dpc.feature.enrollment.RoutineKeyRotation
 import com.fleet.dpc.feature.heartbeat.HeartbeatRequest
 import com.fleet.dpc.feature.notifications.NotificationMonitor
 import com.fleet.dpc.feature.notifications.applyNotificationAcks
 import com.fleet.dpc.feature.notifications.buildNotificationBatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +34,9 @@ object Heartbeat {
 
     private const val TAG = "FleetDpc"
     private val inventoryReporter = InventoryDeltaReporter(initialPhase = kotlin.random.Random.nextDouble())
+    private val rotationHttp by lazy {
+        HeartbeatHttp(HeartbeatHttp().client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build())
+    }
 
     /** Whether the most recent [runOnce] call reached successful result handling. */
     @Volatile
@@ -46,11 +53,19 @@ object Heartbeat {
             .put("app_inventory", EnrollmentWorker.buildAppInventory(context)))
     }
 
-    /** True when the server address, device identifier and secret are all present. */
+    /** True when the saved server and device identity have a configured authentication mode. */
     fun configured(context: Context): Boolean =
         DpcConfig.serverUrl(context) != null &&
             DpcConfig.deviceIdentifier(context) != null &&
-            DpcConfig.secret(context) != null
+            (DpcConfig.requestSigningBinding(context) != null || DpcConfig.secret(context) != null)
+
+    @Synchronized
+    internal fun rotateReportingKey(context: Context) {
+        val binding = checkNotNull(DpcConfig.endpointBinding(context)) { "No confirmed reporting key" }
+        RoutineKeyRotation(DpcConfig.keyRotationStore(context, binding),
+            AndroidDeviceRequestKey::open, AndroidDeviceRequestKey::load, rotationHttp).rotate(binding)
+        WakeSignals.request()
+    }
 
     /**
      * Runs up to [maxCycles] heartbeat cycles while enrolled. Stops early after
@@ -80,23 +95,30 @@ object Heartbeat {
     @Synchronized
     fun runOnce(context: Context): Int {
         lastAttemptSucceeded = false
-        val serverUrl = DpcConfig.serverUrl(context)
-        val deviceId = DpcConfig.deviceIdentifier(context)
-        val secret = DpcConfig.secret(context)
-        if (serverUrl == null || deviceId == null || secret == null) return 0
+        if (DpcConfig.keyRecoveryInProgress(context)) return 0
+        val deviceId = DpcConfig.deviceIdentifier(context) ?: return 0
 
         // Local owner policy must stay enforced even while Fleet is unreachable.
         OwnerUserRestrictions.enforce(context)
-        // Runs before networking: expiry/recovery must also work while offline.
         com.fleet.dpc.feature.devicepolicy.AndroidKiosk.recover(context)
 
+        if (DpcConfig.rotationNeedsResume(context) && runCatching { rotateReportingKey(context) }.isFailure) {
+            DpcConfig.recordHeartbeatFailure(context, "Reporting key rotation is pending")
+            return 0
+        }
+        val serverUrl = DpcConfig.serverUrl(context) ?: return 0
+        val signingBinding = DpcConfig.requestSigningBinding(context)
+        val secret = if (signingBinding == null) DpcConfig.secret(context) ?: return 0 else null
+        val wireDeviceId = if (signingBinding == null) deviceId else null
+
         try {
+            val signer = signingBinding?.let(AndroidDeviceRequestKey::load)
             // The watchdog can run a cycle while the foreground timer is
             // suppressed. Recover local schedule state before any network wait.
             runCatching { com.fleet.dpc.feature.configuration.ProfileScheduleRuntime.tick(context) }
                 .onFailure { Log.w(TAG, "Local schedule recovery unavailable (${it.javaClass.simpleName})") }
             val body = HeartbeatRequest.build(
-                deviceId, secret, BuildConfig.VERSION_NAME,
+                wireDeviceId, secret, BuildConfig.VERSION_NAME,
                 osInfo = { EnrollmentWorker.buildOsInfo(context) },
                 hardwareInfo = { EnrollmentWorker.buildHardwareInfo(context) },
                 appInventory = { EnrollmentWorker.buildAppInventory(context) },
@@ -108,15 +130,18 @@ object Heartbeat {
                 readBackProfileChecksum = CommandExecutor.reportedReadBackPolicyChecksum(context),
             )
             val prepared = inventoryReporter.prepare(
-                InventoryDeltaReporter.identity(serverUrl, deviceId, secret), body, android.os.SystemClock.elapsedRealtime(),
+                InventoryDeltaReporter.identity(serverUrl, deviceId, signingBinding ?: checkNotNull(secret)),
+                body, android.os.SystemClock.elapsedRealtime(),
             )
             val scheduleNonce = java.util.UUID.randomUUID().toString().replace("-", "")
             prepared.body.put("profile_schedule_protocol", 1).put("profile_schedule_nonce", scheduleNonce)
+            if (DpcConfig.keyRecoveryInProgress(context)) return 0
             val scheduleStarted = android.os.SystemClock.elapsedRealtime()
-            val resp = DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/heartbeat", prepared.body)
+            val resp = DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/heartbeat", prepared.body, signer)
             val scheduleReceived = android.os.SystemClock.elapsedRealtime()
-            if (!DpcConfig.isEnrolled(context) || DpcConfig.serverUrl(context) != serverUrl ||
-                DpcConfig.deviceIdentifier(context) != deviceId || DpcConfig.secret(context) != secret) return 0
+            if (DpcConfig.keyRecoveryInProgress(context) || !DpcConfig.isEnrolled(context) || DpcConfig.serverUrl(context) != serverUrl ||
+                DpcConfig.deviceIdentifier(context) != deviceId ||
+                DpcConfig.requestSigningBinding(context) != signingBinding || DpcConfig.secret(context) != secret) return 0
             runCatching {
                 com.fleet.dpc.feature.configuration.ProfileScheduleRuntime.receive(context, resp, scheduleNonce, scheduleStarted, scheduleReceived)
             }.onFailure {
@@ -163,9 +188,9 @@ object Heartbeat {
             // partial command failures and explicit inventory/refetch requests.
             if ((commands?.length() ?: 0) > 0) inventoryReporter.forceNextFull()
             return reportResults(
-                commands, fileResults, deviceId, secret,
+                commands, fileResults, wireDeviceId, secret,
                 executeCommands = { CommandExecutor.execute(context, it) },
-                postResults = { DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/results", it) },
+                postResults = { DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/results", it, signer) },
                 onAcknowledgedWipe = { CommandExecutor.scheduleWipe(context) },
                 pendingCommandResults = {
                     runCatching { appOutbox?.results() ?: JSONArray() }.getOrElse {
@@ -188,8 +213,9 @@ object Heartbeat {
             Log.w(TAG, "heartbeat HTTP ${e.code}; identity retained, reporting will retry")
             DpcConfig.recordHeartbeatFailure(context, "Fleet replied HTTP ${e.code}")
         } catch (e: Exception) {
-            Log.w(TAG, "heartbeat failed", e)
-            DpcConfig.recordHeartbeatFailure(context, describe(e))
+            val reason = describe(e)
+            Log.w(TAG, "heartbeat failed: $reason")
+            DpcConfig.recordHeartbeatFailure(context, reason)
         }
         return 0
     }
@@ -202,8 +228,8 @@ object Heartbeat {
     internal fun reportResults(
         commands: JSONArray?,
         fileResults: JSONArray,
-        deviceId: String,
-        secret: String,
+        deviceId: String?,
+        secret: String?,
         executeCommands: (JSONArray) -> JSONObject,
         postResults: (JSONObject) -> Unit,
         onAcknowledgedWipe: () -> Unit,

@@ -12,11 +12,13 @@ import android.os.Environment
 import android.provider.Settings
 import android.util.Log
 import com.fleet.dpc.BuildConfig
+import com.fleet.dpc.core.network.AndroidDeviceRequestKey
 import com.fleet.dpc.core.network.DpcApi
 import com.fleet.dpc.core.network.HttpError
 import com.fleet.dpc.core.network.isCertificateDateFailure
 import com.fleet.dpc.core.network.serverTimeSkewMinutes
 import com.fleet.dpc.core.persistence.DpcConfig
+import com.fleet.dpc.core.persistence.TrustedEnrollmentState
 import com.fleet.dpc.feature.devicepolicy.FleetDeviceAdminReceiver
 import com.fleet.dpc.feature.devicepolicy.OwnerUserRestrictions
 import com.fleet.dpc.feature.devicepolicy.PasswordPolicy
@@ -59,6 +61,10 @@ object EnrollmentWorker {
         callback: (success: Boolean, detail: String) -> Unit,
     ) {
         executor.execute {
+            if (DpcConfig.hasPendingTrustedEnrollment(context)) {
+                callback(false, "Approved key enrollment is pending")
+                return@execute
+            }
             // Check clock skew before enrollment. A device clock outside a Fleet
             // TLS certificate's validity period can otherwise look like a generic
             // connection failure. This can happen if automatic time was never enabled.
@@ -106,57 +112,7 @@ object EnrollmentWorker {
                     return@execute
                 }
                 DpcConfig.storeCredentials(context, server, mode, deviceId, secret)
-                OwnerUserRestrictions.enforce(context)
-
-                // Arm the heartbeat here, at the moment the credentials exist,
-                // rather than leaving it to the caller's success callback.
-                //
-                // Fleet has already enrolled this device by the time the line above
-                // returns: the host row and its device row exist and the dashboard
-                // shows a connected host. If anything between here and
-                // callback(true) throws, the caller reports failure and never arms
-                // the alarm, leaving the device permanently silent -- enrolled in
-                // Fleet, reporting nothing, with every queued command stuck in
-                // "pending" indefinitely. Nothing revives it except a human opening
-                // the app.
-                HeartbeatScheduler.startReporting(context)
-
-                // Fleet has just accepted an authenticated request from this
-                // device, which is the same proof of life a heartbeat gives, so it
-                // counts. Recording it here is what stops the app telling a device
-                // that it "has never reported" during the seconds before its first
-                // heartbeat lands -- a message that is both alarming and untrue
-                // immediately after a successful enrollment.
-                DpcConfig.recordHeartbeatSuccess(context)
-
-                // The reset-password token is created here, once, and kept for
-                // the life of the enrollment. Enrolling is the right moment
-                // because it is the one point at which the DPC is certain to be
-                // a device owner, which is what the platform requires before it
-                // will accept a token at all. Doing it later would leave a window
-                // where an administrator could ask for a passcode change on a
-                // device that had never been given the means to make one.
-                //
-                // Deliberately isolated: a token that cannot be created costs the
-                // passcode commands and nothing else. It must never be able to
-                // cost the device its heartbeat.
-                runCatching {
-                    val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                    if (dpm.isDeviceOwnerApp(context.packageName)) {
-                        val state = PasswordToken.ensureProvisioned(
-                            context,
-                            dpm,
-                            adminComponent(context),
-                        )
-                        Log.w(
-                            TAG,
-                            "enrollment: reset token stored=${state.tokenStored} " +
-                                "active=${state.tokenActive} secure=${state.deviceSecure}",
-                        )
-                    }
-                }.onFailure { error ->
-                    Log.w(TAG, "reset-token provisioning failed; heartbeat is unaffected", error)
-                }
+                startEnrolledManagement(context)
                 callback(true, "enrolled $deviceId")
             } catch (e: HttpError) {
                 Log.e(TAG, "enroll failed: server returned HTTP ${e.code}", e)
@@ -216,6 +172,114 @@ object EnrollmentWorker {
                     (detail ?: "unknown error") + " (" + e.javaClass.simpleName + ")",
                 )
             }
+        }
+    }
+
+    private fun startEnrolledManagement(context: Context) {
+        OwnerUserRestrictions.enforce(context)
+        // Start management as soon as the authenticated binding is persisted.
+        HeartbeatScheduler.startReporting(context)
+        DpcConfig.recordHeartbeatSuccess(context)
+        runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            if (dpm.isDeviceOwnerApp(context.packageName)) {
+                val state = PasswordToken.ensureProvisioned(context, dpm, adminComponent(context))
+                Log.w(TAG, "enrollment: reset token stored=${state.tokenStored} active=${state.tokenActive} secure=${state.deviceSecure}")
+            }
+        }.onFailure { error ->
+            Log.w(TAG, "reset-token provisioning failed; heartbeat is unaffected (${error.javaClass.simpleName})")
+        }
+    }
+
+    internal fun prepareTrustedEnrollment(context: Context, server: String, callback: (Result<TrustedEnrollmentState>) -> Unit) {
+        executor.execute {
+            callback(runCatching {
+                val store = DpcConfig.trustedEnrollmentStore(context)
+                val url = server.ifBlank { store.read()?.serverUrl.orEmpty() }
+                trustedEnrollment(context).prepare(url, trustedManagementMode(context))
+            })
+        }
+    }
+
+    internal fun completeTrustedEnrollment(context: Context, grant: String, callback: (Result<TrustedEnrollmentState>) -> Unit) {
+        executor.execute {
+            callback(runCatching {
+                trustedEnrollment(context).complete(grant, trustedManagementMode(context)).also {
+                    startEnrolledManagement(context)
+                }
+            })
+        }
+    }
+
+    internal fun resumeTrustedEnrollment(context: Context, onConfirmed: () -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                if (DpcConfig.trustedEnrollmentStore(context).read()?.hostUuid == null ||
+                    DpcConfig.isEnrolled(context)) null
+                else trustedEnrollment(context).resume(trustedManagementMode(context))
+            }.getOrNull()
+            if (result != null) {
+                startEnrolledManagement(context)
+                onConfirmed()
+            }
+        }
+    }
+
+    private fun trustedEnrollment(context: Context) =
+        TrustedEnrollment(DpcConfig.trustedEnrollmentStore(context), AndroidDeviceRequestKey::open, DpcApi.heartbeatHttp)
+
+    internal fun prepareKeyRecovery(context: Context, callback: (Result<TrustedEnrollmentState>) -> Unit) {
+        executor.execute {
+            callback(runCatching {
+                val mode = keyRecoveryMode(context)
+                val server = checkNotNull(DpcConfig.serverUrl(context))
+                val device = checkNotNull(DpcConfig.deviceIdentifier(context))
+                keyRecovery(context).prepare(server, mode, device)
+            })
+        }
+    }
+
+    internal fun completeKeyRecovery(context: Context, grant: String, callback: (Result<TrustedEnrollmentState>) -> Unit) {
+        executor.execute {
+            callback(runCatching {
+                keyRecovery(context).complete(grant, keyRecoveryMode(context)).also {
+                    HeartbeatScheduler.startReporting(context)
+                }
+            })
+        }
+    }
+
+    internal fun resumeKeyRecovery(context: Context, onConfirmed: () -> Unit) {
+        executor.execute {
+            val recovered = runCatching { keyRecovery(context).resume(keyRecoveryMode(context)) }.getOrNull()
+            if (recovered != null) {
+                HeartbeatScheduler.startReporting(context)
+                onConfirmed()
+            }
+        }
+    }
+
+    private fun keyRecovery(context: Context) =
+        TrustedEnrollment(DpcConfig.keyRecoveryStore(context), AndroidDeviceRequestKey::open, DpcApi.heartbeatHttp)
+
+    private fun keyRecoveryMode(context: Context): String {
+        check(DpcConfig.isEnrolled(context)) { "An existing enrollment is required" }
+        return managedOwnerMode(context).also {
+            check(it == DpcConfig.managementMode(context)) { "Enrollment management mode changed" }
+        }
+    }
+
+    private fun trustedManagementMode(context: Context): String {
+        check(!DpcConfig.isEnrolled(context)) { "This device is already enrolled" }
+        return managedOwnerMode(context)
+    }
+
+    private fun managedOwnerMode(context: Context): String {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        return when {
+            dpm.isDeviceOwnerApp(context.packageName) -> "device_owner"
+            dpm.isProfileOwnerApp(context.packageName) -> "profile_owner"
+            else -> error("Approved key enrollment requires a managed device or profile")
         }
     }
 

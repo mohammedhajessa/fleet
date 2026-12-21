@@ -8,6 +8,12 @@ object DpcConfig {
     const val KEY_SERVER_URL = "server_url"
     const val KEY_DEVICE_ID = "device_identifier"
     const val KEY_SECRET = "secret"
+    private const val KEY_REQUEST_SIGNING_BINDING = "request_signing_binding"
+    private const val KEY_SIGNED_HOST_UUID = "signed_host_uuid"
+    private const val KEY_PENDING_KEY_ROTATION = "pending_key_rotation"
+    private const val KEY_PENDING_TRUSTED_ENROLLMENT = "pending_trusted_enrollment"
+    private const val KEY_PENDING_KEY_RECOVERY = "pending_key_recovery"
+    private const val KEY_KEY_RECOVERY_IN_PROGRESS = "key_recovery_in_progress"
     const val KEY_GATEWAY_URL = "gateway_url"
     const val KEY_MANAGEMENT_MODE = "management_mode"
     const val KEY_ENROLLED = "enrolled"
@@ -69,6 +75,7 @@ object DpcConfig {
      * that has since been decommissioned).
      */
     internal const val KEY_CONFIG_NONCE_PREFIX = "config_nonce_"
+    private const val KEY_CONFIG_COMMAND_RECEIPT = "config_command_receipt"
     internal const val KEY_LAST_CONFIG_IAT = "last_config_iat"
 
     /**
@@ -110,11 +117,128 @@ object DpcConfig {
 
     fun deviceIdentifier(context: Context): String? = prefs(context).getString(KEY_DEVICE_ID, null)
 
-    fun secret(context: Context): String? = prefs(context).getString(KEY_SECRET, null)
+    @Synchronized
+    internal fun requestSigningBinding(context: Context): String? = prefs(context).run {
+        if (contains(KEY_KEY_RECOVERY_IN_PROGRESS)) null else getString(KEY_REQUEST_SIGNING_BINDING, null)
+    }
+
+    @Synchronized
+    fun secret(context: Context): String? = prefs(context).run {
+        if (contains(KEY_REQUEST_SIGNING_BINDING) || contains(KEY_KEY_RECOVERY_IN_PROGRESS)) null else getString(KEY_SECRET, null)
+    }
 
     fun managementMode(context: Context): String? = prefs(context).getString(KEY_MANAGEMENT_MODE, null)
 
+    @Synchronized
     fun isEnrolled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENROLLED, false)
+
+    internal fun hasPendingTrustedEnrollment(context: Context): Boolean = prefs(context).contains(KEY_PENDING_TRUSTED_ENROLLMENT)
+
+    @Synchronized
+    internal fun keyRecoveryInProgress(context: Context): Boolean = prefs(context).contains(KEY_KEY_RECOVERY_IN_PROGRESS)
+
+    internal fun keyRecoveryStore(context: Context): TrustedEnrollmentStore = keyRecoveryStore(prefs(context))
+
+    internal fun keyRecoveryStore(prefs: SharedPreferences): TrustedEnrollmentStore = object : TrustedEnrollmentStore {
+        private fun checkEnrollment(state: TrustedEnrollmentState) {
+            check(prefs.getBoolean(KEY_ENROLLED, false) &&
+                state.recoveryDeviceId != null && prefs.getString(KEY_DEVICE_ID, null) == state.recoveryDeviceId &&
+                prefs.getString(KEY_SERVER_URL, null)?.trimEnd('/') == state.serverUrl &&
+                prefs.getString(KEY_MANAGEMENT_MODE, null) == state.mode) { "Enrollment state changed" }
+        }
+
+        override fun read(): TrustedEnrollmentState? = synchronized(DpcConfig) {
+            prefs.getString(KEY_PENDING_KEY_RECOVERY, null)?.let(TrustedEnrollmentState::decode)?.also(::checkEnrollment)
+        }
+
+        override fun save(expected: TrustedEnrollmentState?, state: TrustedEnrollmentState) {
+            synchronized(DpcConfig) {
+                check(read() == expected) { "Recovery state changed" }
+                checkEnrollment(state)
+                val editor = prefs.edit().putString(KEY_PENDING_KEY_RECOVERY, state.encode())
+                if (state.hostUuid != null) editor.putBoolean(KEY_KEY_RECOVERY_IN_PROGRESS, true)
+                if (!editor.commit()) {
+                    val rollback = prefs.edit().putString(KEY_PENDING_KEY_RECOVERY, expected?.encode())
+                    if (expected?.hostUuid == null) rollback.remove(KEY_KEY_RECOVERY_IN_PROGRESS)
+                    rollback.apply()
+                    error("Could not persist pending recovery")
+                }
+            }
+        }
+
+        override fun confirm(state: TrustedEnrollmentState) {
+            synchronized(DpcConfig) {
+                check(state.hostUuid != null && read() == state && prefs.contains(KEY_KEY_RECOVERY_IN_PROGRESS)) {
+                    "Recovery state changed"
+                }
+                val previousBinding = prefs.getString(KEY_REQUEST_SIGNING_BINDING, null)
+                val previousHost = prefs.getString(KEY_SIGNED_HOST_UUID, null)
+                val previousRotation = prefs.getString(KEY_PENDING_KEY_ROTATION, null)
+                check(previousHost == null || previousHost == state.hostUuid) { "Recovered host binding changed" }
+                // A credential change must not rewrite enrollment, endpoints,
+                // owner settings, installed apps or policy journals.
+                if (!prefs.edit().putString(KEY_REQUEST_SIGNING_BINDING, state.binding)
+                        .putString(KEY_SIGNED_HOST_UUID, state.hostUuid)
+                        .remove(KEY_SECRET).remove(KEY_PENDING_KEY_RECOVERY).remove(KEY_PENDING_KEY_ROTATION)
+                        .remove(KEY_KEY_RECOVERY_IN_PROGRESS).commit()) {
+                    prefs.edit().putString(KEY_REQUEST_SIGNING_BINDING, previousBinding)
+                        .putString(KEY_SIGNED_HOST_UUID, previousHost)
+                        .putString(KEY_PENDING_KEY_ROTATION, previousRotation)
+                        .putString(KEY_PENDING_KEY_RECOVERY, state.encode())
+                        .putBoolean(KEY_KEY_RECOVERY_IN_PROGRESS, true).apply()
+                    error("Could not commit recovered reporting key")
+                }
+            }
+        }
+    }
+
+    internal fun trustedEnrollmentStore(context: Context): TrustedEnrollmentStore {
+        val prefs = prefs(context)
+        return object : TrustedEnrollmentStore {
+            override fun read(): TrustedEnrollmentState? =
+                prefs.getString(KEY_PENDING_TRUSTED_ENROLLMENT, null)?.let(TrustedEnrollmentState::decode)
+
+            override fun save(expected: TrustedEnrollmentState?, state: TrustedEnrollmentState) {
+                synchronized(DpcConfig) {
+                    check(!prefs.getBoolean(KEY_ENROLLED, false) && read() == expected) { "Enrollment state changed" }
+                    if (!prefs.edit().putString(KEY_PENDING_TRUSTED_ENROLLMENT, state.encode()).commit()) {
+                        prefs.edit().putString(KEY_PENDING_TRUSTED_ENROLLMENT, expected?.encode()).apply()
+                        error("Could not persist pending enrollment")
+                    }
+                }
+            }
+
+            override fun confirm(pending: TrustedEnrollmentState) {
+                synchronized(DpcConfig) {
+                    check(!prefs.getBoolean(KEY_ENROLLED, false) && read() == pending) { "Enrollment state changed" }
+                    val hostUuid = checkNotNull(pending.hostUuid)
+                    val saved = prefs.edit()
+                        .putString(KEY_SERVER_URL, pending.serverUrl)
+                        .putString(KEY_DEVICE_ID, hostUuid)
+                        .putString(KEY_MANAGEMENT_MODE, pending.mode)
+                        .putString(KEY_REQUEST_SIGNING_BINDING, pending.binding)
+                        .putString(KEY_SIGNED_HOST_UUID, hostUuid)
+                        .putBoolean(KEY_ENROLLED, true)
+                        .remove(KEY_PENDING_TRUSTED_ENROLLMENT)
+                        .remove(KEY_SECRET)
+                        .remove(KEY_GATEWAY_URL)
+                        .commit()
+                    if (!saved) {
+                        // Failed commits can still change the in-memory view.
+                        // Restore the recovery tuple before reporting failure.
+                        prefs.edit().putString(KEY_PENDING_TRUSTED_ENROLLMENT, pending.encode())
+                            .putBoolean(KEY_ENROLLED, false)
+                            .remove(KEY_REQUEST_SIGNING_BINDING)
+                            .remove(KEY_SIGNED_HOST_UUID)
+                            .remove(KEY_DEVICE_ID)
+                            .remove(KEY_MANAGEMENT_MODE)
+                            .apply()
+                        error("Could not commit trusted enrollment")
+                    }
+                }
+            }
+        }
+    }
 
     // Durable write-ahead undo state for the two application-policy extensions.
     internal fun applicationPolicyJournal(context: Context, field: String): String? =
@@ -205,6 +329,7 @@ object DpcConfig {
         prefs(context).getInt(KEY_DEFAULT_INTERVAL, 15)
             .coerceIn(MIN_SERVER_HEARTBEAT_INTERVAL_SECONDS, 900)
 
+    @Synchronized
     fun storeCredentials(
         context: Context,
         serverUrl: String,
@@ -212,6 +337,7 @@ object DpcConfig {
         deviceIdentifier: String,
         secret: String,
     ) {
+        check(!hasPendingTrustedEnrollment(context)) { "Trusted enrollment is pending" }
         prefs(context).edit()
             .putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
             .putString(KEY_MANAGEMENT_MODE, managementMode)
@@ -245,24 +371,111 @@ object DpcConfig {
         }
     }
 
-    /**
-     * Moves the connection endpoints to a new address, leaving the enrollment
-     * untouched.
-     *
-     * This is the whole point of the signed-configuration path: only the fields
-     * the payload actually carries are written. The device identifier, the secret
-     * and the enrollment flag are not touched here, so the same device keeps
-     * reporting under the same host in Fleet and Device Owner is unaffected. A
-     * null argument means "this field was not in the payload", which is
-     * distinguished from a deliberate clear so a server-only update cannot wipe a
-     * known-good gateway.
-     */
-    fun updateEndpoints(context: Context, serverUrl: String?, gatewayUrl: String?) {
-        val editor = prefs(context).edit()
-        if (serverUrl != null) editor.putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
-        if (gatewayUrl != null) editor.putString(KEY_GATEWAY_URL, gatewayUrl)
-        editor.apply()
+    internal data class EndpointBinding(
+        val server: String,
+        val device: String,
+        val mode: String,
+        val signingBinding: String,
+        val hostUuid: String?,
+    )
+
+    @Synchronized
+    internal fun endpointBinding(prefs: SharedPreferences): EndpointBinding? {
+        if (!prefs.getBoolean(KEY_ENROLLED, false) || prefs.contains(KEY_KEY_RECOVERY_IN_PROGRESS)) return null
+        val server = prefs.getString(KEY_SERVER_URL, null) ?: return null
+        val device = prefs.getString(KEY_DEVICE_ID, null) ?: return null
+        val mode = prefs.getString(KEY_MANAGEMENT_MODE, null) ?: return null
+        val binding = prefs.getString(KEY_REQUEST_SIGNING_BINDING, null) ?: return null
+        return EndpointBinding(server, device, mode, binding, prefs.getString(KEY_SIGNED_HOST_UUID, null))
     }
+
+    internal fun endpointBinding(context: Context): EndpointBinding? = endpointBinding(prefs(context))
+
+    private fun pendingRotation(prefs: SharedPreferences): TrustedEnrollmentState? =
+        prefs.getString(KEY_PENDING_KEY_ROTATION, null)?.let(TrustedEnrollmentState::decode)
+
+    internal fun rotationNeedsResume(context: Context): Boolean = rotationNeedsResume(prefs(context))
+
+    internal fun rotationNeedsResume(prefs: SharedPreferences): Boolean = pendingRotation(prefs)?.hostUuid != null
+
+    internal fun keyRotationStore(context: Context, binding: EndpointBinding): TrustedEnrollmentStore =
+        keyRotationStore(prefs(context), binding)
+
+    internal fun keyRotationStore(prefs: SharedPreferences, binding: EndpointBinding): TrustedEnrollmentStore =
+        object : TrustedEnrollmentStore {
+            override fun read(): TrustedEnrollmentState? = synchronized(DpcConfig) {
+                check(endpointBinding(prefs) == binding) { "Enrollment or reporting key changed" }
+                pendingRotation(prefs)
+            }
+
+            override fun save(expected: TrustedEnrollmentState?, state: TrustedEnrollmentState) {
+                synchronized(DpcConfig) {
+                    check(read() == expected && state.recoveryDeviceId == binding.device && state.mode == binding.mode &&
+                        state.serverUrl == binding.server.trimEnd('/')) { "Rotation state changed" }
+                    if (!prefs.edit().putString(KEY_PENDING_KEY_ROTATION, state.encode()).commit()) {
+                        prefs.edit().putString(KEY_PENDING_KEY_ROTATION, expected?.encode()).apply()
+                        error("Could not save reporting key rotation")
+                    }
+                }
+            }
+
+            override fun confirm(state: TrustedEnrollmentState) {
+                synchronized(DpcConfig) {
+                    check(read() == state && state.hostUuid != null &&
+                        (binding.hostUuid == null || binding.hostUuid == state.hostUuid)) { "Rotation binding changed" }
+                    if (!prefs.edit().putString(KEY_REQUEST_SIGNING_BINDING, state.binding)
+                            .putString(KEY_SIGNED_HOST_UUID, state.hostUuid).remove(KEY_PENDING_KEY_ROTATION).commit()) {
+                        prefs.edit().putString(KEY_REQUEST_SIGNING_BINDING, binding.signingBinding)
+                            .putString(KEY_SIGNED_HOST_UUID, binding.hostUuid)
+                            .putString(KEY_PENDING_KEY_ROTATION, state.encode()).apply()
+                        error("Could not commit rotated reporting key")
+                    }
+                }
+            }
+        }
+
+    @Synchronized
+    internal fun commitEndpointUpdate(
+        prefs: SharedPreferences,
+        binding: EndpointBinding,
+        serverUrl: String?,
+        gatewayUrl: String?,
+        nonce: String,
+        iat: Long,
+        expiresAt: Long,
+        commandReceipt: String? = null,
+    ): Boolean {
+        if (endpointBinding(prefs) != binding || pendingRotation(prefs)?.hostUuid != null ||
+            expiresAt <= System.currentTimeMillis() / 1000L ||
+            iat <= lastAppliedConfigIat(prefs) || nonce in appliedConfigNonces(prefs)
+        ) return false
+        val previous = prefs.all.filterKeys {
+            it == KEY_SERVER_URL || it == KEY_GATEWAY_URL || it == KEY_LAST_CONFIG_IAT || it == KEY_CONFIG_COMMAND_RECEIPT ||
+                it.startsWith(KEY_CONFIG_NONCE_PREFIX)
+        }
+        val editor = prefs.edit()
+        if (serverUrl != null) editor.putString(KEY_SERVER_URL, serverUrl)
+        if (gatewayUrl != null) editor.putString(KEY_GATEWAY_URL, gatewayUrl)
+        if (commandReceipt != null) editor.putString(KEY_CONFIG_COMMAND_RECEIPT, commandReceipt)
+        recordConfigApplied(prefs, editor, nonce, iat)
+        if (editor.commit()) return true
+
+        // A failed disk write can still change SharedPreferences' in-memory view.
+        val rollback = prefs.edit().remove(KEY_GATEWAY_URL).remove(KEY_LAST_CONFIG_IAT)
+            .remove(KEY_CONFIG_NONCE_PREFIX + nonce).remove(KEY_CONFIG_COMMAND_RECEIPT)
+        for ((key, value) in previous) {
+            when (value) {
+                is String -> rollback.putString(key, value)
+                is Long -> rollback.putLong(key, value)
+                is Boolean -> rollback.putBoolean(key, value)
+            }
+        }
+        rollback.apply()
+        return false
+    }
+
+    internal fun configCommandAcknowledged(prefs: SharedPreferences, receipt: String): Boolean =
+        prefs.getString(KEY_CONFIG_COMMAND_RECEIPT, null) == receipt
 
     /** Nonces already applied by a signed configuration update. */
     internal fun appliedConfigNonces(prefs: SharedPreferences): Set<String> =
@@ -285,6 +498,11 @@ object DpcConfig {
      */
     internal fun recordConfigApplied(prefs: SharedPreferences, nonce: String, iat: Long) {
         val editor = prefs.edit()
+        recordConfigApplied(prefs, editor, nonce, iat)
+        editor.apply()
+    }
+
+    private fun recordConfigApplied(prefs: SharedPreferences, editor: SharedPreferences.Editor, nonce: String, iat: Long) {
         editor.putBoolean(KEY_CONFIG_NONCE_PREFIX + nonce, true)
         if (iat > lastAppliedConfigIat(prefs)) editor.putLong(KEY_LAST_CONFIG_IAT, iat)
 
@@ -295,7 +513,6 @@ object DpcConfig {
             // is what ultimately bounds a replay.
             existing.take(existing.size - MAX_CONFIG_NONCES + 1).forEach { editor.remove(it) }
         }
-        editor.apply()
     }
 
     fun storeInstalledPackage(context: Context, catalogPackageName: String, installedPackageName: String) {
@@ -423,6 +640,7 @@ object DpcConfig {
      * [clearEnrollment], which keeps the server URL so the enrollment form comes
      * back pre-filled.
      */
+    @Synchronized
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
     }
@@ -452,6 +670,7 @@ object DpcConfig {
      * runtime: the decision that matters is which keys survive a reset, and that
      * can be asserted against a plain map-backed implementation on the JVM.
      */
+    @Synchronized
     internal fun clearEnrollment(prefs: SharedPreferences) {
         val serverUrl = prefs.getString(KEY_SERVER_URL, null)
         val lastSuccess = prefs.getLong(KEY_LAST_HEARTBEAT_SUCCESS, 0L)

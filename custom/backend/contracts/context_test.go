@@ -29,6 +29,9 @@ func TestAuthorization(t *testing.T) {
 		grant, ok bool
 	}{
 		{"operator", op, ReadHost, true, true}, {"device", device, ReportInventory, true, true},
+		{"assignment writer", op, WriteAssignment, true, true},
+		{"assignment observer", op, WriteAssignment, false, false},
+		{"assignment device", device, WriteAssignment, true, false},
 		{"wrong actor", device, ReadHost, true, false}, {"no credentials", Identity{}, ReadHost, true, false},
 		{"denied by Fleet", op, ReadHost, false, false}, {"unrecognized", op, "private", true, false},
 		{"wrong team", Identity{Kind: Operator, Subject: "private", Team: 4}, ReadHost, true, false},

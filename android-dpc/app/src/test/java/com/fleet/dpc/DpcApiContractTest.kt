@@ -84,13 +84,13 @@ class DpcApiContractTest {
     }
 
     @Test
-    fun nonSuccessJsonErrorRetainsStatusAndServerMessage() {
-        withServer(403, """{"error":"credential rejected"}""") { url, _ ->
+    fun nonSuccessJsonErrorRetainsStatusWithoutEchoingTheResponse() {
+        withServer(403, """{"error":"fixture response marker"}""") { url, _ ->
             val failure = assertThrows(HttpError::class.java) {
                 DpcApi.post(url, "/api/v1/fleet/android_dpc/results", JSONObject())
             }
             assertEquals(403, failure.code)
-            assertEquals("credential rejected", failure.message)
+            assertEquals("Fleet replied HTTP 403", failure.message)
         }
     }
 

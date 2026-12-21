@@ -13,9 +13,11 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
   "$(cat tooling/android-image.id)" bash -euc '
   cd /opt/android-sdk/build-tools/36.0.0
   ./zipalign -c 4 /unsigned.apk
-  apk=/out/fleet-dpc-152-experimental.apk
+  apk=/out/fleet-dpc-153-experimental.apk
   ./apksigner sign --ks /keys/experimental.p12 --ks-key-alias experiment --ks-pass file:/keys/password --out "$apk" /unsigned.apk
   ./apksigner verify --verbose --print-certs "$apk" > /out/signature.txt
+  grep -Fxq "Number of signers: 1" /out/signature.txt
+  grep -Fxq "Signer #1 certificate SHA-256 digest: 879bb251ebbb4c1d2741a0185577042778f90982d62723ebbaa64969dcd31f17" /out/signature.txt
   ./zipalign -c 4 "$apk"
   ./aapt dump badging "$apk" > /out/badging.txt
   ./aapt dump xmltree "$apk" AndroidManifest.xml > /out/manifest.txt
@@ -29,7 +31,7 @@ apk=next(root.glob('*.apk'))
 with zipfile.ZipFile(apk) as z:
     assert z.testzip() is None and len(z.namelist()) == len(set(z.namelist()))
 meta=(root/'badging.txt').read_text()
-assert all(x in meta for x in ["name='com.fleet.dpc'", "versionCode='152'", "versionName='1.0.0'", "sdkVersion:'24'", "targetSdkVersion:'34'"])
+assert all(x in meta for x in ["name='com.fleet.dpc'", "versionCode='153'", "versionName='1.0.0'", "sdkVersion:'24'", "targetSdkVersion:'34'"])
 assert 'com.fleet.dpc.feature.devicepolicy.FleetDeviceAdminReceiver' in (root/'manifest.txt').read_text()
 sig=(root/'signature.txt').read_text()
 assert all(f'Verified using v{i} scheme' in sig and any(f'using v{i} scheme' in s and s.endswith('true') for s in sig.splitlines()) for i in [2,3])

@@ -329,8 +329,8 @@ android {
         // 145/1.0.116: durable app-operation worker and bounded-memory large APK transfers; heartbeat stays responsive.
         // Whole-profile schedules use server-resolved UTC timelines and a monotonic anchor.
 
-        // Stable project v1.0.0 must still update devices on development builds through v146.
-        versionCode = 152
+        // P4-04: signer-compatible lab upgrade from experimental v152.
+        versionCode = 153
         versionName = "1.0.0"
     }
 

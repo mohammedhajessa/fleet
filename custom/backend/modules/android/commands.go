@@ -1,0 +1,260 @@
+package android
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
+)
+
+const commandBatchMax = 32
+
+type issueCommandRequest struct {
+	HostID  uint64          `json:"host_id"`
+	Type    string          `json:"command_type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type deviceCommand struct {
+	UUID    string          `json:"command_uuid"`
+	Host    string          `json:"host_uuid"`
+	Type    string          `json:"command_type"`
+	Payload json.RawMessage `json:"payload,omitempty"`
+	Status  string          `json:"status"`
+}
+
+type commandResult struct {
+	UUID    string `json:"command_uuid"`
+	Status  string `json:"status"`
+	Code    string `json:"error_code"`
+	Message string `json:"error_message"`
+}
+
+type commandResultsRequest struct {
+	deviceCredential
+	Results     []commandResult   `json:"results"`
+	FileResults []json.RawMessage `json:"file_results"`
+}
+
+func commandUUID() string {
+	var raw [16]byte
+	rand.Read(raw[:])
+	raw[6] = (raw[6] & 15) | 64
+	raw[8] = (raw[8] & 63) | 128
+	return fmt.Sprintf("%x-%x-%x-%x-%x", raw[:4], raw[4:6], raw[6:8], raw[8:10], raw[10:])
+}
+
+func validCommandUUID(id string) bool {
+	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' {
+		return false
+	}
+	raw, err := hex.DecodeString(strings.ReplaceAll(id, "-", ""))
+	return err == nil && len(raw) == 16
+}
+
+func pendingCommands(ctx context.Context, tx *sql.Tx, op string, host contracts.Host) ([]deviceCommand, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT BIN_TO_UUID(command_uuid),command_type,payload
+		FROM device_commands WHERE operation_id=? AND generation=? AND status='pending'
+		AND expires_at>UTC_TIMESTAMP(6) ORDER BY created_at,command_uuid LIMIT ?`, op, host.Generation, commandBatchMax)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var commands []deviceCommand
+	for rows.Next() {
+		c := deviceCommand{Host: host.UUID, Status: "pending"}
+		var payload []byte
+		if err := rows.Scan(&c.UUID, &c.Type, &payload); err != nil {
+			return nil, err
+		}
+		c.Payload = payload
+		commands = append(commands, c)
+	}
+	return commands, rows.Err()
+}
+
+func (s Service) issueCommand(ctx context.Context, host contracts.Host, update *configCommand) (*deviceCommand, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var op, device string
+	var signed bool
+	err = tx.QueryRowContext(ctx, `SELECT r.operation_id,e.live_device,e.secret_digest IS NULL
+		FROM reservations r JOIN enrollment e USING(operation_id)
+		WHERE r.host_id=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=? AND r.generation=?
+		AND r.state='active' AND NOT e.released AND ((e.secret_digest IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=r.operation_id
+				AND rotation.consumed_at IS NOT NULL FOR UPDATE)) OR EXISTS (
+			SELECT 1 FROM device_signing_keys k WHERE k.active_operation=r.operation_id AND NOT EXISTS (
+				SELECT 1 FROM device_key_recoveries recovery WHERE recovery.operation_id=k.operation_id
+				AND recovery.previous_key_version>=k.key_version FOR UPDATE)
+				AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+					AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL FOR UPDATE)
+			FOR UPDATE)) FOR UPDATE`,
+		host.ID, host.UUID, host.Team, host.Generation).Scan(&op, &device, &signed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, contracts.ErrDenied
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &deviceCommand{Host: host.UUID, Type: "inventory", Status: "pending"}
+	var payload, expires any
+	if update != nil {
+		if !signed || (update.device != device && update.device != host.UUID) {
+			return nil, contracts.ErrDenied
+		}
+		if !update.expiry.After(time.Now()) {
+			return nil, ErrInvalid
+		}
+		c.Type = configCommandType
+		c.Payload, err = json.Marshal(update.wire)
+		if err != nil {
+			return nil, err
+		}
+		payload, expires = string(c.Payload), update.expiry
+	}
+	if err = s.Verify(ctx, host); err != nil {
+		if errors.Is(err, ErrDeleted) {
+			return nil, contracts.ErrDenied
+		}
+		return nil, err
+	}
+	// Serialize on the enrollment: coalesce inventory refreshes and keep just
+	// one live relocation. A retry of the same signed envelope can also read
+	// its terminal receipt, without creating another command.
+	var same bool
+	err = tx.QueryRowContext(ctx, `SELECT BIN_TO_UUID(command_uuid),status,COALESCE(payload=CAST(? AS JSON),FALSE)
+		FROM device_commands WHERE operation_id=? AND generation=? AND command_type=?
+		AND expires_at>UTC_TIMESTAMP(6) AND (status='pending' OR payload=CAST(? AS JSON))
+		ORDER BY (status='pending') DESC,created_at,command_uuid LIMIT 1`,
+		payload, op, host.Generation, c.Type, payload).Scan(&c.UUID, &c.Status, &same)
+	if err == nil && update != nil && !same {
+		return nil, errConfigPending
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		c.UUID = commandUUID()
+		_, err = tx.ExecContext(ctx, `INSERT INTO device_commands
+			(command_uuid,operation_id,generation,command_type,payload,created_at,expires_at)
+			VALUES (UUID_TO_BIN(?),?,?,?,?,UTC_TIMESTAMP(6),COALESCE(?,UTC_TIMESTAMP(6)+INTERVAL 1 HOUR))`,
+			c.UUID, op, host.Generation, c.Type, payload, expires)
+		if err == nil && s.Wake != nil {
+			_, err = tx.ExecContext(ctx, `INSERT INTO device_command_wakes (command_uuid,next_attempt,expires_at)
+				VALUES (UUID_TO_BIN(?),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 2 MINUTE)`, c.UUID)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if s.Wake != nil {
+		select {
+		case s.Wake.kick <- struct{}{}:
+		default:
+		}
+	}
+	return c, nil
+}
+
+func (s Service) commandResults(ctx context.Context, req commandResultsRequest) error {
+	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
+		return contracts.ErrDenied
+	}
+	// Do not acknowledge or discard future file work before its result handler
+	// is installed. No file requests are issued by this slice.
+	if len(req.Results) > commandBatchMax || len(req.FileResults) != 0 {
+		return ErrInvalid
+	}
+	for _, result := range req.Results {
+		if !validCommandUUID(result.UUID) || (result.Status != "acknowledged" && result.Status != "error") ||
+			utf8.RuneCountInString(result.Code) > 128 || utf8.RuneCountInString(result.Message) > 1024 {
+			return ErrInvalid
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	op, _, host, err := s.lockDevice(ctx, tx, req.deviceCredential)
+	if err != nil {
+		return err
+	}
+	for _, result := range req.Results {
+		var ok int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM device_commands WHERE command_uuid=UUID_TO_BIN(?)
+			AND operation_id=? AND generation=?`, result.UUID, op, host.Generation).Scan(&ok)
+		if errors.Is(err, sql.ErrNoRows) {
+			return contracts.ErrDenied
+		}
+		if err != nil {
+			return err
+		}
+		// First committed terminal result wins. Replays or results after expiry
+		// do not change the stored outcome or timestamps.
+		_, err = tx.ExecContext(ctx, `UPDATE device_commands SET status=?,error_code=?,error_message=?,resolved_at=UTC_TIMESTAMP(6)
+			WHERE command_uuid=UUID_TO_BIN(?) AND operation_id=? AND generation=? AND status='pending' AND expires_at>UTC_TIMESTAMP(6)`,
+			result.Status, nullableText(result.Code), nullableText(result.Message), result.UUID, op, host.Generation)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (h Handler) IssueCommandHTTP(w http.ResponseWriter, r *http.Request) {
+	var req issueCommandRequest
+	if err := decode(w, r, &req); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if req.HostID == 0 || (req.Type != "inventory" && req.Type != configCommandType) {
+		respond(w, nil, ErrInvalid)
+		return
+	}
+	var update *configCommand
+	if req.Type == configCommandType {
+		if r.TLS == nil || h.ConfigUpdateKey == nil || h.AuthorizeConfigWrite == nil || h.AuthorizeConfigWrite(r) != nil {
+			respond(w, nil, contracts.ErrDenied)
+			return
+		}
+		var err error
+		update, err = verifiedConfigCommand(req.Payload, h.ConfigUpdateKey, time.Now())
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+	} else if payload, err := parseObject(req.Payload); err != nil || len(payload) != 0 {
+		respond(w, nil, ErrInvalid)
+		return
+	}
+	host, err := h.AuthorizeWrite(r, req.HostID)
+	if err != nil || host.ID != req.HostID {
+		respond(w, nil, contracts.ErrDenied)
+		return
+	}
+	command, err := h.issueCommand(r.Context(), host, update)
+	respond(w, map[string]*deviceCommand{"command": command}, err)
+}
+
+func (h Handler) ResultsHTTP(w http.ResponseWriter, r *http.Request) {
+	var req commandResultsRequest
+	if err := h.decodeDevice(w, r, 1<<20, &req, &req.deviceCredential); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	respond(w, struct{}{}, h.commandResults(r.Context(), req))
+}

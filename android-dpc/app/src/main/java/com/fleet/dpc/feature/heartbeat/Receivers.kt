@@ -74,7 +74,7 @@ class HeartbeatAlarmReceiver : BroadcastReceiver() {
             try {
                 if (Heartbeat.configured(context)) Heartbeat.runOnce(context)
             } catch (error: Throwable) {
-                Log.w(TAG, "watchdog heartbeat failed", error)
+                Log.w(TAG, "watchdog heartbeat failed (${error.javaClass.simpleName})")
             } finally {
                 runCatching { pending.finish() }
             }

@@ -63,6 +63,34 @@
             android:textSize="14sp"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/btnKeyRecovery"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_button_secondary"
+            android:backgroundTint="@null"
+            android:text="@string/key_recovery"
+            android:textAllCaps="false"
+            android:textColor="@color/fleet_green"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnKeyRotation"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_button_secondary"
+            android:backgroundTint="@null"
+            android:text="@string/key_rotation"
+            android:textAllCaps="false"
+            android:textColor="@color/fleet_green"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/successSection"
             android:layout_width="match_parent"
@@ -225,6 +253,20 @@
                 android:textColor="@color/fleet_green"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnTrustedEnrollment"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_button_secondary"
+                android:backgroundTint="@null"
+                android:text="@string/trusted_enrollment"
+                android:textAllCaps="false"
+                android:textColor="@color/fleet_green"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <!-- Escape hatch for a device that cannot reach Fleet. Without it, a
                  device whose heartbeat loop has died is never told it was

@@ -22,7 +22,7 @@ type Target struct {
 // Hosts reads authoritative identity. Callers must fail closed on ambiguous matches.
 type Hosts interface {
 	Resolve(context.Context, uint64) ([]Target, error)
-	Ensure(context.Context, string, string) (contracts.Host, error) // operation ID and reserved UUID
+	Ensure(context.Context, string, contracts.Host, contracts.EnrollmentInventory) (contracts.Host, error)
 }
 
 type Scope struct {

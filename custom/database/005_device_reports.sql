@@ -1,0 +1,20 @@
+CREATE TABLE device_reports (
+    operation_id VARBINARY(64) PRIMARY KEY,
+    last_seen_at DATETIME(6) NOT NULL,
+    inventory_at DATETIME(6),
+    dpc_version VARCHAR(128) NOT NULL,
+    hardware_info JSON,
+    os_info JSON,
+    app_inventory JSON,
+    hardware_digest CHAR(64) CHARACTER SET ascii,
+    os_digest CHAR(64) CHARACTER SET ascii,
+    app_digest CHAR(64) CHARACTER SET ascii,
+    capabilities JSON,
+    owner_observed_at DATETIME(6),
+    owner_active BOOLEAN,
+    FOREIGN KEY (operation_id) REFERENCES enrollment(operation_id),
+    CHECK ((hardware_info IS NULL) = (hardware_digest IS NULL)),
+    CHECK ((os_info IS NULL) = (os_digest IS NULL)),
+    CHECK ((app_inventory IS NULL) = (app_digest IS NULL)),
+    CHECK ((owner_observed_at IS NULL) = (owner_active IS NULL))
+) ENGINE=InnoDB;

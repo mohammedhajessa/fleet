@@ -1,0 +1,190 @@
+package android
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"crypto/x509"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
+	"github.com/remitly-oss/httpsig-go"
+)
+
+const (
+	signatureLabel      = "dpc"
+	signatureLifetime   = 90 * time.Second
+	signatureFutureSkew = 30 * time.Second
+)
+
+var (
+	// One canonical RFC 9421 profile: no optional components, parameters,
+	// algorithms or labels. Check the structured field types before handing
+	// them to the shared verifier, which assumes typed signature metadata.
+	signatureInput = regexp.MustCompile(`^dpc=\("@method" "@authority" "@path" "@query" "content-type" "content-digest"\);created=([1-9][0-9]{0,11});expires=([1-9][0-9]{0,11});nonce="([A-Za-z0-9_-]{22})";keyid="([a-f0-9]{64})"$`)
+	signatureField = regexp.MustCompile(`^dpc=:[A-Za-z0-9+/]{86}==:$`)
+	digestField    = regexp.MustCompile(`^sha-256=:[A-Za-z0-9+/]{43}=:$`)
+)
+
+type requestProof struct {
+	keyID   []byte
+	nonce   []byte
+	expires time.Time
+}
+
+func signatureHeadersPresent(r *http.Request) bool {
+	return len(r.Header.Values("Signature")) != 0 || len(r.Header.Values("Signature-Input")) != 0 ||
+		len(r.Header.Values("Content-Digest")) != 0
+}
+
+func parseRequestProof(r *http.Request, now time.Time) (requestProof, error) {
+	input := r.Header.Values("Signature-Input")
+	sig := r.Header.Values("Signature")
+	content := r.Header.Values("Content-Digest")
+	contentType := r.Header.Values("Content-Type")
+	if r.TLS == nil || r.Host == "" || r.Host != strings.ToLower(r.Host) ||
+		r.URL.EscapedPath() != r.URL.Path || r.URL.ForceQuery || r.URL.RawQuery != "" ||
+		len(r.Header.Values("Content-Encoding")) != 0 ||
+		len(input) != 1 || len(input[0]) > 300 ||
+		len(sig) != 1 || !signatureField.MatchString(sig[0]) ||
+		len(content) != 1 || !digestField.MatchString(content[0]) ||
+		len(contentType) != 1 || contentType[0] != "application/json" {
+		return requestProof{}, contracts.ErrDenied
+	}
+	fields := signatureInput.FindStringSubmatch(input[0])
+	if fields == nil {
+		return requestProof{}, contracts.ErrDenied
+	}
+	createdSeconds, _ := strconv.ParseInt(fields[1], 10, 64) // bounded decimal by profile
+	expiresSeconds, _ := strconv.ParseInt(fields[2], 10, 64)
+	created := time.Unix(createdSeconds, 0)
+	expires := time.Unix(expiresSeconds, 0)
+	if created.After(now.Add(signatureFutureSkew)) || !expires.After(now) ||
+		!expires.After(created) || expires.Sub(created) > signatureLifetime {
+		return requestProof{}, contracts.ErrDenied
+	}
+	nonce, err := base64.RawURLEncoding.Strict().DecodeString(fields[3])
+	if err != nil {
+		return requestProof{}, contracts.ErrDenied
+	}
+	keyID, _ := hex.DecodeString(fields[4]) // canonical 32-byte fingerprint by profile
+	return requestProof{keyID: keyID, nonce: nonce, expires: expires}, nil
+}
+
+type devicePublicKey struct {
+	httpsig.KeySpec
+}
+
+func (key devicePublicKey) FetchByKeyID(_ context.Context, _ http.Header, id string) (httpsig.KeySpecer, error) {
+	if id != key.KeyID {
+		return nil, contracts.ErrDenied
+	}
+	return key.KeySpec, nil
+}
+
+func (devicePublicKey) Fetch(context.Context, http.Header, httpsig.MetadataProvider) (httpsig.KeySpecer, error) {
+	return nil, contracts.ErrDenied
+}
+
+func verifyDeviceSignature(r *http.Request, proof requestProof, der []byte) error {
+	fingerprint := sha256.Sum256(der)
+	id := hex.EncodeToString(proof.keyID)
+	if id != hex.EncodeToString(fingerprint[:]) {
+		return contracts.ErrDenied
+	}
+	public, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return contracts.ErrDenied
+	}
+	key, ok := public.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P256() {
+		return contracts.ErrDenied
+	}
+	result, err := httpsig.Verify(r, devicePublicKey{httpsig.KeySpec{
+		KeyID: id, Algo: httpsig.Algo_ECDSA_P256_SHA256, PubKey: key,
+	}}, httpsig.VerifyProfile{
+		SignatureLabel:         signatureLabel,
+		AllowedAlgorithms:      []httpsig.Algorithm{httpsig.Algo_ECDSA_P256_SHA256},
+		RequiredFields:         httpsig.Fields("@method", "@authority", "@path", "@query", "content-type", "content-digest"),
+		RequiredMetadata:       []httpsig.Metadata{httpsig.MetaCreated, httpsig.MetaExpires, httpsig.MetaNonce, httpsig.MetaKeyID},
+		DisableTimeEnforcement: true, // stricter creation/expiry rules applied before key lookup and nonce reservation
+	})
+	if err != nil || !result.Verified {
+		return contracts.ErrDenied
+	}
+	return nil
+}
+
+type signedDevice struct {
+	keyID      []byte
+	operation  string
+	generation uint64
+}
+
+func (s Service) authenticateSignature(w http.ResponseWriter, r *http.Request, maxBody int64) (*signedDevice, error) {
+	proof, err := parseRequestProof(r, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if s.DB == nil {
+		return nil, contracts.ErrDenied
+	}
+	ctx := r.Context()
+	var device signedDevice
+	var der []byte
+	err = s.DB.QueryRowContext(ctx, `SELECT k.operation_id,r.generation,k.public_key_der
+		FROM device_signing_keys k JOIN reservations r USING(operation_id) JOIN enrollment e USING(operation_id)
+		WHERE k.key_id=? AND k.revoked_at IS NULL AND e.secret_digest IS NULL AND NOT e.released
+		AND r.state='active' AND NOT EXISTS (SELECT 1 FROM device_key_recoveries recovery
+			WHERE recovery.operation_id=k.operation_id AND recovery.previous_key_version>=k.key_version)
+		AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+			AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL)`,
+		proof.keyID).Scan(&device.operation, &device.generation, &der)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, contracts.ErrDenied
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := verifyDeviceSignature(r, proof, der); err != nil {
+		return nil, err
+	}
+	// Commit replay protection before any business effects, including native
+	// Fleet writes that would survive a rollback of the Custom transaction.
+	result, err := s.DB.ExecContext(ctx, `INSERT INTO device_request_replays(key_id,nonce,expires_at)
+		SELECT ?,?,? FROM DUAL WHERE UTC_TIMESTAMP(6) < ?`,
+		proof.keyID, proof.nonce, proof.expires.UTC(), proof.expires.UTC())
+	if err != nil {
+		if errors.Is(conflict(err), ErrRecovery) {
+			return nil, contracts.ErrDenied
+		}
+		return nil, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if n != 1 {
+		return nil, contracts.ErrDenied
+	}
+	device.keyID = proof.keyID
+	return &device, nil
+}
+
+// PurgeDeviceReplays removes only expired records, with a retention margin for
+// small server/DB clock corrections. Receipt creation also checks the DB clock.
+func (s Service) PurgeDeviceReplays(ctx context.Context) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM device_request_replays
+		WHERE expires_at < UTC_TIMESTAMP(6)-INTERVAL 5 MINUTE ORDER BY expires_at LIMIT 1000`)
+	return err
+}

@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
-import com.fleet.dpc.BuildConfig
 import com.fleet.dpc.core.network.DpcApi
 import com.fleet.dpc.core.network.WsClient
 import com.fleet.dpc.core.persistence.DpcConfig
@@ -32,7 +31,6 @@ import com.fleet.dpc.feature.commands.SettingsCommandHandler
 import com.fleet.dpc.feature.commands.SuspendAppCommandHandler
 import com.fleet.dpc.feature.configuration.BrowserAppPolicySchema
 import com.fleet.dpc.feature.configuration.ConfigApplier
-import com.fleet.dpc.feature.configuration.ConfigUpdate
 import com.fleet.dpc.feature.configuration.KeyguardFeatures
 import com.fleet.dpc.feature.configuration.PolicySchema
 import com.fleet.dpc.feature.configuration.ProfileApplicationResult
@@ -257,7 +255,9 @@ object CommandExecutor {
 
             "stop_remote_session" -> stopRemoteSession(context, payload)
 
-            "config_update" -> applyConfigUpdate(context, payload)
+            "config_update" -> ConfigApplier.applyCommand(context, commandUuid, payload) { applied ->
+                applied.gatewayUrl?.let { ensureFileChannel(context, it) }
+            }
 
             else -> error("unsupported command type: $type")
         }
@@ -330,51 +330,6 @@ object CommandExecutor {
         val manager = FileSessionManager(context, WsClient())
         activeFileSession = manager
         manager.start(gatewayBaseURL)
-    }
-
-    /**
-     * Applies a signed configuration update delivered as a Fleet command.
-     *
-     * This is method A: the device is still reachable on its current server, so
-     * the payload arrives over the heartbeat it is already using. It goes through
-     * exactly the same verification and probe path as the deep link, because the
-     * command channel is authenticated but not *authorized* to redirect a device
-     * on its own -- a compromised or misconfigured Fleet server must not be able
-     * to point devices anywhere it likes.
-     *
-     * Runs on the heartbeat's worker thread, so the blocking probe is fine here.
-     */
-    private fun applyConfigUpdate(context: Context, payload: JSONObject) {
-        val payloadB64 = payload.optString("payload").trim()
-        val sigB64 = payload.optString("sig").trim()
-        if (payloadB64.isEmpty() || sigB64.isEmpty()) {
-            error("config_update: missing payload or sig")
-        }
-
-        val prefs = context.getSharedPreferences("fleet_dpc", Context.MODE_PRIVATE)
-        val validated = ConfigUpdate.parseAndValidate(
-            payloadB64 = payloadB64,
-            sigB64 = sigB64,
-            publicKeyDerB64 = BuildConfig.CONFIG_UPDATE_PUBLIC_KEY,
-            nowEpochSec = System.currentTimeMillis() / 1000L,
-            currentOrg = null,
-            seenNonces = DpcConfig.appliedConfigNonces(prefs),
-            lastAppliedIat = DpcConfig.lastAppliedConfigIat(prefs),
-            currentDeviceIdentifier = DpcConfig.deviceIdentifier(context),
-        )
-
-        when (val outcome = ConfigApplier.apply(context, validated) { applied ->
-            applied.gatewayUrl?.let { ensureFileChannel(context, it) }
-        }) {
-            is ConfigApplier.Outcome.Applied ->
-                Log.w(TAG, "config_update applied: server=${outcome.serverUrl}")
-            ConfigApplier.Outcome.NoChange ->
-                Log.i(TAG, "config_update named the current address; nothing to do")
-            // Reported back to Fleet as a command error rather than swallowed: an
-            // operator who sent the update needs to see that it did not take.
-            is ConfigApplier.Outcome.Refused ->
-                error("config_update refused: ${outcome.reason}")
-        }
     }
 
     /**
