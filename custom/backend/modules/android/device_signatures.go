@@ -1,6 +1,7 @@
 package android
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,7 +10,10 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -19,6 +23,27 @@ import (
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 	"github.com/remitly-oss/httpsig-go"
 )
+
+var (
+	// Structured 401 failure classes wrap contracts.ErrDenied so existing
+	// errors.Is(..., contracts.ErrDenied) checks continue to match.
+	ErrClockSkew        = fmt.Errorf("%w: clock_skew", contracts.ErrDenied)
+	ErrHostRevoked      = fmt.Errorf("%w: host_revoked", contracts.ErrDenied)
+	ErrInvalidSignature = fmt.Errorf("%w: invalid_signature", contracts.ErrDenied)
+)
+
+func deniedCode(err error) string {
+	switch {
+	case errors.Is(err, ErrClockSkew):
+		return "clock_skew"
+	case errors.Is(err, ErrHostRevoked):
+		return "host_revoked"
+	case errors.Is(err, ErrInvalidSignature):
+		return "invalid_signature"
+	default:
+		return ""
+	}
+}
 
 const (
 	signatureLabel      = "dpc"
@@ -58,7 +83,7 @@ func parseRequestProof(r *http.Request, now time.Time) (requestProof, error) {
 		len(r.Header.Values("Content-Encoding")) != 0 ||
 		len(input) != 1 || len(input[0]) > 300 ||
 		len(sig) != 1 || !signatureField.MatchString(sig[0]) {
-		return requestProof{}, contracts.ErrDenied
+		return requestProof{}, ErrInvalidSignature
 	}
 	var fields []string
 	var hasBody bool
@@ -66,33 +91,35 @@ func parseRequestProof(r *http.Request, now time.Time) (requestProof, error) {
 	case http.MethodPost:
 		if len(content) != 1 || !digestField.MatchString(content[0]) ||
 			len(contentType) != 1 || contentType[0] != "application/json" {
-			return requestProof{}, contracts.ErrDenied
+			return requestProof{}, ErrInvalidSignature
 		}
 		fields = signatureInputPost.FindStringSubmatch(input[0])
 		hasBody = true
 	case http.MethodGet:
 		if len(content) != 0 || len(contentType) != 0 || r.ContentLength > 0 {
-			return requestProof{}, contracts.ErrDenied
+			return requestProof{}, ErrInvalidSignature
 		}
 		fields = signatureInputGet.FindStringSubmatch(input[0])
 		hasBody = false
 	default:
-		return requestProof{}, contracts.ErrDenied
+		return requestProof{}, ErrInvalidSignature
 	}
 	if fields == nil {
-		return requestProof{}, contracts.ErrDenied
+		return requestProof{}, ErrInvalidSignature
 	}
 	createdSeconds, _ := strconv.ParseInt(fields[1], 10, 64) // bounded decimal by profile
 	expiresSeconds, _ := strconv.ParseInt(fields[2], 10, 64)
 	created := time.Unix(createdSeconds, 0)
 	expires := time.Unix(expiresSeconds, 0)
-	if created.After(now.Add(signatureFutureSkew)) || !expires.After(now) ||
-		!expires.After(created) || expires.Sub(created) > signatureLifetime {
-		return requestProof{}, contracts.ErrDenied
+	if !expires.After(created) || expires.Sub(created) > signatureLifetime {
+		return requestProof{}, ErrInvalidSignature
+	}
+	if created.After(now.Add(signatureFutureSkew)) || !expires.After(now) {
+		return requestProof{}, ErrClockSkew
 	}
 	nonce, err := base64.RawURLEncoding.Strict().DecodeString(fields[3])
 	if err != nil {
-		return requestProof{}, contracts.ErrDenied
+		return requestProof{}, ErrInvalidSignature
 	}
 	keyID, _ := hex.DecodeString(fields[4]) // canonical 32-byte fingerprint by profile
 	return requestProof{keyID: keyID, nonce: nonce, expires: expires, hasBody: hasBody}, nil
@@ -104,28 +131,28 @@ type devicePublicKey struct {
 
 func (key devicePublicKey) FetchByKeyID(_ context.Context, _ http.Header, id string) (httpsig.KeySpecer, error) {
 	if id != key.KeyID {
-		return nil, contracts.ErrDenied
+		return nil, ErrInvalidSignature
 	}
 	return key.KeySpec, nil
 }
 
 func (devicePublicKey) Fetch(context.Context, http.Header, httpsig.MetadataProvider) (httpsig.KeySpecer, error) {
-	return nil, contracts.ErrDenied
+	return nil, ErrInvalidSignature
 }
 
 func verifyDeviceSignature(r *http.Request, proof requestProof, der []byte) error {
 	fingerprint := sha256.Sum256(der)
 	id := hex.EncodeToString(proof.keyID)
 	if id != hex.EncodeToString(fingerprint[:]) {
-		return contracts.ErrDenied
+		return ErrInvalidSignature
 	}
 	public, err := x509.ParsePKIXPublicKey(der)
 	if err != nil {
-		return contracts.ErrDenied
+		return ErrInvalidSignature
 	}
 	key, ok := public.(*ecdsa.PublicKey)
 	if !ok || key.Curve != elliptic.P256() {
-		return contracts.ErrDenied
+		return ErrInvalidSignature
 	}
 	required := httpsig.Fields("@method", "@authority", "@path", "@query")
 	if proof.hasBody {
@@ -141,7 +168,7 @@ func verifyDeviceSignature(r *http.Request, proof requestProof, der []byte) erro
 		DisableTimeEnforcement: true, // stricter creation/expiry rules applied before key lookup and nonce reservation
 	})
 	if err != nil || !result.Verified {
-		return contracts.ErrDenied
+		return ErrInvalidSignature
 	}
 	return nil
 }
@@ -163,23 +190,38 @@ func (s Service) authenticateSignature(w http.ResponseWriter, r *http.Request, m
 	ctx := r.Context()
 	var device signedDevice
 	var der []byte
-	err = s.DB.QueryRowContext(ctx, `SELECT k.operation_id,r.generation,k.public_key_der
+	var state string
+	var released, secretNil, superseded bool
+	var revokedAt sql.NullTime
+	err = s.DB.QueryRowContext(ctx, `SELECT k.operation_id,r.generation,k.public_key_der,
+			r.state,e.released,e.secret_digest IS NULL,k.revoked_at,
+			EXISTS (SELECT 1 FROM device_key_recoveries recovery
+				WHERE recovery.operation_id=k.operation_id AND recovery.previous_key_version>=k.key_version)
+			OR EXISTS (SELECT 1 FROM device_key_rotations rotation
+				WHERE rotation.operation_id=k.operation_id AND rotation.previous_key_version>=k.key_version
+				AND rotation.consumed_at IS NOT NULL)
 		FROM device_signing_keys k JOIN reservations r USING(operation_id) JOIN enrollment e USING(operation_id)
-		WHERE k.key_id=? AND k.revoked_at IS NULL AND e.secret_digest IS NULL AND NOT e.released
-		AND r.state='active' AND NOT EXISTS (SELECT 1 FROM device_key_recoveries recovery
-			WHERE recovery.operation_id=k.operation_id AND recovery.previous_key_version>=k.key_version)
-		AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
-			AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL)`,
-		proof.keyID).Scan(&device.operation, &device.generation, &der)
+		WHERE k.key_id=?`,
+		proof.keyID).Scan(&device.operation, &device.generation, &der, &state, &released, &secretNil, &revokedAt, &superseded)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, contracts.ErrDenied
+		return nil, ErrInvalidSignature
 	}
 	if err != nil {
 		return nil, err
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if proof.hasBody {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	}
+	// Verify cryptographic possession BEFORE revealing whether the key/host is revoked,
+	// preventing unauthenticated key-ID enumeration.
 	if err := verifyDeviceSignature(r, proof, der); err != nil {
 		return nil, err
+	}
+	if state == "revoked" || released || revokedAt.Valid {
+		return nil, ErrHostRevoked
+	}
+	if state != "active" || !secretNil || superseded {
+		return nil, contracts.ErrDenied
 	}
 	// Commit replay protection before any business effects, including native
 	// Fleet writes that would survive a rollback of the Custom transaction.
@@ -188,7 +230,7 @@ func (s Service) authenticateSignature(w http.ResponseWriter, r *http.Request, m
 		proof.keyID, proof.nonce, proof.expires.UTC(), proof.expires.UTC())
 	if err != nil {
 		if errors.Is(conflict(err), ErrRecovery) {
-			return nil, contracts.ErrDenied
+			return nil, ErrInvalidSignature
 		}
 		return nil, err
 	}
@@ -197,10 +239,41 @@ func (s Service) authenticateSignature(w http.ResponseWriter, r *http.Request, m
 		return nil, err
 	}
 	if n != 1 {
-		return nil, contracts.ErrDenied
+		return nil, ErrInvalidSignature
 	}
 	device.keyID = proof.keyID
 	return &device, nil
+}
+
+// decodeSignedEnrollProof verifies a self-signed RFC 9421 POST /enroll payload
+// proving the enrolling device controls the Keystore private key for public_key.
+func decodeSignedEnrollProof(w http.ResponseWriter, r *http.Request, maxBody int64) (Request, []byte, requestProof, error) {
+	var req Request
+	proof, err := parseRequestProof(r, time.Now())
+	if err != nil {
+		return req, nil, proof, err
+	}
+	if !proof.hasBody {
+		return req, nil, proof, ErrInvalidSignature
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return req, nil, proof, ErrInvalid
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+		return req, nil, proof, ErrInvalid
+	}
+	der, err := base64.StdEncoding.Strict().DecodeString(req.PublicKey)
+	if err != nil || len(der) == 0 || len(der) > 128 {
+		return req, nil, proof, ErrInvalid
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if err := verifyDeviceSignature(r, proof, der); err != nil {
+		return req, nil, proof, err
+	}
+	return req, der, proof, nil
 }
 
 // PurgeDeviceReplays removes only expired records, with a retention margin for

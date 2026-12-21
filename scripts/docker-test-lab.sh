@@ -27,6 +27,7 @@ PORT="${LAB_FLEET_PORT:-19184}"
 SERVER_URL="${LAB_DPC_SERVER_URL:-}"
 ENABLE_TLS="true"
 DISABLE_LEGACY="false"
+REQUIRE_KEYSTORE="true"
 DEV_LICENSE="false"
 LICENSE_KEY_FILE=""
 PULL_PINNED="true"
@@ -34,48 +35,54 @@ COMMAND="up"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks] [options]
+Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks|inspect-devices] [options]
 
 Commands:
-  up       Prepare secrets/TLS, build Remote Gateway, migrate DBs, start all 4
-           services (mysql, redis, remote-gateway, fleet), and verify health.
-  status   Show container status and check Fleet healthz.
-  stop     Stop containers safely without touching volumes (never runs down -v).
-  logs     Tail Compose logs (optional service name as trailing argument).
-  checks   Run offline Go unit tests, vet, and module boundary checks.
+  up               Prepare secrets/TLS, build Remote Gateway, migrate DBs, start all 4
+                   services (mysql, redis, remote-gateway, fleet), and verify health.
+  status           Show container status and check Fleet healthz.
+  inspect-devices  Read-only MySQL summary of active hosts' auth mode (KEYSTORE vs LEGACY),
+                   active key versions, and recent RFC 9421 nonces (prints zero secrets).
+  stop             Stop containers safely without touching volumes (never runs down -v).
+  logs             Tail Compose logs (optional service name as trailing argument).
+  checks           Run offline Go unit tests, vet, and module boundary checks.
 
 Options:
-  --lab-dir <path>         Private state directory outside Git
-                           (default: $HOME/.local/state/fleet-integration)
-  --fleet-image <ref>      Verified local Fleet Docker image tag/ID
-                           (auto-detected if already in .env or local Docker)
-  --dpc-apk <path>         Verified local DPC APK path
-                           (auto-detected under artifacts/android/ if present)
-  --port <port>            Loopback port on 127.0.0.1 (default: 19184)
-  --server-url <url>       External HTTPS URL for DPC settings (optional)
-  --disable-legacy         Disable legacy /bootstrap and /enroll endpoints
-  --dev-license            Run official Fleet `serve --dev_license` (lab-only,
-                           matches tests/integration/run_p403.py; never production)
-  --license-key-file <p>   Load a valid Fleet license key from a private file
-  --http-only              Run Fleet without TLS (disables RFC 9421 and Wake)
-  --no-pull                Do not pull missing pinned digest base images
-  -h, --help               Show this help text
+  --lab-dir <path>             Private state directory outside Git
+                               (default: $HOME/.local/state/fleet-integration)
+  --fleet-image <ref>          Verified local Fleet Docker image tag/ID
+                               (auto-detected if already in .env or local Docker)
+  --dpc-apk <path>             Verified local DPC APK path
+                               (auto-detected under artifacts/android/ if present)
+  --port <port>                Loopback port on 127.0.0.1 (default: 19184)
+  --server-url <url>           External HTTPS URL for DPC settings (optional)
+  --require-keystore           Require RFC 9421 Keystore proof on /enroll (default when TLS on)
+  --allow-legacy-enrollment    Allow older v151-v154 static-secret /enroll requests
+  --disable-legacy             Disable /bootstrap and /enroll completely (Trusted Enrollment only)
+  --dev-license                Run official Fleet `serve --dev_license` (lab-only,
+                               matches tests/integration/run_p403.py; never production)
+  --license-key-file <p>       Load a valid Fleet license key from a private file
+  --http-only                  Run Fleet without TLS (disables RFC 9421 and Wake)
+  --no-pull                    Do not pull missing pinned digest base images
+  -h, --help                   Show this help text
 EOF
 }
 
 LOG_SERVICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    up|status|stop|logs|checks) COMMAND="$1"; shift ;;
+    up|status|stop|logs|checks|inspect-devices) COMMAND="$1"; shift ;;
     --lab-dir) LAB_DIR="$2"; shift 2 ;;
     --fleet-image) FLEET_IMAGE="$2"; shift 2 ;;
     --dpc-apk) DPC_APK="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --server-url) SERVER_URL="$2"; shift 2 ;;
+    --require-keystore) REQUIRE_KEYSTORE="true"; shift ;;
+    --allow-legacy-enrollment) REQUIRE_KEYSTORE="false"; shift ;;
     --disable-legacy) DISABLE_LEGACY="true"; shift ;;
     --dev-license) DEV_LICENSE="true"; shift ;;
     --license-key-file) LICENSE_KEY_FILE="$2"; shift 2 ;;
-    --http-only) ENABLE_TLS="false"; shift ;;
+    --http-only) ENABLE_TLS="false"; REQUIRE_KEYSTORE="false"; shift ;;
     --no-pull) PULL_PINNED="false"; shift ;;
     -h|--help) usage; exit 0 ;;
     *)
@@ -238,6 +245,8 @@ autodetect_apk() {
     return 0
   fi
   for candidate in \
+    "${REPO_ROOT}"/artifacts/android/155/*.apk \
+    "${REPO_ROOT}"/artifacts/android/154/*.apk \
     "${REPO_ROOT}/artifacts/android/153/fleet-dpc-153-local.apk" \
     "${REPO_ROOT}"/artifacts/android/153/*.apk \
     "${REPO_ROOT}"/artifacts/android/152/*.apk; do
@@ -294,6 +303,26 @@ case "$COMMAND" in
     require_cmd go
     require_cmd python3
     run_checks
+    exit 0
+    ;;
+  inspect-devices)
+    require_cmd docker
+    [[ -f "${LAB_DIR}/.env" ]] || { echo "Lab not initialized at ${LAB_DIR}" >&2; exit 1; }
+    compose_cmd exec -T mysql sh -ec \
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -t fleet_custom -e "
+        SELECT
+          r.host_id,
+          r.state,
+          e.management_mode,
+          IF(e.secret_digest IS NULL, \"KEYSTORE (RFC 9421 - NO secret SENT)\", \"LEGACY (secret in body)\") AS auth_mode,
+          (SELECT MAX(k.key_version) FROM device_signing_keys k WHERE k.operation_id = r.operation_id AND k.revoked_at IS NULL) AS active_key_version,
+          (SELECT COUNT(*) FROM device_request_replays rp JOIN device_signing_keys k USING (key_id) WHERE k.operation_id = r.operation_id) AS recent_signed_nonces,
+          dr.last_seen_at
+        FROM reservations r
+        JOIN enrollment e USING (operation_id)
+        LEFT JOIN device_reports dr USING (operation_id)
+        ORDER BY r.host_id;
+      "'
     exit 0
     ;;
   stop)
@@ -381,6 +410,7 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_KEY "${LAB_DIR}/tls/wake.key"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_ENABLE_KEY_ROTATION "true"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
+    set_env_var "${LAB_DIR}/.env" LAB_DPC_REQUIRE_KEYSTORE_ENROLLMENT "$REQUIRE_KEYSTORE"
     set_env_var "${LAB_DIR}/.env" LAB_CUSTOM_MAX_OPEN_CONNS "16"
 
     if [[ -n "$LICENSE_KEY_FILE" ]]; then
@@ -428,12 +458,14 @@ Fleet Platform Docker Test Lab is READY
   DPC APK:               ${DPC_APK}
   TLS enabled:           ${ENABLE_TLS}
   License mode:          ${license_mode}
+  Keystore enroll req:   ${REQUIRE_KEYSTORE}
   Legacy enrollment off: ${DISABLE_LEGACY}
 
 Notes:
   - MySQL and Redis remain internal-only (never exposed on host ports).
   - If using an HTTPS test tunnel/proxy, forward to ${scheme}://127.0.0.1:${PORT}
     so Fleet receives TLS (r.TLS != nil) for RFC 9421 signing & Wake.
+  - Inspect device auth mode:           ./scripts/docker-test-lab.sh inspect-devices
   - Stop cleanly without deleting data: ./scripts/docker-test-lab.sh stop
   - Check status:                       ./scripts/docker-test-lab.sh status
 ====================================================================

@@ -331,7 +331,9 @@ android {
 
         // P4-04 / D-057: Keystore RFC 9421 GET unification, rotation-safe identity,
         // and visible managed Reset enrollment escape hatch (upgrade over v153).
-        versionCode = 154
+        // 155/1.0.0: Keystore-by-default RFC 9421 HTTPS enrollment (zero static secret),
+        // split /heartbeat + /inventory + GET /commands/pending, and structured 401 diagnostics.
+        versionCode = 155
         versionName = "1.0.0"
     }
 

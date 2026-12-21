@@ -103,6 +103,37 @@ object EnrollmentWorker {
                     put("os_info", buildOsInfo(context))
                     put("app_inventory", buildAppInventory(context))
                 }
+                if (enrollServer.startsWith("https://", ignoreCase = true)) {
+                    val alias = "fleet_dpc_request_${java.util.UUID.randomUUID()}"
+                    val signer = AndroidDeviceRequestKey.open(alias, null)
+                    body.put("public_key", signer.publicKeySpki)
+                    val resp = try {
+                        DpcApi.postSignedEnroll(enrollServer, body, signer)
+                    } catch (networkErr: java.io.IOException) {
+                        // If the reply was lost after the server committed the Keystore binding,
+                        // prove possession via /binding/verify to confirm enrollment cleanly.
+                        runCatching {
+                            DpcApi.post(
+                                enrollServer,
+                                com.fleet.dpc.core.network.HeartbeatHttp.VERIFY_BINDING,
+                                JSONObject().put("enrollment_id", deviceId),
+                                signer,
+                            )
+                        }.getOrElse { throw networkErr }
+                    }
+                    val hostUuid = resp.optString("host_uuid")
+                    val keyId = resp.optString("key_id")
+                    val server = resp.optString("server_url", enrollServer)
+                    val mode = resp.optString("management_mode", managementMode)
+                    if (hostUuid.isBlank() || keyId != signer.keyId) {
+                        callback(false, "server did not confirm the device signing key")
+                        return@execute
+                    }
+                    DpcConfig.storeSignedCredentials(context, server, mode, deviceId, hostUuid, "$alias:${signer.keyId}")
+                    startEnrolledManagement(context)
+                    callback(true, "enrolled $deviceId")
+                    return@execute
+                }
                 val resp = DpcApi.post(enrollServer, "/api/v1/fleet/android_dpc/enroll", body)
                 val secret = resp.optString("secret")
                 val server = resp.optString("server_url", enrollServer)

@@ -82,6 +82,14 @@ func pendingCommands(ctx context.Context, tx *sql.Tx, op string, host contracts.
 	return commands, rows.Err()
 }
 
+func hasPendingCommands(ctx context.Context, tx *sql.Tx, op string, host contracts.Host) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM device_commands WHERE operation_id=? AND generation=? AND status='pending'
+		AND expires_at>UTC_TIMESTAMP(6))`, op, host.Generation).Scan(&exists)
+	return exists, err
+}
+
 func (s Service) issueCommand(ctx context.Context, host contracts.Host, update *configCommand) (*deviceCommand, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -257,4 +265,42 @@ func (h Handler) ResultsHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, struct{}{}, h.commandResults(r.Context(), req))
+}
+
+// PendingCommandsHTTP serves pending commands over the canonical RFC 9421 GET
+// profile so devices poll commands independently from lightweight heartbeats.
+func (h Handler) PendingCommandsHTTP(w http.ResponseWriter, r *http.Request) {
+	signed, err := h.authenticateSignature(w, r, 0)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if h.DB == nil || h.Verify == nil {
+		respond(w, nil, contracts.ErrDenied)
+		return
+	}
+	tx, err := h.DB.BeginTx(r.Context(), nil)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	defer tx.Rollback()
+	op, _, host, err := h.lockDevice(r.Context(), tx, deviceCredential{signed: signed})
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	commands, err := pendingCommands(r.Context(), tx, op, host)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if commands == nil {
+		commands = []deviceCommand{}
+	}
+	respond(w, map[string][]deviceCommand{"commands": commands}, nil)
 }

@@ -29,6 +29,18 @@ object DpcApi {
         signer: DeviceRequestSigner?,
     ): JSONObject = heartbeatHttp.post(serverUrl, path, body, signer)
 
+    internal fun postSignedEnroll(
+        serverUrl: String,
+        body: JSONObject,
+        signer: DeviceRequestSigner,
+    ): JSONObject = heartbeatHttp.postSignedEnroll(serverUrl, body, signer)
+
+    internal fun getSigned(
+        serverUrl: String,
+        path: String,
+        signer: DeviceRequestSigner,
+    ): JSONObject = heartbeatHttp.get(serverUrl, path, signer)
+
     fun getAuthenticated(
         serverUrl: String,
         path: String,

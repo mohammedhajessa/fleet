@@ -29,8 +29,9 @@ type Handler struct {
 	// public verification key in addition to the normal host write check.
 	AuthorizeConfigWrite func(*http.Request) error
 	ConfigUpdateKey      *ecdsa.PublicKey
-	EnableKeyRotation       bool
-	DisableLegacyEnrollment bool
+	EnableKeyRotation         bool
+	DisableLegacyEnrollment   bool
+	RequireKeystoreEnrollment bool
 	// Optional trust-policy seam. Only a composition with an authenticated
 	// operator and independent verification of the exact host/key may set it.
 	AuthorizeSupervisedKey func(*http.Request, uint64) (DeviceKeyApproval, error)
@@ -142,7 +143,13 @@ func respond(w http.ResponseWriter, value any, err error) {
 			code = http.StatusConflict
 		}
 		w.WriteHeader(code)
-		value = map[string]string{"error": http.StatusText(code)}
+		payload := map[string]string{"error": http.StatusText(code)}
+		if code == http.StatusUnauthorized {
+			if reason := deniedCode(err); reason != "" {
+				payload["code"] = reason
+			}
+		}
+		value = payload
 	}
 	_ = json.NewEncoder(w).Encode(value)
 }
@@ -181,9 +188,28 @@ func (h Handler) EnrollHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, contracts.ErrDenied)
 		return
 	}
+	if signatureHeadersPresent(r) {
+		req, der, proof, err := decodeSignedEnrollProof(w, r, maxDeviceRequestBytes)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := h.EnrollWithKey(r.Context(), req, der, proof)
+		respond(w, out, err)
+		return
+	}
+	if h.RequireKeystoreEnrollment {
+		respond(w, nil, ErrInvalidSignature)
+		return
+	}
 	var req Request
 	if err := decode(w, r, &req); err != nil {
 		respond(w, nil, err)
+		return
+	}
+	// Never fall back to issuing a static secret when the caller supplied a public key without valid proof.
+	if req.PublicKey != "" {
+		respond(w, nil, ErrInvalidSignature)
 		return
 	}
 	out, err := h.Enroll(r.Context(), req)
@@ -239,6 +265,8 @@ func (h Handler) Register(ctx context.Context, mux *http.ServeMux) error {
 		mux.HandleFunc("POST "+prefix+"/enroll", h.EnrollHTTP)
 	}
 	mux.HandleFunc("POST "+prefix+"/heartbeat", h.HeartbeatHTTP)
+	mux.HandleFunc("POST "+prefix+"/inventory", h.InventoryHTTP)
+	mux.HandleFunc("GET "+prefix+"/commands/pending", h.PendingCommandsHTTP)
 	mux.HandleFunc("POST "+prefix+"/results", h.ResultsHTTP)
 	mux.HandleFunc("POST "+VerifyBindingPath, h.VerifyBindingHTTP)
 	if h.EnableKeyRotation {

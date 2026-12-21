@@ -107,6 +107,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		handler.AuthorizeTrustedEnrollment = configuredTrustedEnrollment(handler.AuthorizeConfigWrite)
 		handler.DisableLegacyEnrollment = os.Getenv("FLEET_DPC_DISABLE_LEGACY_ENROLLMENT") == "true" ||
 			(handler.AuthorizeTrustedEnrollment != nil && os.Getenv("FLEET_DPC_ALLOW_LEGACY_ENROLLMENT") != "true")
+		handler.RequireKeystoreEnrollment = os.Getenv("FLEET_DPC_REQUIRE_KEYSTORE_ENROLLMENT") == "true"
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
 		hash := sha256.Sum256(apk)
 		settings := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +134,8 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			logger.Info("Custom DPC legacy /bootstrap and /enroll disabled; Keystore trusted enrollment required")
 		}
 		r.HandleFunc(base+"/heartbeat", handler.HeartbeatHTTP).Methods(http.MethodPost)
+		r.HandleFunc(base+"/inventory", handler.InventoryHTTP).Methods(http.MethodPost)
+		r.HandleFunc(base+"/commands/pending", handler.PendingCommandsHTTP).Methods(http.MethodGet)
 		r.HandleFunc(base+"/results", handler.ResultsHTTP).Methods(http.MethodPost)
 		r.Handle(custom.VerifyBindingPath, restoreDPCPathPrefix(
 			http.HandlerFunc(handler.VerifyBindingHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)

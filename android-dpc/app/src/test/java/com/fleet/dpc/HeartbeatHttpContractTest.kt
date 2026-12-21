@@ -129,12 +129,45 @@ class HeartbeatHttpContractTest {
     fun signedGetUsesCanonicalGetComponentsAndRequiresHttps() {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val signer = DeviceRequestSigner(pair.private, pair.public)
-        val headers = signer.signGetHeaders(okhttp3.HttpUrl.Companion.run { "https://dpc.example/api/v1/fleet/android_dpc/catalog".toHttpUrl() })
-        assertTrue(headers["Signature-Input"].orEmpty().startsWith("""dpc=("@method" "@authority" "@path" "@query");created="""))
-        assertTrue(headers["Signature"].orEmpty().startsWith("dpc=:"))
-        assertFalse(headers.containsKey("Content-Digest"))
+        for (path in listOf(HeartbeatHttp.CATALOG, HeartbeatHttp.COMMANDS_PENDING)) {
+            val headers = signer.signGetHeaders(okhttp3.HttpUrl.Companion.run { "https://dpc.example$path".toHttpUrl() })
+            assertTrue(headers["Signature-Input"].orEmpty().startsWith("""dpc=("@method" "@authority" "@path" "@query");created="""))
+            assertTrue(headers["Signature"].orEmpty().startsWith("dpc=:"))
+            assertFalse(headers.containsKey("Content-Digest"))
+            assertThrows(IllegalArgumentException::class.java) {
+                HeartbeatHttp().get("http://127.0.0.1:1", path, signer)
+            }
+        }
+    }
+
+    @Test
+    fun signedEnrollRequiresHttpsAndRejectsLegacySecretField() {
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val signer = DeviceRequestSigner(pair.private, pair.public)
+        val client = HeartbeatHttp()
         assertThrows(IllegalArgumentException::class.java) {
-            HeartbeatHttp().get("http://127.0.0.1:1", HeartbeatHttp.CATALOG, signer)
+            client.postSignedEnroll("http://127.0.0.1:1", JSONObject().put("device_identifier", "dev-1"), signer)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.postSignedEnroll("https://127.0.0.1:1", JSONObject().put("secret", "leaked"), signer)
+        }
+    }
+
+    @Test
+    fun structured401CodesProduceActionableMessages() {
+        withServer(401, """{"error":"Unauthorized","code":"clock_skew"}""") { url, _ ->
+            val err = assertThrows(HttpError::class.java) {
+                HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
+            }
+            assertEquals(401, err.code)
+            assertTrue(err.message.orEmpty().contains("clock", ignoreCase = true))
+        }
+        withServer(401, """{"error":"Unauthorized","code":"host_revoked"}""") { url, _ ->
+            val err = assertThrows(HttpError::class.java) {
+                HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
+            }
+            assertEquals(401, err.code)
+            assertTrue(err.message.orEmpty().contains("removed", ignoreCase = true))
         }
     }
 }

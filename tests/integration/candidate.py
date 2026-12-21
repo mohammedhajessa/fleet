@@ -476,6 +476,9 @@ def build(source, apk, binary, go_bin, cache, dashboard):
                "-ldflags '" + flags + "' -o /out/fleet ./cmd/fleet")
     node_cache = binary.parent / "node-cache"
     node_cache.mkdir()
+    # Docker cannot create the /src/node_modules/.cache mountpoint inside a
+    # read-only bind-mount when yarn install did not already leave .cache behind.
+    (dashboard / "node_modules" / ".cache").mkdir(exist_ok=True)
     subprocess.run(["docker", "--context", "default", "run", "--rm", "--pull=never", "--network=none",
                      "--user", f"{os.getuid()}:{os.getgid()}",
                      "-v", f"{source}:/src:rw", "-v", f"{go_bin.parent.parent}:/opt/go:ro",

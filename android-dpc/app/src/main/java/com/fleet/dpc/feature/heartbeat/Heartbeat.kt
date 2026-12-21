@@ -140,8 +140,20 @@ object Heartbeat {
             val scheduleNonce = java.util.UUID.randomUUID().toString().replace("-", "")
             prepared.body.put("profile_schedule_protocol", 1).put("profile_schedule_nonce", scheduleNonce)
             if (DpcConfig.keyRecoveryInProgress(context)) return 0
+            val splitInventoryKeys = listOf("hardware_info", "os_info", "app_inventory")
+            val hasInventorySections = splitInventoryKeys.any { prepared.body.has(it) }
+            val heartbeatBody = if (signer != null) {
+                JSONObject(prepared.body.toString()).apply {
+                    for (k in splitInventoryKeys) remove(k)
+                    remove("inventory_reporting_version")
+                    remove("inventory_baseline")
+                    put("split_protocol", 1)
+                }
+            } else {
+                prepared.body
+            }
             val scheduleStarted = android.os.SystemClock.elapsedRealtime()
-            val resp = DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/heartbeat", prepared.body, signer)
+            val resp = DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/heartbeat", heartbeatBody, signer)
             val scheduleReceived = android.os.SystemClock.elapsedRealtime()
             if (DpcConfig.keyRecoveryInProgress(context) || !DpcConfig.isEnrolled(context) || DpcConfig.serverUrl(context) != serverUrl ||
                 DpcConfig.deviceIdentifier(context) != deviceId ||
@@ -153,7 +165,12 @@ object Heartbeat {
                 Log.w(TAG, "Profile schedule rejected (${it.javaClass.simpleName}); unrelated reporting continues")
             }
             val appOutbox = CommandExecutor.appResultOutbox(context)
-            inventoryReporter.acknowledge(prepared, resp, android.os.SystemClock.elapsedRealtime())
+            if (signer != null && (hasInventorySections || inventoryReporter.needsResync())) {
+                val invResp = postSplitInventory(serverUrl, prepared.body, splitInventoryKeys, signer)
+                inventoryReporter.acknowledge(prepared, invResp, android.os.SystemClock.elapsedRealtime())
+            } else {
+                inventoryReporter.acknowledge(prepared, resp, android.os.SystemClock.elapsedRealtime())
+            }
             DpcConfig.storeHeartbeatInterval(context, resp.optInt("heartbeat_interval_seconds", 900))
             // Every heartbeat carries the gateway URL, and the file channel is
             // opened from it here. The channel serves transfers only; browsing is
@@ -187,7 +204,11 @@ object Heartbeat {
             // is what made a streaming channel unusable here.
             val fileResults = CommandExecutor.executeFileRequests(context, resp.optJSONArray("file_requests"))
 
-            val commands = resp.optJSONArray("commands")
+            val commands = if (signer != null && resp.optBoolean("has_pending_commands", false)) {
+                fetchPendingCommands(serverUrl, resp, signer)
+            } else {
+                resp.optJSONArray("commands")
+            }
             // Preserve immediate post-command inventory convergence, including
             // partial command failures and explicit inventory/refetch requests.
             if ((commands?.length() ?: 0) > 0) inventoryReporter.forceNextFull()
@@ -215,8 +236,9 @@ object Heartbeat {
             // POST can occur after dispatch. In both cases, retain credentials and
             // bounded retries; explicit local reset remains available.
             Log.w(TAG, "heartbeat HTTP ${e.code}; identity retained, reporting will retry")
-            if (e.message?.contains("clock", ignoreCase = true) == true) {
-                DpcConfig.recordHeartbeatFailure(context, e.message!!)
+            val msg = e.message.orEmpty()
+            if (msg.contains("clock", ignoreCase = true) || msg.contains("removed", ignoreCase = true)) {
+                DpcConfig.recordHeartbeatFailure(context, msg)
             } else {
                 DpcConfig.recordHeartbeatFailure(context, "Fleet replied HTTP ${e.code}")
             }
@@ -226,6 +248,44 @@ object Heartbeat {
             DpcConfig.recordHeartbeatFailure(context, reason)
         }
         return 0
+    }
+
+    private fun postSplitInventory(
+        serverUrl: String,
+        preparedBody: JSONObject,
+        inventoryKeys: List<String>,
+        signer: com.fleet.dpc.core.network.DeviceRequestSigner,
+    ): JSONObject {
+        val inventoryBody = JSONObject().apply {
+            for (k in inventoryKeys) {
+                if (preparedBody.has(k)) put(k, preparedBody.get(k))
+            }
+            if (preparedBody.has("inventory_reporting_version")) {
+                put("inventory_reporting_version", preparedBody.get("inventory_reporting_version"))
+            }
+            if (preparedBody.has("inventory_baseline")) {
+                put("inventory_baseline", preparedBody.get("inventory_baseline"))
+            }
+        }
+        return try {
+            DpcApi.post(serverUrl, HeartbeatHttp.INVENTORY, inventoryBody, signer)
+        } catch (e: HttpError) {
+            if (e.code == 404 || e.code == 405) {
+                DpcApi.post(serverUrl, "/api/v1/fleet/android_dpc/heartbeat", preparedBody, signer)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun fetchPendingCommands(
+        serverUrl: String,
+        heartbeatResp: JSONObject,
+        signer: com.fleet.dpc.core.network.DeviceRequestSigner,
+    ): JSONArray? = try {
+        DpcApi.getSigned(serverUrl, HeartbeatHttp.COMMANDS_PENDING, signer).optJSONArray("commands")
+    } catch (e: HttpError) {
+        if (e.code == 404 || e.code == 405) heartbeatResp.optJSONArray("commands") else throw e
     }
 
     /**
