@@ -56,6 +56,7 @@
          that whoever is standing at the tablet can tell a dead schedule from an
          unreachable server without attaching a cable to it. -->
     <string name="management_last_attempt_failed">Last attempt failed: %1$s</string>
+    <string name="management_rejected_reset_hint">If this host was deleted in Fleet, tap Reset enrollment below to clear local credentials and enroll again without factory-resetting the device.</string>
     <string name="management_never_reported">%1$s is enrolled, but has never reached Fleet, so no commands can reach it.\n\nIt is still enrolled. Check the Fleet server address below if this persists — re-entering the token is only needed after the server has actually rejected this device.</string>
     <string name="enrollment_needs_attention">Enrollment needs attention. Set up this device again.</string>
     <!-- Shown when Fleet stops accepting this device, e.g. the host was deleted in

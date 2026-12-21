@@ -91,6 +91,21 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        <!-- Escape hatch visible while enrolled (outside setupSection so hiding
+             the setup form never traps a deleted or unreachable device). -->
+        <Button
+            android:id="@+id/btnReset"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_button_secondary"
+            android:backgroundTint="@null"
+            android:text="@string/reset_enrollment"
+            android:textAllCaps="false"
+            android:textColor="@color/fleet_green"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/successSection"
             android:layout_width="match_parent"
@@ -267,22 +282,6 @@
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
-
-            <!-- Escape hatch for a device that cannot reach Fleet. Without it, a
-                 device whose heartbeat loop has died is never told it was
-                 un-enrolled, so it shows "connected" forever and there is no way
-                 back to the form. -->
-            <Button
-                android:id="@+id/btnReset"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_button_secondary"
-                android:backgroundTint="@null"
-                android:text="@string/reset_enrollment"
-                android:textAllCaps="false"
-                android:textColor="@color/fleet_green"
-                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout
