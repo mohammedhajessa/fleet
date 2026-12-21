@@ -29,7 +29,8 @@ type Handler struct {
 	// public verification key in addition to the normal host write check.
 	AuthorizeConfigWrite func(*http.Request) error
 	ConfigUpdateKey      *ecdsa.PublicKey
-	EnableKeyRotation    bool
+	EnableKeyRotation       bool
+	DisableLegacyEnrollment bool
 	// Optional trust-policy seam. Only a composition with an authenticated
 	// operator and independent verification of the exact host/key may set it.
 	AuthorizeSupervisedKey func(*http.Request, uint64) (DeviceKeyApproval, error)
@@ -127,6 +128,9 @@ func (h Handler) decodeDevice(w http.ResponseWriter, r *http.Request, maxBody in
 func respond(w http.ResponseWriter, value any, err error) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
+	if w.Header().Get("Date") == "" {
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+	}
 	if err != nil {
 		code := http.StatusServiceUnavailable
 		switch {
@@ -159,6 +163,10 @@ func (h Handler) Valid() error {
 
 // BootstrapHTTP is mounted inside Fleet's authenticated setup-gated router.
 func (h Handler) BootstrapHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.DisableLegacyEnrollment {
+		respond(w, nil, contracts.ErrDenied)
+		return
+	}
 	var b bootstrapRequest
 	if err := decode(w, r, &b); err != nil {
 		respond(w, nil, err)
@@ -169,6 +177,10 @@ func (h Handler) BootstrapHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handler) EnrollHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.DisableLegacyEnrollment {
+		respond(w, nil, contracts.ErrDenied)
+		return
+	}
 	var req Request
 	if err := decode(w, r, &req); err != nil {
 		respond(w, nil, err)
@@ -222,8 +234,10 @@ func (h Handler) Register(ctx context.Context, mux *http.ServeMux) error {
 	if err := h.Valid(); err != nil {
 		return err
 	}
-	mux.HandleFunc("POST "+prefix+"/bootstrap", h.BootstrapHTTP)
-	mux.HandleFunc("POST "+prefix+"/enroll", h.EnrollHTTP)
+	if !h.DisableLegacyEnrollment {
+		mux.HandleFunc("POST "+prefix+"/bootstrap", h.BootstrapHTTP)
+		mux.HandleFunc("POST "+prefix+"/enroll", h.EnrollHTTP)
+	}
 	mux.HandleFunc("POST "+prefix+"/heartbeat", h.HeartbeatHTTP)
 	mux.HandleFunc("POST "+prefix+"/results", h.ResultsHTTP)
 	mux.HandleFunc("POST "+VerifyBindingPath, h.VerifyBindingHTTP)

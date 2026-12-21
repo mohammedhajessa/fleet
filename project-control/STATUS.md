@@ -72,13 +72,16 @@
 - [x] P4-04 live credential change: disposable Fleet rejected incomplete protected approval/pin publication, then accepted a matching live decision with normal Fleet actor and host authorization. Incident recovery fenced the old credential before proof; subsequent routine rotation fenced its predecessor. Both transitions preserved their original pending command and ran without restarting or recreating Fleet.
 - [x] P4-04 separate Fleet, MySQL and Redis restart smoke: one command was verified pending before and after each separate restart, then redelivered and acknowledged under the original UUID. All four clients signed binding confirmation after each restart; the held device also re-established WSS and retained its inventory baseline. Non-target service identities and start times were independently checked.
 
+- [x] D-057 Phase 1 (on `feature/dpc-identity-separation`): added legacy `/bootstrap` + `/enroll` disable toggle (default-off when Trusted Enrollment is active), method-agnostic RFC 9421 `GET` + `POST` verification, `server_time_unix` + `Date` headers, configurable `fleet_custom` DB pool (`FLEET_CUSTOM_MAX_OPEN_CONNS`, default 16), stable rotation-safe `DpcConfig.enrollmentIdentity`, Keystore-signed `GET` for catalog/APK downloads, removed dead legacy Bearer Wake retries, kept `HeartbeatService` alive during key recovery, and added one-command TLS-enabled Docker lab launcher (`scripts/docker-test-lab.sh` + `tests/integration/Dockerfile.gateway`). Verified with `go vet`, `go test` (all 5 packages), `check-boundaries.py`, static `remote-gateway` build, `docker compose config`, and pinned Gradle 9.9.2 `testDebugUnitTest` (764/764 passed).
+
 Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](../docs/archive/official-baseline.md), [Phase 1 final report](../docs/archive/reviews.md#architecture-review), and [ADR summary](../docs/architecture/architecture-decision-summary.md).
 
 ## Current blockers
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-P4-04 / D-051–D-056 remains on HOLD. The 50-device stage met D-053 limits; the 200-device metrics met the limits but its runner failed a post-run retained-state assertion, so 600 did not start. Under D-056, prepare the signed v153 APK and isolated backend for a new supervised enrollment on the owner-reset OPD2415. The owner performs all device actions. Preserve retained Host #4, keep public ingress down and do not reuse the compromised credential. P4-05 remains gated.
+On the WSL/Docker host, build or supply the Fleet candidate image and verified APK, then run `./scripts/docker-test-lab.sh up` to bring up the 4-service TLS-enabled lab (`mysql`, `redis`, `remote-gateway`, `fleet`) for testing. Complete P4-04 physical-device supervised enrollment on OPD2415 and the 200/600-device capacity runs before proceeding to Phase 2 endpoint separation (`/heartbeat`, `/inventory`, `/commands`) or P4-05.
 
 ## Last updated
-2026-12-16
+2026-12-21
+

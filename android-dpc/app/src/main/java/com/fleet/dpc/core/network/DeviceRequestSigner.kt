@@ -50,6 +50,42 @@ internal class DeviceRequestSigner(private val privateKey: PrivateKey, publicKey
             .header("Signature", "dpc=:$signature:")
     }
 
+    /** Signs a bodyless HTTPS GET request using the canonical RFC 9421 GET profile. */
+    fun signGet(request: Request.Builder, url: HttpUrl) {
+        signGetHeaders(url).forEach { (name, value) -> request.header(name, value) }
+    }
+
+    /** Produces RFC 9421 GET signature headers for HttpURLConnection-based streaming transfers. */
+    fun signGetHeaders(url: HttpUrl): Map<String, String> {
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
+            url.query == null && url.fragment == null && url.encodedPath.matches(unescapedPath)) {
+            "Invalid signed reporting endpoint"
+        }
+        val host = if (':' in url.host) "[${url.host}]" else url.host
+        val authority = if (url.port == 443) host else "$host:${url.port}"
+        val created = System.currentTimeMillis() / 1000
+        val nonce = ByteArray(16).also(random::nextBytes).toByteString().base64Url().trimEnd('=')
+        val components = """("@method" "@authority" "@path" "@query")"""
+        val params = "$components;created=$created;expires=${created + 60};nonce=\"$nonce\";keyid=\"$keyId\""
+        val base = """
+            "@method": GET
+            "@authority": $authority
+            "@path": ${url.encodedPath}
+            "@query": ?
+            "@signature-params": $params
+        """.trimIndent()
+        val der = Signature.getInstance("SHA256withECDSA").run {
+            initSign(privateKey)
+            update(base.toByteArray(Charsets.UTF_8))
+            sign()
+        }
+        val signature = p256SignatureBytes(der).toByteString().base64()
+        return mapOf(
+            "Signature-Input" to "dpc=$params",
+            "Signature" to "dpc=:$signature:",
+        )
+    }
+
     companion object {
         const val CONTENT_TYPE = "application/json"
         private val random = SecureRandom()

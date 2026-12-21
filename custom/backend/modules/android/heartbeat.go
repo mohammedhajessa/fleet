@@ -45,9 +45,10 @@ type inventoryReporting struct {
 }
 
 type heartbeatResponse struct {
-	Interval  int                 `json:"heartbeat_interval_seconds"`
-	Inventory *inventoryReporting `json:"inventory_reporting,omitempty"`
-	Commands  []deviceCommand     `json:"commands,omitempty"`
+	Interval   int                 `json:"heartbeat_interval_seconds"`
+	ServerTime int64               `json:"server_time_unix"`
+	Inventory  *inventoryReporting `json:"inventory_reporting,omitempty"`
+	Commands   []deviceCommand     `json:"commands,omitempty"`
 }
 
 type inventorySection struct {
@@ -275,7 +276,7 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &heartbeatResponse{Interval: heartbeatIntervalSeconds, Inventory: ack, Commands: commands}, nil
+	return &heartbeatResponse{Interval: heartbeatIntervalSeconds, ServerTime: seenAt.Unix(), Inventory: ack, Commands: commands}, nil
 }
 
 func (h Handler) HeartbeatHTTP(w http.ResponseWriter, r *http.Request) {

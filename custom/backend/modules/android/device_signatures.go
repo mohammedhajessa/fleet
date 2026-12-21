@@ -27,18 +27,20 @@ const (
 )
 
 var (
-	// One canonical RFC 9421 profile: no optional components, parameters,
-	// algorithms or labels. Check the structured field types before handing
+	// Canonical RFC 9421 profiles: no optional components, parameters,
+	// algorithms or labels. Check structured field types before handing
 	// them to the shared verifier, which assumes typed signature metadata.
-	signatureInput = regexp.MustCompile(`^dpc=\("@method" "@authority" "@path" "@query" "content-type" "content-digest"\);created=([1-9][0-9]{0,11});expires=([1-9][0-9]{0,11});nonce="([A-Za-z0-9_-]{22})";keyid="([a-f0-9]{64})"$`)
-	signatureField = regexp.MustCompile(`^dpc=:[A-Za-z0-9+/]{86}==:$`)
-	digestField    = regexp.MustCompile(`^sha-256=:[A-Za-z0-9+/]{43}=:$`)
+	signatureInputPost = regexp.MustCompile(`^dpc=\("@method" "@authority" "@path" "@query" "content-type" "content-digest"\);created=([1-9][0-9]{0,11});expires=([1-9][0-9]{0,11});nonce="([A-Za-z0-9_-]{22})";keyid="([a-f0-9]{64})"$`)
+	signatureInputGet  = regexp.MustCompile(`^dpc=\("@method" "@authority" "@path" "@query"\);created=([1-9][0-9]{0,11});expires=([1-9][0-9]{0,11});nonce="([A-Za-z0-9_-]{22})";keyid="([a-f0-9]{64})"$`)
+	signatureField     = regexp.MustCompile(`^dpc=:[A-Za-z0-9+/]{86}==:$`)
+	digestField        = regexp.MustCompile(`^sha-256=:[A-Za-z0-9+/]{43}=:$`)
 )
 
 type requestProof struct {
 	keyID   []byte
 	nonce   []byte
 	expires time.Time
+	hasBody bool
 }
 
 func signatureHeadersPresent(r *http.Request) bool {
@@ -55,12 +57,28 @@ func parseRequestProof(r *http.Request, now time.Time) (requestProof, error) {
 		r.URL.EscapedPath() != r.URL.Path || r.URL.ForceQuery || r.URL.RawQuery != "" ||
 		len(r.Header.Values("Content-Encoding")) != 0 ||
 		len(input) != 1 || len(input[0]) > 300 ||
-		len(sig) != 1 || !signatureField.MatchString(sig[0]) ||
-		len(content) != 1 || !digestField.MatchString(content[0]) ||
-		len(contentType) != 1 || contentType[0] != "application/json" {
+		len(sig) != 1 || !signatureField.MatchString(sig[0]) {
 		return requestProof{}, contracts.ErrDenied
 	}
-	fields := signatureInput.FindStringSubmatch(input[0])
+	var fields []string
+	var hasBody bool
+	switch r.Method {
+	case http.MethodPost:
+		if len(content) != 1 || !digestField.MatchString(content[0]) ||
+			len(contentType) != 1 || contentType[0] != "application/json" {
+			return requestProof{}, contracts.ErrDenied
+		}
+		fields = signatureInputPost.FindStringSubmatch(input[0])
+		hasBody = true
+	case http.MethodGet:
+		if len(content) != 0 || len(contentType) != 0 || r.ContentLength > 0 {
+			return requestProof{}, contracts.ErrDenied
+		}
+		fields = signatureInputGet.FindStringSubmatch(input[0])
+		hasBody = false
+	default:
+		return requestProof{}, contracts.ErrDenied
+	}
 	if fields == nil {
 		return requestProof{}, contracts.ErrDenied
 	}
@@ -77,7 +95,7 @@ func parseRequestProof(r *http.Request, now time.Time) (requestProof, error) {
 		return requestProof{}, contracts.ErrDenied
 	}
 	keyID, _ := hex.DecodeString(fields[4]) // canonical 32-byte fingerprint by profile
-	return requestProof{keyID: keyID, nonce: nonce, expires: expires}, nil
+	return requestProof{keyID: keyID, nonce: nonce, expires: expires, hasBody: hasBody}, nil
 }
 
 type devicePublicKey struct {
@@ -109,12 +127,16 @@ func verifyDeviceSignature(r *http.Request, proof requestProof, der []byte) erro
 	if !ok || key.Curve != elliptic.P256() {
 		return contracts.ErrDenied
 	}
+	required := httpsig.Fields("@method", "@authority", "@path", "@query")
+	if proof.hasBody {
+		required = httpsig.Fields("@method", "@authority", "@path", "@query", "content-type", "content-digest")
+	}
 	result, err := httpsig.Verify(r, devicePublicKey{httpsig.KeySpec{
 		KeyID: id, Algo: httpsig.Algo_ECDSA_P256_SHA256, PubKey: key,
 	}}, httpsig.VerifyProfile{
 		SignatureLabel:         signatureLabel,
 		AllowedAlgorithms:      []httpsig.Algorithm{httpsig.Algo_ECDSA_P256_SHA256},
-		RequiredFields:         httpsig.Fields("@method", "@authority", "@path", "@query", "content-type", "content-digest"),
+		RequiredFields:         required,
 		RequiredMetadata:       []httpsig.Metadata{httpsig.MetaCreated, httpsig.MetaExpires, httpsig.MetaNonce, httpsig.MetaKeyID},
 		DisableTimeEnforcement: true, // stricter creation/expiry rules applied before key lookup and nonce reservation
 	})

@@ -100,16 +100,17 @@ object DpcApi {
     // onProgress is invoked on the calling (background) thread with the bytes
     // written so far and the total size when the server reports it, so callers
     // can show a download progress indicator.
-    fun download(
+    internal fun download(
         apkUrl: String,
         deviceIdentifier: String,
-        secret: String,
+        secret: String?,
         destFile: File,
         onProgress: (downloaded: Long, total: Long?) -> Unit = { _, _ -> },
         expectedSha256: String? = null,
         keepGoing: () -> Boolean = { true },
+        signer: DeviceRequestSigner? = null,
     ): Long {
-        return ApkDownload().download(apkUrl, deviceIdentifier, secret, destFile, expectedSha256, onProgress, keepGoing)
+        return ApkDownload().download(apkUrl, deviceIdentifier, secret, destFile, expectedSha256, onProgress, keepGoing, signer)
     }
 }
 

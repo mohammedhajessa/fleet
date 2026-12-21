@@ -1,0 +1,8 @@
+# Package a separately built Linux/amd64 Remote Gateway executable.
+FROM node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+ARG GATEWAY_BINARY_SHA256
+LABEL org.fleetplatform.validation.gateway-binary-sha256=$GATEWAY_BINARY_SHA256
+COPY --chmod=0555 remote-gateway /usr/local/bin/remote-gateway
+USER 1000:1000
+WORKDIR /tmp
+ENTRYPOINT ["/usr/local/bin/remote-gateway"]

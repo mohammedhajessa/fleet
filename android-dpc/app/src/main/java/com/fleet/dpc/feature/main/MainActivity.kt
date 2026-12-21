@@ -762,7 +762,8 @@ class MainActivity : Activity() {
         if (!isManaged() || catalogRequestInFlight) return
         val server = DpcConfig.serverUrl(this) ?: return
         val deviceIdentifier = DpcConfig.deviceIdentifier(this) ?: return
-        val secret = DpcConfig.secret(this) ?: return
+        val signingBinding = DpcConfig.requestSigningBinding(this)
+        val secret = if (signingBinding == null) DpcConfig.secret(this) ?: return else null
 
         catalogRequestInFlight = true
         catalogLoading.visibility = View.VISIBLE
@@ -772,12 +773,18 @@ class MainActivity : Activity() {
 
         Thread {
             try {
-                val apps = DpcApi.getAuthenticated(
-                    server,
-                    "/api/v1/fleet/android_dpc/catalog",
-                    deviceIdentifier,
-                    secret,
-                ).optJSONArray("apps") ?: JSONArray()
+                val catalogResp = if (signingBinding != null) {
+                    val signer = com.fleet.dpc.core.network.AndroidDeviceRequestKey.load(signingBinding)
+                    DpcApi.heartbeatHttp.get(server, com.fleet.dpc.core.network.HeartbeatHttp.CATALOG, signer)
+                } else {
+                    DpcApi.getAuthenticated(
+                        server,
+                        "/api/v1/fleet/android_dpc/catalog",
+                        deviceIdentifier,
+                        checkNotNull(secret),
+                    )
+                }
+                val apps = catalogResp.optJSONArray("apps") ?: JSONArray()
                 // Remove any stale installed copies of catalog apps that were
                 // left behind when a previous update changed application IDs
                 // (best effort; must not fail the catalog load).

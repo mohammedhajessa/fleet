@@ -127,6 +127,15 @@ object DpcConfig {
         if (contains(KEY_REQUEST_SIGNING_BINDING) || contains(KEY_KEY_RECOVERY_IN_PROGRESS)) null else getString(KEY_SECRET, null)
     }
 
+    /** Stable per-enrollment identity independent of legacy secrets or routine key rotations. */
+    @Synchronized
+    internal fun enrollmentIdentity(context: Context): String? = prefs(context).run {
+        if (!getBoolean(KEY_ENROLLED, false)) return@run null
+        val server = getString(KEY_SERVER_URL, null)?.trimEnd('/') ?: return@run null
+        val id = getString(KEY_SIGNED_HOST_UUID, null) ?: getString(KEY_DEVICE_ID, null) ?: return@run null
+        "$server|$id"
+    }
+
     fun managementMode(context: Context): String? = prefs(context).getString(KEY_MANAGEMENT_MODE, null)
 
     @Synchronized

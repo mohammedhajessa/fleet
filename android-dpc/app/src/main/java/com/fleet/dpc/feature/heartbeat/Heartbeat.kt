@@ -130,7 +130,11 @@ object Heartbeat {
                 readBackProfileChecksum = CommandExecutor.reportedReadBackPolicyChecksum(context),
             )
             val prepared = inventoryReporter.prepare(
-                InventoryDeltaReporter.identity(serverUrl, deviceId, signingBinding ?: checkNotNull(secret)),
+                InventoryDeltaReporter.identity(
+                    serverUrl,
+                    deviceId,
+                    DpcConfig.enrollmentIdentity(context) ?: signingBinding ?: checkNotNull(secret),
+                ),
                 body, android.os.SystemClock.elapsedRealtime(),
             )
             val scheduleNonce = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -211,7 +215,11 @@ object Heartbeat {
             // POST can occur after dispatch. In both cases, retain credentials and
             // bounded retries; explicit local reset remains available.
             Log.w(TAG, "heartbeat HTTP ${e.code}; identity retained, reporting will retry")
-            DpcConfig.recordHeartbeatFailure(context, "Fleet replied HTTP ${e.code}")
+            if (e.message?.contains("clock", ignoreCase = true) == true) {
+                DpcConfig.recordHeartbeatFailure(context, e.message!!)
+            } else {
+                DpcConfig.recordHeartbeatFailure(context, "Fleet replied HTTP ${e.code}")
+            }
         } catch (e: Exception) {
             val reason = describe(e)
             Log.w(TAG, "heartbeat failed: $reason")

@@ -6,6 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
 /** Constant-memory APK download data plane, independent of heartbeat HTTP calls and deadlines. */
 internal class ApkDownload(
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
@@ -22,16 +24,18 @@ internal class ApkDownload(
     /**
      * Streams the APK at `url` into `destination`, resuming a partial transfer when possible.
      *
-     * The request authenticates with `device` and `secret`. When `expectedSha256` is set, the
+     * When `signer` is supplied, each attempt is authenticated with a fresh RFC 9421 GET signature;
+     * otherwise legacy `device` and `secret` headers are sent. When `expectedSha256` is set, the
      * digest is verified while streaming, so a normal download needs no second full-file pass.
      * `progress` receives the bytes written and the total size when known. `keepGoing` is polled
      * during the transfer so the caller can cancel it.
      *
      * @return the number of bytes written.
      */
-    fun download(url: String, device: String, secret: String, destination: File,
+    fun download(url: String, device: String, secret: String?, destination: File,
         expectedSha256: String?, progress: (Long, Long?) -> Unit,
-        keepGoing: () -> Boolean = { true }): Long {
+        keepGoing: () -> Boolean = { true }, signer: DeviceRequestSigner? = null): Long {
+        require(signer != null || !secret.isNullOrBlank()) { "APK download requires signing key or legacy secret" }
         require(expectedSha256.isNullOrBlank() || expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid APK checksum" }
         val parent = checkNotNull(destination.parentFile)
         check(parent.isDirectory || parent.mkdirs()) { "APK staging directory is unavailable" }
@@ -63,8 +67,14 @@ internal class ApkDownload(
                     conn.instanceFollowRedirects = false // Never forward device credentials across a redirect.
                     conn.connectTimeout = 15_000
                     conn.readTimeout = 30_000
-                    conn.setRequestProperty("X-Fleet-DPC-Device-Identifier", device)
-                    conn.setRequestProperty("Authorization", "Bearer $secret")
+                    if (signer != null) {
+                        signer.signGetHeaders(url.toHttpUrl()).forEach { (name, value) ->
+                            conn.setRequestProperty(name, value)
+                        }
+                    } else {
+                        conn.setRequestProperty("X-Fleet-DPC-Device-Identifier", device)
+                        conn.setRequestProperty("Authorization", "Bearer $secret")
+                    }
                     conn.setRequestProperty("Accept", "application/vnd.android.package-archive")
                     conn.setRequestProperty("Accept-Encoding", "identity")
                     if (offset > 0L) {

@@ -7,7 +7,9 @@ services:
     command: [serve]
     environment:
       FLEET_SERVER_ADDRESS: 0.0.0.0:8080
-      FLEET_SERVER_TLS: "false"
+      FLEET_SERVER_TLS: ${LAB_FLEET_TLS:-false}
+      FLEET_SERVER_CERT: /opt/fleet/server.crt
+      FLEET_SERVER_KEY: /opt/fleet/server.key
       FLEET_SERVER_PRIVATE_KEY: ${LAB_SERVER_PRIVATE_KEY:-}
       FLEET_MYSQL_ADDRESS: mysql:3306
       FLEET_MYSQL_DATABASE: fleet_core
@@ -21,13 +23,18 @@ services:
       FOUNDATION_TEST_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
       FLEET_CUSTOM_USER: custom_app
       FLEET_CUSTOM_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
+      FLEET_CUSTOM_MAX_OPEN_CONNS: ${LAB_CUSTOM_MAX_OPEN_CONNS:-16}
       FLEET_DPC_APK: /opt/fleet/dpc.apk
       FLEET_DPC_ENABLE_KEY_ROTATION: ${LAB_DPC_ENABLE_KEY_ROTATION:-false}
+      FLEET_DPC_DISABLE_LEGACY_ENROLLMENT: ${LAB_DPC_DISABLE_LEGACY_ENROLLMENT:-false}
+      FLEET_DPC_ALLOW_LEGACY_ENROLLMENT: ${LAB_DPC_ALLOW_LEGACY_ENROLLMENT:-false}
       FLEET_WAKE_GATEWAY_URL: ${LAB_WAKE_GATEWAY_URL:-}
       FLEET_WAKE_GATEWAY_TOKEN: ${LAB_WAKE_GATEWAY_TOKEN:-}
       FLEET_WAKE_GATEWAY_CA: /opt/fleet/wake-ca.pem
     volumes:
       - ${LAB_DPC_APK:?set the verified DPC APK path}:/opt/fleet/dpc.apk:ro
+      - ${LAB_SERVER_CERT:-/dev/null}:/opt/fleet/server.crt:ro
+      - ${LAB_SERVER_KEY:-/dev/null}:/opt/fleet/server.key:ro
       - ${LAB_WAKE_GATEWAY_CA:-/dev/null}:/opt/fleet/wake-ca.pem:ro
     ports:
       - "127.0.0.1:${LAB_FLEET_PORT:-19184}:8080"

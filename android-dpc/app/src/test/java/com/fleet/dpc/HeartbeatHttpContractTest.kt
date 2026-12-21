@@ -124,4 +124,17 @@ class HeartbeatHttpContractTest {
             }
         }
     }
+
+    @Test
+    fun signedGetUsesCanonicalGetComponentsAndRequiresHttps() {
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val signer = DeviceRequestSigner(pair.private, pair.public)
+        val headers = signer.signGetHeaders(okhttp3.HttpUrl.Companion.run { "https://dpc.example/api/v1/fleet/android_dpc/catalog".toHttpUrl() })
+        assertTrue(headers["Signature-Input"].orEmpty().startsWith("""dpc=("@method" "@authority" "@path" "@query");created="""))
+        assertTrue(headers["Signature"].orEmpty().startsWith("dpc=:"))
+        assertFalse(headers.containsKey("Content-Digest"))
+        assertThrows(IllegalArgumentException::class.java) {
+            HeartbeatHttp().get("http://127.0.0.1:1", HeartbeatHttp.CATALOG, signer)
+        }
+    }
 }

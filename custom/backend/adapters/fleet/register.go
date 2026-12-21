@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/WatchBeam/clock"
@@ -104,6 +105,8 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			logger.Warn("Custom DPC incident recovery disabled by invalid independent approval configuration")
 		}
 		handler.AuthorizeTrustedEnrollment = configuredTrustedEnrollment(handler.AuthorizeConfigWrite)
+		handler.DisableLegacyEnrollment = os.Getenv("FLEET_DPC_DISABLE_LEGACY_ENROLLMENT") == "true" ||
+			(handler.AuthorizeTrustedEnrollment != nil && os.Getenv("FLEET_DPC_ALLOW_LEGACY_ENROLLMENT") != "true")
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
 		hash := sha256.Sum256(apk)
 		settings := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,8 +126,12 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		r.Handle(base+"/settings",
 			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, settings)),
 		).Methods(http.MethodGet)
-		r.HandleFunc(base+"/bootstrap", handler.BootstrapHTTP).Methods(http.MethodPost)
-		r.HandleFunc(base+"/enroll", handler.EnrollHTTP).Methods(http.MethodPost)
+		if !handler.DisableLegacyEnrollment {
+			r.HandleFunc(base+"/bootstrap", handler.BootstrapHTTP).Methods(http.MethodPost)
+			r.HandleFunc(base+"/enroll", handler.EnrollHTTP).Methods(http.MethodPost)
+		} else {
+			logger.Info("Custom DPC legacy /bootstrap and /enroll disabled; Keystore trusted enrollment required")
+		}
 		r.HandleFunc(base+"/heartbeat", handler.HeartbeatHTTP).Methods(http.MethodPost)
 		r.HandleFunc(base+"/results", handler.ResultsHTTP).Methods(http.MethodPost)
 		r.Handle(custom.VerifyBindingPath, restoreDPCPathPrefix(
@@ -222,6 +229,13 @@ func CustomDatabase() (*sql.DB, error) {
 		return nil, contracts.ErrDenied
 	}
 	db := sql.OpenDB(conn)
-	db.SetMaxOpenConns(2)
+	maxOpen := 16
+	if raw := os.Getenv("FLEET_CUSTOM_MAX_OPEN_CONNS"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 2 && n <= 64 {
+			maxOpen = n
+		}
+	}
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxOpen / 2)
 	return db, nil
 }
