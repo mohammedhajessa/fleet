@@ -13,7 +13,7 @@ umask 077
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="${REPO_ROOT}/tests/integration/compose.yaml"
-PROJECT="fleet-platform-integration"
+PROJECT="${LAB_PROJECT:-fleet-platform-integration}"
 
 MYSQL_IMAGE="mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00"
 REDIS_IMAGE="redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
@@ -25,6 +25,7 @@ FLEET_IMAGE="${LAB_FLEET_IMAGE:-}"
 DPC_APK="${LAB_DPC_APK:-}"
 PORT="${LAB_FLEET_PORT:-19184}"
 SERVER_URL="${LAB_DPC_SERVER_URL:-}"
+CUSTOM_MAX_CONNS="${LAB_CUSTOM_MAX_OPEN_CONNS:-16}"
 ENABLE_TLS="true"
 DISABLE_LEGACY="false"
 REQUIRE_KEYSTORE="true"
@@ -48,6 +49,8 @@ Commands:
   checks           Run offline Go unit tests, vet, and module boundary checks.
 
 Options:
+  --project <name>             Docker Compose project name
+                               (default: fleet-platform-integration)
   --lab-dir <path>             Private state directory outside Git
                                (default: $HOME/.local/state/fleet-integration)
   --fleet-image <ref>          Verified local Fleet Docker image tag/ID
@@ -56,6 +59,7 @@ Options:
                                (auto-detected under artifacts/android/ if present)
   --port <port>                Loopback port on 127.0.0.1 (default: 19184)
   --server-url <url>           External HTTPS URL for DPC settings (optional)
+  --custom-max-conns <n>       FLEET_CUSTOM_MAX_OPEN_CONNS (2..64, default: 16)
   --require-keystore           Require RFC 9421 Keystore proof on /enroll (default when TLS on)
   --allow-legacy-enrollment    Allow older v151-v154 static-secret /enroll requests
   --disable-legacy             Disable /bootstrap and /enroll completely (Trusted Enrollment only)
@@ -72,11 +76,13 @@ LOG_SERVICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     up|status|stop|logs|checks|inspect-devices) COMMAND="$1"; shift ;;
+    --project) PROJECT="$2"; shift 2 ;;
     --lab-dir) LAB_DIR="$2"; shift 2 ;;
     --fleet-image) FLEET_IMAGE="$2"; shift 2 ;;
     --dpc-apk) DPC_APK="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --server-url) SERVER_URL="$2"; shift 2 ;;
+    --custom-max-conns) CUSTOM_MAX_CONNS="$2"; shift 2 ;;
     --require-keystore) REQUIRE_KEYSTORE="true"; shift ;;
     --allow-legacy-enrollment) REQUIRE_KEYSTORE="false"; shift ;;
     --disable-legacy) DISABLE_LEGACY="true"; shift ;;
@@ -245,6 +251,7 @@ autodetect_apk() {
     return 0
   fi
   for candidate in \
+    "${REPO_ROOT}"/artifacts/android/156/*.apk \
     "${REPO_ROOT}"/artifacts/android/155/*.apk \
     "${REPO_ROOT}"/artifacts/android/154/*.apk \
     "${REPO_ROOT}/artifacts/android/153/fleet-dpc-153-local.apk" \
@@ -421,7 +428,7 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_DPC_ENABLE_KEY_ROTATION "true"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_REQUIRE_KEYSTORE_ENROLLMENT "$REQUIRE_KEYSTORE"
-    set_env_var "${LAB_DIR}/.env" LAB_CUSTOM_MAX_OPEN_CONNS "16"
+    set_env_var "${LAB_DIR}/.env" LAB_CUSTOM_MAX_OPEN_CONNS "$CUSTOM_MAX_CONNS"
 
     if [[ -n "$LICENSE_KEY_FILE" ]]; then
       [[ -f "$LICENSE_KEY_FILE" ]] || { echo "ERROR: license key file not found: $LICENSE_KEY_FILE" >&2; exit 1; }
@@ -441,7 +448,7 @@ YAML
     fi
 
     echo "==> Preparing Fleet Core and Custom databases (migrations + least-privilege grants)"
-    python3 "${REPO_ROOT}/tests/integration/prepare.py" "$LAB_DIR"
+    python3 "${REPO_ROOT}/tests/integration/prepare.py" "$LAB_DIR" --project "$PROJECT"
 
     echo "==> Starting all 4 services (mysql, redis, remote-gateway, fleet)"
     compose_cmd --profile gateway up -d --wait mysql redis remote-gateway fleet

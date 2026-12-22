@@ -10,13 +10,15 @@ PROJECT = "fleet-platform-integration"
 HERE = Path(__file__).resolve().parent
 
 
-def prepare(directory):
+def prepare(directory, project=PROJECT):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project):
+        raise ValueError("invalid Compose project name")
     dotenv = directory / ".env"
     config = dict(line.split("=", 1) for line in dotenv.read_text().splitlines())
     # Do not inherit project overrides, production Fleet settings, or a remote Docker host.
     env = {key: os.environ[key] for key in ("PATH", "HOME")}
     env.update(config)
-    compose = ["docker", "--context", "default", "compose", "-p", PROJECT,
+    compose = ["docker", "--context", "default", "compose", "-p", project,
                "--env-file", str(dotenv), "-f", str(HERE / "compose.yaml")]
     subprocess.run(compose + ["config", "--quiet"], env=env, check=True)
     subprocess.run(compose + ["up", "-d", "--wait", "mysql", "redis"], env=env, check=True)
@@ -102,4 +104,6 @@ def prepare(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    prepare(parser.parse_args().directory.resolve())
+    parser.add_argument("--project", default=PROJECT, help="isolated Compose project name")
+    args = parser.parse_args()
+    prepare(args.directory.resolve(), project=args.project)
