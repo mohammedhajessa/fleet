@@ -401,20 +401,41 @@ def install_dpc_monitoring_dashboard(source, dashboard):
 
 def install_dpc_apps_dashboard(source, dashboard):
     shutil.copyfile(dashboard / "DpcApps.tsx", source / "frontend/fleetcustom/DpcApps.tsx")
+    shutil.copyfile(dashboard / "_dpc-apps.scss", source / "frontend/fleetcustom/_dpc-apps.scss")
+
+    index_scss = source / "frontend/index.scss"
+    index_scss.write_bytes(replace_once(
+        index_scss.read_bytes(),
+        b'@import "pages/**/**/*.scss";\n',
+        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n',
+    ))
 
     paths = source / "frontend/router/paths.ts"
-    paths.write_bytes(replace_once(
+    text = replace_once(
         paths.read_bytes(),
         b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n',
         b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n'
         b'  SOFTWARE_DPC_APPS: `${URL_PREFIX}/software/dpc-apps`,\n',
+    )
+    paths.write_bytes(replace_once(
+        text,
+        b'  SOFTWARE_ADD_PACKAGE: `${URL_PREFIX}/software/add/package`,\n',
+        b'  SOFTWARE_ADD_PACKAGE: `${URL_PREFIX}/software/add/package`,\n'
+        b'  SOFTWARE_ADD_ANDROID_DPC: `${URL_PREFIX}/software/add/android-dpc`,\n',
     ))
 
     router = source / "frontend/router/index.tsx"
     text = replace_once(
         router.read_bytes(),
         b'import PATHS from "router/paths";\n',
-        b'import { SoftwareDpcAppsPage } from "fleetcustom/DpcApps";\nimport PATHS from "router/paths";\n',
+        b'import { SoftwareAndroidDpcApk, SoftwareDpcAppsPage } from "fleetcustom/DpcApps";\n'
+        b'import PATHS from "router/paths";\n',
+    )
+    text = replace_once(
+        text,
+        b'                <Route path="package" component={LazySoftwareCustomPackage} />\n',
+        b'                <Route path="package" component={LazySoftwareCustomPackage} />\n'
+        b'                <Route path="android-dpc" component={SoftwareAndroidDpcApk} />\n',
     )
     router.write_bytes(replace_once(
         text,
@@ -423,12 +444,40 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'              <Route path="library" component={LazySoftwareLibrary} />\n',
     ))
 
+    add_page = source / "frontend/pages/SoftwarePage/SoftwareAddPage/SoftwareAddPage.tsx"
+    text = replace_once(
+        add_page.read_bytes(),
+        b'  {\n    name: "Custom package",\n    pathname: PATHS.SOFTWARE_ADD_PACKAGE,\n  },\n];',
+        b'  {\n    name: "Custom package",\n    pathname: PATHS.SOFTWARE_ADD_PACKAGE,\n  },\n'
+        b'  {\n    name: "Android DPC APK",\n    pathname: PATHS.SOFTWARE_ADD_ANDROID_DPC,\n  },\n];',
+    )
+    add_page.write_bytes(replace_once(
+        text,
+        b'  const backUrl = getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n    fleet_id: location.query.fleet_id,\n  });',
+        b'  const backUrl = location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
+        b'    ? PATHS.SOFTWARE_DPC_APPS\n'
+        b'    : getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n'
+        b'        fleet_id: location.query.fleet_id,\n'
+        b'      });',
+    ))
+
     software = source / "frontend/pages/SoftwarePage/SoftwarePage.tsx"
-    software.write_bytes(replace_once(
+    text = replace_once(
         software.read_bytes(),
         b'  {\n    name: "Vulnerabilities",\n    pathname: PATHS.SOFTWARE_VULNERABILITIES,\n  },\n];',
         b'  {\n    name: "Vulnerabilities",\n    pathname: PATHS.SOFTWARE_VULNERABILITIES,\n  },\n'
         b'  {\n    name: "Android DPC Apps",\n    pathname: PATHS.SOFTWARE_DPC_APPS,\n  },\n];',
+    )
+    text = replace_once(
+        text,
+        b'  const onAddSoftware = useCallback(() => {\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, router]);',
+        b'  const isOnDpcAppsTab = location.pathname.startsWith(PATHS.SOFTWARE_DPC_APPS);\n'
+        b'  const onAddSoftware = useCallback(() => {\n    if (isOnDpcAppsTab) {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n          fleet_id: currentTeamId === APP_CONTEXT_ALL_TEAMS_ID ? 0 : currentTeamId,\n        })\n      );\n      return;\n    }\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, isOnDpcAppsTab, router]);',
+    )
+    software.write_bytes(replace_once(
+        text,
+        b'            disableTooltip={!isAllTeamsSelected}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected}>',
+        b'            disableTooltip={!isAllTeamsSelected || isOnDpcAppsTab}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected && !isOnDpcAppsTab}>',
     ))
 
     details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"

@@ -1,0 +1,149 @@
+.software-android-dpc-apk {
+  @include vertical-page-layout;
+  max-width: 620px;
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-xlarge;
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-small;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  &__section-label {
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+    margin-bottom: $pad-xsmall;
+  }
+
+  &__radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-small;
+  }
+
+  &__radio-hint {
+    margin: 2px 0 0 26px;
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__target-picker {
+    margin-top: $pad-small;
+    max-width: 440px;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: $pad-medium;
+    padding-top: $pad-small;
+  }
+}
+
+.software-dpc-apps {
+  &__app-name {
+    font-weight: $bold;
+    color: $core-fleet-black;
+  }
+
+  &__app-subtext {
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+    margin-top: 2px;
+  }
+
+  &__assignments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $pad-xsmall;
+    align-items: center;
+  }
+
+  &__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: $border-radius;
+    font-size: $xx-small;
+    border: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    color: $core-fleet-black;
+    white-space: nowrap;
+
+    &--required {
+      border-color: $core-fleet-green;
+    }
+
+    &--unavailable {
+      color: $ui-fleet-black-75;
+    }
+  }
+}
+
+.dpc-assignments-modal {
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-large;
+  }
+
+  &__current-list {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-small;
+  }
+
+  &__current-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    padding: $pad-small $pad-medium;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+  }
+
+  &__current-meta {
+    display: flex;
+    align-items: center;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+  }
+
+  &__scope-label {
+    font-weight: $bold;
+    font-size: $x-small;
+    color: $core-fleet-black;
+  }
+
+  &__add-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: $pad-medium;
+    align-items: end;
+  }
+
+  &__empty {
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+    margin: 0;
+  }
+}
+
+.dpc-host-apps {
+  margin-top: $pad-xlarge;
+
+  &__header {
+    margin-bottom: $pad-medium;
+  }
+}

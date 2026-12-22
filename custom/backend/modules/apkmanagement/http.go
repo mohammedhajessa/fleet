@@ -130,6 +130,18 @@ func (h Handler) parseUploadMultipart(w http.ResponseWriter, r *http.Request, re
 			input.VersionName = val
 		case "global_policy":
 			input.GlobalPolicy = val
+		case "scope_type":
+			input.ScopeType = val
+		case "scope_id":
+			if val != "" {
+				parsed, parseErr := strconv.ParseUint(val, 10, 64)
+				if parseErr != nil {
+					return nil, UploadInput{}, ErrInvalid
+				}
+				input.ScopeID = parsed
+			}
+		case "policy":
+			input.Policy = val
 		}
 	}
 	if requireFile && staged == nil {

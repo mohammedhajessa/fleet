@@ -117,6 +117,9 @@ type UploadInput struct {
 	VersionName  string
 	FileName     string
 	GlobalPolicy string
+	ScopeType    string
+	ScopeID      uint64
+	Policy       string
 }
 
 type Service struct {
@@ -420,8 +423,22 @@ func (s Service) CreateApp(ctx context.Context, staged StagedAPK, input UploadIn
 	if utf8.RuneCountInString(versionName) > 128 {
 		return App{}, ErrInvalid
 	}
-	if input.GlobalPolicy != "" && !ValidPolicy(input.GlobalPolicy) {
-		return App{}, ErrInvalid
+	scopeType := strings.TrimSpace(input.ScopeType)
+	scopeID := input.ScopeID
+	policy := strings.TrimSpace(input.Policy)
+	if policy == "" && input.GlobalPolicy != "" {
+		scopeType = ScopeGlobal
+		scopeID = 0
+		policy = strings.TrimSpace(input.GlobalPolicy)
+	}
+	if policy != "" {
+		if scopeType == "" {
+			scopeType = ScopeGlobal
+			scopeID = 0
+		}
+		if !ValidScope(scopeType, scopeID) || !ValidPolicy(policy) {
+			return App{}, ErrInvalid
+		}
 	}
 	fileName := sanitizeFileName(input.FileName, staged.Metadata.PackageName)
 
@@ -453,17 +470,20 @@ func (s Service) CreateApp(ctx context.Context, staged StagedAPK, input UploadIn
 	if err != nil {
 		return App{}, err
 	}
-	if input.GlobalPolicy != "" {
+	if policy != "" {
 		_, err = tx.ExecContext(ctx, `INSERT INTO dpc_app_assignments
 			(app_id,scope_type,scope_id,policy,updated_by,created_at,updated_at)
-			VALUES (?,'global',0,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
-			id, input.GlobalPolicy, actorID)
+			VALUES (?,?,?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+			id, scopeType, scopeID, policy, actorID)
 		if err != nil {
 			return App{}, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return App{}, err
+	}
+	if policy == PolicyRequired {
+		_ = s.ReconcileRequiredForApp(ctx, uint64(id))
 	}
 	return s.GetApp(ctx, uint64(id))
 }
@@ -555,6 +575,9 @@ func (s Service) UpdateApp(ctx context.Context, appID uint64, staged *StagedAPK,
 	if err := tx.Commit(); err != nil {
 		return App{}, err
 	}
+	if staged != nil || input.GlobalPolicy == PolicyRequired {
+		_ = s.ReconcileRequiredForApp(ctx, appID)
+	}
 	return s.GetApp(ctx, appID)
 }
 
@@ -630,7 +653,13 @@ func (s Service) UpsertAssignment(ctx context.Context, appID uint64, scopeType s
 		return Assignment{}, err
 	}
 	asg.UpdatedAt = unixMicroTime(updatedUS)
-	return asg, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Assignment{}, err
+	}
+	if policy == PolicyRequired {
+		_ = s.ReconcileRequiredForApp(ctx, appID)
+	}
+	return asg, nil
 }
 
 func (s Service) DeleteAssignment(ctx context.Context, appID uint64, scopeType string, scopeID uint64) error {
@@ -644,7 +673,12 @@ func (s Service) DeleteAssignment(ctx context.Context, appID uint64, scopeType s
 		SET deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6)
 		WHERE app_id=? AND scope_type=? AND scope_id=? AND deleted_at IS NULL`,
 		appID, scopeType, scopeID)
-	return err
+	if err != nil {
+		return err
+	}
+	// Removing a host/team override may expose an inherited Required policy.
+	_ = s.ReconcileRequiredForApp(ctx, appID)
+	return nil
 }
 
 func (s Service) loadScopedAssignments(ctx context.Context, hostID, teamID uint64) (map[uint64][]Assignment, error) {
@@ -671,8 +705,10 @@ func (s Service) loadScopedAssignments(ctx context.Context, hostID, teamID uint6
 	return byApp, rows.Err()
 }
 
-// DeviceCatalog returns the effective catalog apps visible to an authenticated
-// DPC device (host > team > global; only available/required policies).
+// DeviceCatalog returns the self-service catalog apps visible inside the
+// Android Fleet DPC app (host > team > global). Only "available" apps are
+// shown for manual self-service install; "required" apps are automatically
+// installed silently by the server via durable install_app/update_app commands.
 func (s Service) DeviceCatalog(ctx context.Context, dev contracts.AuthenticatedDevice) ([]CatalogApp, error) {
 	if s.DB == nil || dev.Host.ID == 0 || dev.OperationID == "" {
 		return nil, contracts.ErrDenied
@@ -695,7 +731,7 @@ func (s Service) DeviceCatalog(ctx context.Context, dev contracts.AuthenticatedD
 			return nil, err
 		}
 		eff, _ := ResolveEffectivePolicy(byApp[id], dev.Host.ID, dev.Host.Team)
-		if eff != PolicyAvailable && eff != PolicyRequired {
+		if eff != PolicyAvailable {
 			continue
 		}
 		out = append(out, CatalogApp{
@@ -908,3 +944,159 @@ func (s Service) IssueHostAppAction(ctx context.Context, host contracts.Host, ap
 	}
 	return s.IssueAppCommand(ctx, host, action, app.PackageName, raw)
 }
+
+func (s Service) hasActiveOrRecentRequiredAttempt(ctx context.Context, op string, generation, appID uint64, sha256 string, includeRecentError bool) (bool, error) {
+	query := `SELECT EXISTS(
+		SELECT 1 FROM device_commands
+		WHERE operation_id=? AND generation=?
+		  AND command_type IN ('install_app','update_app')
+		  AND CAST(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.app_id')) AS UNSIGNED)=?
+		  AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.sha256')))=LOWER(?)
+		  AND (
+			(status='pending' AND expires_at>UTC_TIMESTAMP(6))`
+	if includeRecentError {
+		query += ` OR (status='error' AND COALESCE(error_code,'')<>'superseded' AND resolved_at > UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE)`
+	}
+	query += `))`
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, query, op, generation, appID, sha256).Scan(&exists)
+	return exists, err
+}
+
+// ReconcileRequiredForApp inspects active enrolled DPC hosts and immediately
+// queues install_app/update_app (plus Wake) for every device whose effective
+// policy for appID is "required" and that does not already have real_version_code
+// installed or an identical pending command in flight.
+func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) error {
+	if s.DB == nil || s.IssueAppCommand == nil || appID == 0 {
+		return nil
+	}
+	app, err := s.GetApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	f, _, err := s.Store.Open(app.SHA256)
+	if err != nil {
+		return err
+	}
+	_ = f.Close()
+
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.operation_id,r.host_id,BIN_TO_UUID(r.proposed_uuid),
+		r.team_id,r.generation,dr.app_inventory
+		FROM reservations r
+		JOIN enrollment e USING(operation_id)
+		LEFT JOIN device_reports dr USING(operation_id)
+		WHERE r.state='active' AND r.host_id IS NOT NULL AND NOT e.released`)
+	if err != nil {
+		return err
+	}
+	type candidate struct {
+		op        string
+		host      contracts.Host
+		installed map[string]ObservedApp
+	}
+	var targets []candidate
+	for rows.Next() {
+		var op string
+		var host contracts.Host
+		var invBytes []byte
+		if err := rows.Scan(&op, &host.ID, &host.UUID, &host.Team, &host.Generation, &invBytes); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		eff, _ := ResolveEffectivePolicy(app.Assignments, host.ID, host.Team)
+		if eff != PolicyRequired {
+			continue
+		}
+		targets = append(targets, candidate{
+			op:        op,
+			host:      host,
+			installed: ParseInstalledApps(invBytes),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+
+	for _, t := range targets {
+		obs, isInstalled := t.installed[app.PackageName]
+		if isInstalled && obs.VersionCode >= app.RealVersionCode {
+			continue
+		}
+		already, err := s.hasActiveOrRecentRequiredAttempt(ctx, t.op, t.host.Generation, app.ID, app.SHA256, false)
+		if err != nil || already {
+			continue
+		}
+		action := CommandInstallApp
+		if isInstalled {
+			action = CommandUpdateApp
+		}
+		_, _ = s.IssueHostAppAction(ctx, t.host, app.ID, action)
+	}
+	return nil
+}
+
+// ReconcileRequiredForDevice ensures a single active DPC host has durable
+// install_app/update_app commands queued for every active catalog app whose
+// effective policy for (host.ID, host.Team) is "required" and that is missing
+// or outdated in device_reports.app_inventory.
+func (s Service) ReconcileRequiredForDevice(ctx context.Context, op string, host contracts.Host) {
+	if s.DB == nil || s.IssueAppCommand == nil || op == "" || host.ID == 0 {
+		return
+	}
+	byApp, err := s.loadScopedAssignments(ctx, host.ID, host.Team)
+	if err != nil || len(byApp) == 0 {
+		return
+	}
+	var invBytes []byte
+	err = s.DB.QueryRowContext(ctx, `SELECT app_inventory FROM device_reports WHERE operation_id=?`, op).Scan(&invBytes)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	installed := ParseInstalledApps(invBytes)
+
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,package_name,real_version_code,sha256
+		FROM dpc_apps WHERE deleted_at IS NULL`)
+	if err != nil {
+		return
+	}
+	type requiredApp struct {
+		id              uint64
+		packageName     string
+		realVersionCode uint64
+		sha256          string
+	}
+	var pendingApps []requiredApp
+	for rows.Next() {
+		var ra requiredApp
+		if err := rows.Scan(&ra.id, &ra.packageName, &ra.realVersionCode, &ra.sha256); err != nil {
+			_ = rows.Close()
+			return
+		}
+		eff, _ := ResolveEffectivePolicy(byApp[ra.id], host.ID, host.Team)
+		if eff != PolicyRequired {
+			continue
+		}
+		pendingApps = append(pendingApps, ra)
+	}
+	_ = rows.Close()
+
+	for _, ra := range pendingApps {
+		obs, isInstalled := installed[ra.packageName]
+		if isInstalled && obs.VersionCode >= ra.realVersionCode {
+			continue
+		}
+		already, err := s.hasActiveOrRecentRequiredAttempt(ctx, op, host.Generation, ra.id, ra.sha256, true)
+		if err != nil || already {
+			continue
+		}
+		action := CommandInstallApp
+		if isInstalled {
+			action = CommandUpdateApp
+		}
+		_, _ = s.IssueHostAppAction(ctx, host, ra.id, action)
+	}
+}
+

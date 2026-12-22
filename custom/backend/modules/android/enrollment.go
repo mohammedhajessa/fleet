@@ -59,6 +59,9 @@ type Service struct {
 	// ProjectInventory refreshes the native Fleet inventory of an already
 	// verified DPC host. Only the embedded Fleet integration supplies it.
 	ProjectInventory func(context.Context, contracts.DPCInventory) error
+	// OnDeviceSynced runs best-effort post-inventory reconciliation (e.g.,
+	// enforcing Required DPC app installations) after fleet_custom commits.
+	OnDeviceSynced func(context.Context, string, contracts.Host)
 }
 
 func assignment(value string) (string, error) {

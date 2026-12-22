@@ -84,7 +84,7 @@ Reports: [Phase 0 index](../docs/archive/current-state.md), [official baseline](
 See [BLOCKERS.md](BLOCKERS.md) and the [risk register](../docs/architecture/architecture-risk-register.md) for current evidence gaps, owner decisions and future acceptance conditions.
 
 ## Next exact action
-Pull `feature/p4-05-apk-management` on the test VM, rebuild `fleet-platform:lab` via `tests/integration/candidate.py`, run `./scripts/docker-test-lab.sh up` (applies migrations `013`–`014` and mounts persistent `FLEET_DPC_APPS_DIR`), upload a test APK under **Software → Android DPC Apps**, verify the tablet's DPC catalog shows it via RFC 9421 `GET /catalog`, and test live Install / Uninstall on Host #5 via Wake + `GET /apps/{id}/apk`.
+Pull latest `feature/p4-05-apk-management` on the test VM, rebuild `fleet-platform:lab`, verify **Software → Add software → Android DPC APK** and the native **Android DPC Apps** table, test **Required** auto-install vs **Available** self-service catalog and targeted fleet/device assignments on Host #5, then merge PR #3 into `main`.
 
 ## Last updated
 2026-12-22

@@ -262,6 +262,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			AuthenticateDevice: handler.AuthenticateDeviceGet,
 		}
 		if apkHandler.Valid() == nil {
+			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileRequiredForDevice
 			withVars := func(next http.HandlerFunc) http.HandlerFunc {
 				return func(w http.ResponseWriter, r *http.Request) {
 					for k, v := range mux.Vars(r) {
@@ -274,6 +275,58 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 				return auth.SetRequestsContextMiddleware(svc,
 					auth.AuthenticatedUserMiddleware(svc, http.Error, withVars(next)))
 			}
+			listDPCHosts := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ctx := r.Context()
+				v, ok := viewer.FromContext(ctx)
+				if !ok || v.User == nil {
+					http.Error(w, "access denied", http.StatusForbidden)
+					return
+				}
+				rows, qErr := customDB.QueryContext(ctx, `SELECT r.host_id,BIN_TO_UUID(r.proposed_uuid),
+					r.team_id,r.generation,e.assignment_to,e.management_mode
+					FROM reservations r JOIN enrollment e USING(operation_id)
+					WHERE r.state='active' AND r.host_id IS NOT NULL AND NOT e.released
+					ORDER BY r.host_id ASC LIMIT 500`)
+				if qErr != nil {
+					http.Error(w, "internal error", http.StatusInternalServerError)
+					return
+				}
+				defer rows.Close()
+				type dpcHostSummary struct {
+					ID             uint64 `json:"id"`
+					Hostname       string `json:"hostname"`
+					AssignmentTo   string `json:"assignment_to"`
+					TeamID         uint64 `json:"team_id"`
+					ManagementMode string `json:"management_mode"`
+				}
+				hosts := []dpcHostSummary{}
+				for rows.Next() {
+					var h contracts.Host
+					var assignTo, mode string
+					if scanErr := rows.Scan(&h.ID, &h.UUID, &h.Team, &h.Generation, &assignTo, &mode); scanErr != nil {
+						continue
+					}
+					nativeHost, bErr := a.boundHost(ctx, h)
+					if bErr != nil || authorizer.Authorize(ctx, nativeHost, native.ActionRead) != nil {
+						continue
+					}
+					name := nativeHost.DisplayName()
+					if name == "" {
+						name = nativeHost.Hostname
+					}
+					hosts = append(hosts, dpcHostSummary{
+						ID:             h.ID,
+						Hostname:       name,
+						AssignmentTo:   assignTo,
+						TeamID:         h.Team,
+						ManagementMode: mode,
+					})
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"hosts": hosts})
+			})
+			r.Handle(base+"/hosts", authed(listDPCHosts)).Methods(http.MethodGet)
 			r.Handle(base+"/apps", authed(apkHandler.ListAppsHTTP)).Methods(http.MethodGet)
 			r.Handle(base+"/apps", authed(apkHandler.CreateAppHTTP)).Methods(http.MethodPost)
 			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.GetAppHTTP)).Methods(http.MethodGet)

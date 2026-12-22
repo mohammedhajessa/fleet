@@ -665,8 +665,15 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - `go vet ./...` & `go test -count=1 ./...` passed all 6 packages (including `TestParseAPKMetadataRealV155ArtifactWhenPresent` against real `artifacts/android/155/fleet-dpc-155-unsigned.apk` → `com.fleet.dpc`, `155`, `1.0.0`).
   - `python3 scripts/check-boundaries.py`, `bash -n scripts/docker-test-lab.sh`, `python3 -m py_compile` (`candidate.py`, `prepare.py`, `mysql_recovery.py`), `docker compose --profile gateway config --quiet`, and exact official v4.96.0 anchor uniqueness check (6/6 `count=1`) all passed.
 - **Not yet verified on this cloud VM:** Full embedded Fleet + webpack build (`candidate.py`), live MySQL 8.4 migration `013`–`014` apply, Dashboard light/dark responsive check, and physical Host #5 APK download/install/uninstall.
+- **VM test feedback & refinement (same branch, PR #3):**
+  - First VM build verified official v4.96.0 webpack + embedded Go build, applied migrations `013`–`014` on real MySQL 8.4 with least-privilege grants, and successfully uploaded/parsed `com.aurora.store` (`4.8.3`, code `75`, 8.5 MB).
+  - Applied owner's 3 design & behavior edits:
+    1. Moved APK upload form into Fleet's **Add software** page (`/software/add/android-dpc`, `SoftwareAndroidDpcApk` tab) and wired the **Add software** button on **Software → Android DPC Apps** directly to it.
+    2. Separated **`Required`** (auto-install silently via `ReconcileRequiredForApp` on upload/assignment/APK-update + `ReconcileRequiredForDevice` on device `POST /inventory` sync, hidden from self-service catalog) from **`Available`** (self-service `GET /catalog` inside Fleet DPC app), added `GET /api/v1/fleet/android_dpc/hosts` scoped device picker, and added target selection for **All devices**, **Specific fleet (group)**, and **Specific device** in both upload and the **Manage assignments** modal.
+    3. Rebuilt `custom/dashboard/DpcApps.tsx` + `custom/dashboard/_dpc-apps.scss` using native Fleet components (`FileUploader`, `TableContainer`, `TableCount`, `ActionsDropdown`, `DropdownWrapper`, `Radio`, `Modal`, `InfoBanner`, `EmptyState`, `notify`) and Fleet SCSS theme tokens for light/dark parity.
+  - Re-verified offline: `go vet`, all 6 Go packages, `check-boundaries.py`, `py_compile`, and all 13 official v4.96.0 anchors (`count=1`).
 - **Production touched:** No.
-- **Next exact action:** Open PR #3 (`feature/p4-05-apk-management` → `main`), rebuild & start on the operator's TLS test VM, upload an APK under Software → Android DPC Apps, and verify live catalog load + Wake-triggered Install/Uninstall on Host #5.
+- **Next exact action:** Rebuild `fleet-platform:lab` on the test VM from `feature/p4-05-apk-management`, verify the native **Add software → Android DPC APK** flow and **Android DPC Apps** table in dark & light modes, and test `Required` auto-install vs `Available` catalog + targeted group/device assignment on Host #5 before merging PR #3.
 
 
 
