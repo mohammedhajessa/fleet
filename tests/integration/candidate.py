@@ -404,12 +404,14 @@ def install_dpc_apps_dashboard(source, dashboard):
     shutil.copyfile(dashboard / "_dpc-apps.scss", source / "frontend/fleetcustom/_dpc-apps.scss")
     shutil.copyfile(dashboard / "DpcDeviceControls.tsx", source / "frontend/fleetcustom/DpcDeviceControls.tsx")
     shutil.copyfile(dashboard / "_dpc-device-controls.scss", source / "frontend/fleetcustom/_dpc-device-controls.scss")
+    shutil.copyfile(dashboard / "DpcProfiles.tsx", source / "frontend/fleetcustom/DpcProfiles.tsx")
+    shutil.copyfile(dashboard / "_dpc-profiles.scss", source / "frontend/fleetcustom/_dpc-profiles.scss")
 
     index_scss = source / "frontend/index.scss"
     index_scss.write_bytes(replace_once(
         index_scss.read_bytes(),
         b'@import "pages/**/**/*.scss";\n',
-        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n',
+        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n@import "fleetcustom/_dpc-profiles.scss";\n',
     ))
 
     paths = source / "frontend/router/paths.ts"
@@ -419,11 +421,47 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n'
         b'  SOFTWARE_DPC_APPS: `${URL_PREFIX}/software/dpc-apps`,\n',
     )
+    text = replace_once(
+        text,
+        b'  CONTROLS_CUSTOM_SETTINGS: `${URL_PREFIX}/controls/os-settings/configuration-profiles`,\n',
+        b'  CONTROLS_CUSTOM_SETTINGS: `${URL_PREFIX}/controls/os-settings/configuration-profiles`,\n'
+        b'  CONTROLS_ANDROID_DPC_PROFILES: `${URL_PREFIX}/controls/os-settings/android-dpc-profiles`,\n',
+    )
     paths.write_bytes(replace_once(
         text,
         b'  SOFTWARE_ADD_PACKAGE: `${URL_PREFIX}/software/add/package`,\n',
         b'  SOFTWARE_ADD_PACKAGE: `${URL_PREFIX}/software/add/package`,\n'
         b'  SOFTWARE_ADD_ANDROID_DPC: `${URL_PREFIX}/software/add/android-dpc`,\n',
+    ))
+
+    os_settings_nav = source / "frontend/pages/ManageControlsPage/OSSettings/OSSettingsNavItems.tsx"
+    text = replace_once(
+        os_settings_nav.read_bytes(),
+        b'import PATHS from "router/paths";\n',
+        b'import { DpcProfilesCard } from "fleetcustom/DpcProfiles";\n'
+        b'import PATHS from "router/paths";\n',
+    )
+    os_settings_nav.write_bytes(replace_once(
+        text,
+        b'    {\n'
+        b'      title: "Configuration profiles",\n'
+        b'      urlSection: "configuration-profiles",\n'
+        b'      path: PATHS.CONTROLS_CUSTOM_SETTINGS,\n'
+        b'      Card: ConfigurationProfiles,\n'
+        b'    },\n',
+        b'    {\n'
+        b'      title: "Configuration profiles",\n'
+        b'      urlSection: "configuration-profiles",\n'
+        b'      path: PATHS.CONTROLS_CUSTOM_SETTINGS,\n'
+        b'      Card: ConfigurationProfiles,\n'
+        b'    },\n'
+        b'    {\n'
+        b'      title: "Android DPC profiles",\n'
+        b'      urlSection: "android-dpc-profiles",\n'
+        b'      path: PATHS.CONTROLS_ANDROID_DPC_PROFILES,\n'
+        b'      Card: DpcProfilesCard,\n'
+        b'      exclude: isTechnician,\n'
+        b'    },\n',
     ))
 
     router = source / "frontend/router/index.tsx"
@@ -488,6 +526,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'import HostSummaryCard from "../cards/HostSummary";',
         b'import { DpcHostApps } from "fleetcustom/DpcApps";\n'
         b'import { DpcDeviceApps, DpcHostControls } from "fleetcustom/DpcDeviceControls";\n'
+        b'import { DpcHostProfileStatus } from "fleetcustom/DpcProfiles";\n'
         b'import HostSummaryCard from "../cards/HostSummary";',
     )
     text = replace_once(
@@ -503,6 +542,10 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'                <DpcHostControls\n'
         b'                  host={host}\n'
         b'                  canManage={isAdminOrMaintainer}\n'
+        b'                  className={fullWidthCardClass}\n'
+        b'                />\n'
+        b'                <DpcHostProfileStatus\n'
+        b'                  host={host}\n'
         b'                  className={fullWidthCardClass}\n'
         b'                />\n'
         b'                <VitalsCard\n',

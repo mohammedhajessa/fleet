@@ -709,7 +709,23 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Added automatic post-action refresh timers (`+2.5s`, `+5.5s`) in `DpcDeviceApps` so updated states from `POST /inventory` appear automatically.
   - Re-verified offline: `go vet ./...`, all 6 Go packages (including `TestBuildBulkPermissionPayloads`), and `check-boundaries.py`.
 - **Production touched:** No.
-- **Next exact action:** Pull latest `feature/p4-05-device-controls` on the test VM, rebuild `fleet-platform:lab`, verify **Hide/Unhide** on `com.fleet.dpc` and **Lock all permissions (Admin-only)** on Host #5, merge PR #4 into `main`, then begin **P4-05 Slice 2B** (wiring Fleet's native **Controls → OS settings → Configuration profiles** to Custom DPC).
+- **Closure:** Operator verified Hide/Unhide (including `com.fleet.dpc`) and Lock-all permissions live on the test VM + Host #5; PR #4 merged into `main` at `1cf5593`.
+
+### 2026-12-22 — D-061 P4-05 Slice 2B: Android DPC Configuration Profiles (without Kiosk mode)
+
+- **Decision & branch:** D-061 on `feature/p4-05-policies` (branched from `main` `1cf5593`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Schema (`custom/database/016_dpc_profiles.sql`, `017_dpc_profile_targets.sql`, `018_dpc_host_profile_states.sql`, `tests/mysql_recovery.py`):**
+  - Added three `fleet_custom` tables with soft-delete support (`active_name` stored unique column, `(profile_id, scope_type, scope_id)` unique target key revived via `ON DUPLICATE KEY UPDATE`, and `dpc_host_profile_states` tracking `profile_generation`, desired/reported/read-back checksums, status `none`/`pending`/`verified`/`failed`/`conflict`, and `verification_json`).
+- **Backend (`custom/backend/modules/policies/`, `modules/android/`, `adapters/fleet/register.go`):**
+  - Created isolated `modules/policies` (`schema.go`, `service.go`, `http.go`, `policies_test.go`) importing only Go stdlib + `contracts`: strict Android DPC v155 schema validation (explicitly omitting `fleetDpcKiosk`), deterministic multi-profile merge & conflict detection, target precedence (`host exclude > host include > team exclude > team include > global include`), automatic Wake-backed `apply_profile` push (including `EmptyPolicySHA256` + `profile: null` clear on removal), heartbeat drift reconciliation with 5-minute error retry cooldown, and `403`-safe operator HTTP handlers.
+  - Added `IssueProfileCommand`, `applied_profile_checksum` / `read_back_profile_checksum` parsing, `policy_verification` parsing, and post-commit `OnHeartbeatPolicy` / `OnProfileResult` callbacks in `modules/android/`; reordered `apkHandler` & `policyHandler` initialization in `adapters/fleet/register.go` before device route registration so Go method values capture all callbacks, and mounted all 10 profile routes.
+- **Native Dashboard UI (`custom/dashboard/DpcProfiles.tsx`, `_dpc-profiles.scss`, `tests/integration/candidate.py`):**
+  - Mounted `DpcProfilesCard` under **Controls → OS settings → Android DPC profiles** (`/controls/os-settings/android-dpc-profiles`) with Verified/Pending/Failed summary strip, profile table, Guided Builder + 5 Quick Templates (including *Lock App Info & Unknown Sources*, no Kiosk) + live JSON editor, Manage Targets modal, and Delete confirmation modal.
+  - Mounted `DpcHostProfileStatus` on **Host Details → Details tab** showing live verification badge, applied profile names, generation/checksum, error banner, and expandable OS read-back `policy_verification` rows.
+- **Verified offline:** `go vet ./...`, all 7 Go test packages (`go test -v -count=1 ./...`), `python3 scripts/check-boundaries.py`, `python3 -m py_compile tests/mysql_recovery.py tests/integration/candidate.py`, and upstream Fleet v4.96.0 anchor checks (`count=1` on `paths.ts` and `OSSettingsNavItems.tsx`).
+- **Production touched:** No.
+- **Next exact action:** Test `feature/p4-05-policies` live on the VM + Host #5 (specifically applying *Lock App Info & Unknown Sources* to verify OS read-back and OnePlus `Mobile data & Wi-Fi` lockdown behavior), then merge PR #5.
+
 
 
 

@@ -35,8 +35,10 @@ type heartbeatRequest struct {
 	Apps              json.RawMessage   `json:"app_inventory"`
 	Capabilities      json.RawMessage   `json:"capabilities"`
 	ReportingVersion  int               `json:"inventory_reporting_version"`
-	InventoryBaseline map[string]string `json:"inventory_baseline"`
-	SplitProtocol     int               `json:"split_protocol,omitempty"`
+	InventoryBaseline       map[string]string `json:"inventory_baseline"`
+	SplitProtocol           int               `json:"split_protocol,omitempty"`
+	AppliedProfileChecksum  string            `json:"applied_profile_checksum,omitempty"`
+	ReadBackProfileChecksum string            `json:"read_back_profile_checksum,omitempty"`
 }
 
 type inventoryReporting struct {
@@ -373,6 +375,12 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 		}
 		if err := tx2.Commit(); err != nil {
 			return nil, err
+		}
+	}
+
+	if s.OnHeartbeatPolicy != nil {
+		if s.OnHeartbeatPolicy(ctx, op, host, req.AppliedProfileChecksum, req.ReadBackProfileChecksum) {
+			hasPending = true
 		}
 	}
 

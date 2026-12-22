@@ -62,6 +62,12 @@ type Service struct {
 	// OnDeviceSynced runs best-effort post-inventory reconciliation (e.g.,
 	// enforcing Required DPC app installations) after fleet_custom commits.
 	OnDeviceSynced func(context.Context, string, contracts.Host)
+	// OnHeartbeatPolicy runs best-effort post-heartbeat profile drift reconciliation
+	// outside any fleet_custom lock. Returns true if an apply_profile command was queued.
+	OnHeartbeatPolicy func(context.Context, string, contracts.Host, string, string) bool
+	// OnProfileResult records apply_profile command outcomes and OS read-back
+	// policy_verification payloads after /results commits.
+	OnProfileResult func(context.Context, string, contracts.Host, string, string, string, string, json.RawMessage)
 }
 
 func assignment(value string) (string, error) {

@@ -33,10 +33,11 @@ type deviceCommand struct {
 }
 
 type commandResult struct {
-	UUID    string `json:"command_uuid"`
-	Status  string `json:"status"`
-	Code    string `json:"error_code"`
-	Message string `json:"error_message"`
+	UUID               string          `json:"command_uuid"`
+	Status             string          `json:"status"`
+	Code               string          `json:"error_code"`
+	Message            string          `json:"error_message"`
+	PolicyVerification json.RawMessage `json:"policy_verification,omitempty"`
 }
 
 type commandResultsRequest struct {
@@ -253,6 +254,75 @@ func (s Service) IssueAppCommand(ctx context.Context, host contracts.Host, cmdTy
 	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: cmdType, Status: "pending"}, nil
 }
 
+// IssueProfileCommand queues a durable apply_profile command for an active DPC
+// host, atomically superseding any older pending apply_profile command so only
+// the latest desired profile generation executes.
+func (s Service) IssueProfileCommand(ctx context.Context, host contracts.Host, payload json.RawMessage) (contracts.AppCommand, error) {
+	if s.DB == nil || s.Verify == nil || host.ID == 0 || len(payload) == 0 {
+		return contracts.AppCommand{}, ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	defer tx.Rollback()
+	var op string
+	err = tx.QueryRowContext(ctx, `SELECT r.operation_id
+		FROM reservations r JOIN enrollment e USING(operation_id)
+		WHERE r.host_id=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=? AND r.generation=?
+		AND r.state='active' AND NOT e.released AND ((e.secret_digest IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=r.operation_id
+				AND rotation.consumed_at IS NOT NULL FOR UPDATE)) OR EXISTS (
+			SELECT 1 FROM device_signing_keys k WHERE k.active_operation=r.operation_id AND NOT EXISTS (
+				SELECT 1 FROM device_key_recoveries recovery WHERE recovery.operation_id=k.operation_id
+				AND recovery.previous_key_version>=k.key_version FOR UPDATE)
+				AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+					AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL FOR UPDATE)
+			FOR UPDATE)) FOR UPDATE`,
+		host.ID, host.UUID, host.Team, host.Generation).Scan(&op)
+	if errors.Is(err, sql.ErrNoRows) {
+		return contracts.AppCommand{}, contracts.ErrDenied
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err = s.Verify(ctx, host); err != nil {
+		if errors.Is(err, ErrDeleted) {
+			return contracts.AppCommand{}, contracts.ErrDenied
+		}
+		return contracts.AppCommand{}, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE device_commands
+		SET status='error',error_code='superseded',error_message='Superseded by newer profile generation',resolved_at=UTC_TIMESTAMP(6)
+		WHERE operation_id=? AND generation=? AND status='pending' AND command_type='apply_profile'`,
+		op, host.Generation)
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	uuid := commandUUID()
+	_, err = tx.ExecContext(ctx, `INSERT INTO device_commands
+		(command_uuid,operation_id,generation,command_type,payload,created_at,expires_at)
+		VALUES (UUID_TO_BIN(?),?,?,?, ?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 24 HOUR)`,
+		uuid, op, host.Generation, "apply_profile", string(payload))
+	if err == nil && s.Wake != nil {
+		_, err = tx.ExecContext(ctx, `INSERT INTO device_command_wakes (command_uuid,next_attempt,expires_at)
+			VALUES (UUID_TO_BIN(?),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 2 MINUTE)`, uuid)
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if s.Wake != nil {
+		select {
+		case s.Wake.kick <- struct{}{}:
+		default:
+		}
+	}
+	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: "apply_profile", Status: "pending"}, nil
+}
+
 func (s Service) commandResults(ctx context.Context, req commandResultsRequest) error {
 	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
 		return contracts.ErrDenied
@@ -277,10 +347,11 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 	if err != nil {
 		return err
 	}
+	var resolvedProfiles []commandResult
 	for _, result := range req.Results {
-		var ok int
-		err := tx.QueryRowContext(ctx, `SELECT 1 FROM device_commands WHERE command_uuid=UUID_TO_BIN(?)
-			AND operation_id=? AND generation=?`, result.UUID, op, host.Generation).Scan(&ok)
+		var cmdType string
+		err := tx.QueryRowContext(ctx, `SELECT command_type FROM device_commands WHERE command_uuid=UUID_TO_BIN(?)
+			AND operation_id=? AND generation=?`, result.UUID, op, host.Generation).Scan(&cmdType)
 		if errors.Is(err, sql.ErrNoRows) {
 			return contracts.ErrDenied
 		}
@@ -289,14 +360,27 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 		}
 		// First committed terminal result wins. Replays or results after expiry
 		// do not change the stored outcome or timestamps.
-		_, err = tx.ExecContext(ctx, `UPDATE device_commands SET status=?,error_code=?,error_message=?,resolved_at=UTC_TIMESTAMP(6)
+		res, err := tx.ExecContext(ctx, `UPDATE device_commands SET status=?,error_code=?,error_message=?,resolved_at=UTC_TIMESTAMP(6)
 			WHERE command_uuid=UUID_TO_BIN(?) AND operation_id=? AND generation=? AND status='pending' AND expires_at>UTC_TIMESTAMP(6)`,
 			result.Status, nullableText(result.Code), nullableText(result.Message), result.UUID, op, host.Generation)
 		if err != nil {
 			return err
 		}
+		if cmdType == "apply_profile" {
+			if affected, _ := res.RowsAffected(); affected > 0 {
+				resolvedProfiles = append(resolvedProfiles, result)
+			}
+		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.OnProfileResult != nil {
+		for _, r := range resolvedProfiles {
+			s.OnProfileResult(ctx, op, host, r.UUID, r.Status, r.Code, r.Message, r.PolicyVerification)
+		}
+	}
+	return nil
 }
 
 func (h Handler) IssueCommandHTTP(w http.ResponseWriter, r *http.Request) {
