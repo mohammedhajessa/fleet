@@ -322,6 +322,35 @@ func (h Handler) SummaryHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary})
 }
 
+// ListHostStatesHTTP serves GET /api/v1/fleet/android_dpc/profiles/hosts?team_id=...&status=...
+func (h Handler) ListHostStatesHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.AuthorizeRead == nil || h.AuthorizeRead(r) != nil {
+		h.writeError(w, r, contracts.ErrDenied)
+		return
+	}
+	var teamFilter uint64
+	if raw := strings.TrimSpace(r.URL.Query().Get("team_id")); raw != "" {
+		parsed, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			h.writeError(w, r, invalidErr("team_id must be a nonnegative integer"))
+			return
+		}
+		teamFilter = parsed
+	}
+	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+	if statusFilter != "" && statusFilter != "verified" && statusFilter != "verifying" &&
+		statusFilter != "pending" && statusFilter != "failed" && statusFilter != "none" {
+		h.writeError(w, r, invalidErr("status must be verified, verifying, pending, failed, or none"))
+		return
+	}
+	hosts, err := h.ListHostStates(r.Context(), teamFilter, statusFilter)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hosts": hosts})
+}
+
 // HostProfileStatusHTTP serves GET /api/v1/fleet/android_dpc/hosts/{host_id}/profile-status
 func (h Handler) HostProfileStatusHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeHostRead == nil {

@@ -379,6 +379,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		}
 		if policyHandler.Valid() == nil {
 			r.Handle(base+"/profiles/summary", authed(policyHandler.SummaryHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/profiles/hosts", authed(policyHandler.ListHostStatesHTTP)).Methods(http.MethodGet)
 			r.Handle(base+"/profiles", authed(policyHandler.ListProfilesHTTP)).Methods(http.MethodGet)
 			r.Handle(base+"/profiles", authed(policyHandler.CreateProfileHTTP)).Methods(http.MethodPost)
 			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.GetProfileHTTP)).Methods(http.MethodGet)

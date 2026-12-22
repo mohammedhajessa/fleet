@@ -94,6 +94,13 @@
     margin: 0;
   }
 
+  &__mode-tabs {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+    flex-wrap: wrap;
+  }
+
   &__templates {
     display: flex;
     flex-wrap: wrap;
@@ -102,13 +109,58 @@
 
   &__toggles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: $pad-xsmall $pad-medium;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $pad-small $pad-large;
+
+    @media (max-width: 640px) {
+      grid-template-columns: 1fr;
+    }
+
+    .form-field--checkbox,
+    .fleet-checkbox {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+
+    .fleet-checkbox__label {
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.4;
+    }
+  }
+
+  &__host-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    padding: $pad-small $pad-medium;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    font-size: $x-small;
+  }
+
+  &__host-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__host-link {
+    font-weight: $bold;
+    color: $core-vibrant-blue;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
   }
 
   &__json-editor {
     width: 100%;
-    min-height: 210px;
+    min-height: 240px;
     padding: $pad-small $pad-medium;
     border: 1px solid $ui-fleet-black-25;
     border-radius: $border-radius;

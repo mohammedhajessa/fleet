@@ -581,6 +581,90 @@ func (s Service) Summary(ctx context.Context, teamIDFilter uint64) (ProfileSumma
 	return out, rows.Err()
 }
 
+// HostProfileSummaryRow describes one active DPC host's profile compliance for status drill-down.
+type HostProfileSummaryRow struct {
+	HostID          uint64       `json:"host_id"`
+	TeamID          uint64       `json:"team_id"`
+	AssignmentTo    string       `json:"assignment_to"`
+	Status          string       `json:"status"`
+	Generation      uint64       `json:"generation"`
+	LastError       string       `json:"last_error,omitempty"`
+	UpdatedAt       *time.Time   `json:"updated_at,omitempty"`
+	AppliedProfiles []ProfileRef `json:"applied_profiles"`
+}
+
+// ListHostStates lists active DPC hosts with their normalized aggregate status
+// (verified, verifying, pending, failed, none), optionally filtered by teamID and status.
+func (s Service) ListHostStates(ctx context.Context, teamIDFilter uint64, statusFilter string) ([]HostProfileSummaryRow, error) {
+	if s.DB == nil {
+		return nil, contracts.ErrDenied
+	}
+	statusFilter = strings.ToLower(strings.TrimSpace(statusFilter))
+	allProfiles, err := s.ListProfiles(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT r.host_id, r.team_id, e.assignment_to,
+		COALESCE(ps.status, 'none'), COALESCE(ps.profile_generation, 0),
+		COALESCE(ps.desired_checksum, ''), COALESCE(ps.read_back_checksum, ''),
+		COALESCE(ps.last_error, ''),
+		IF(ps.updated_at IS NULL, NULL, TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',ps.updated_at))
+		FROM reservations r
+		JOIN enrollment e USING(operation_id)
+		LEFT JOIN dpc_host_profile_states ps USING(operation_id)
+		WHERE r.state='active' AND r.host_id IS NOT NULL AND NOT e.released`
+	args := []any{}
+	if teamIDFilter > 0 {
+		query += " AND r.team_id=?"
+		args = append(args, teamIDFilter)
+	}
+	query += " ORDER BY r.host_id ASC LIMIT 500"
+
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []HostProfileSummaryRow{}
+	for rows.Next() {
+		var item HostProfileSummaryRow
+		var rawStatus, desired, readBack string
+		var updatedUS sql.NullInt64
+		if err := rows.Scan(&item.HostID, &item.TeamID, &item.AssignmentTo,
+			&rawStatus, &item.Generation, &desired, &readBack, &item.LastError, &updatedUS); err != nil {
+			return nil, err
+		}
+		aggStatus := rawStatus
+		switch rawStatus {
+		case StatusPending:
+			if desired != "" && desired != EmptyPolicySHA256 && readBack == desired {
+				aggStatus = "verifying"
+			}
+		case StatusConflict:
+			aggStatus = StatusFailed
+		}
+		if statusFilter != "" && aggStatus != statusFilter {
+			continue
+		}
+		item.Status = aggStatus
+		if updatedUS.Valid {
+			t := time.UnixMicro(updatedUS.Int64).UTC()
+			item.UpdatedAt = &t
+		}
+		item.AppliedProfiles = []ProfileRef{}
+		for _, p := range allProfiles {
+			if p.Enabled && ProfileAppliesToHost(p.Targets, item.HostID, item.TeamID) {
+				item.AppliedProfiles = append(item.AppliedProfiles, ProfileRef{
+					ID: p.ID, Name: p.Name, Checksum: p.Checksum,
+				})
+			}
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 // GetHostProfileStatus returns the active profile state and contributing profiles for one DPC host.
 func (s Service) GetHostProfileStatus(ctx context.Context, host contracts.Host) (*HostProfileState, error) {
 	if s.DB == nil {

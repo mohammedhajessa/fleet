@@ -381,7 +381,13 @@ export const DpcHostControls = ({
                       </span>
                     )}
                     {cmd.error_message && (
-                      <span className="dpc-host-controls__command-error">
+                      <span
+                        className={
+                          cmd.status === "error"
+                            ? "dpc-host-controls__command-error"
+                            : "dpc-host-controls__command-meta"
+                        }
+                      >
                         {cmd.error_message}
                       </span>
                     )}

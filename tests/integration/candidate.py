@@ -464,11 +464,93 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    },\n',
     ))
 
+    profile_agg = source / "frontend/pages/ManageControlsPage/OSSettings/ProfileStatusAggregate/ProfileStatusAggregate.tsx"
+    text = replace_once(
+        profile_agg.read_bytes(),
+        b'interface ProfileStatusAggregateProps {\n'
+        b'  isLoading: boolean;\n'
+        b'  isError: boolean;\n'
+        b'  teamId: number;\n'
+        b'  aggregateProfileStatusData?: ProfileStatusSummaryResponse;\n'
+        b'}\n',
+        b'interface ProfileStatusAggregateProps {\n'
+        b'  isLoading: boolean;\n'
+        b'  isError: boolean;\n'
+        b'  teamId: number;\n'
+        b'  aggregateProfileStatusData?: ProfileStatusSummaryResponse;\n'
+        b'  onSelectStatus?: (status: "verified" | "verifying" | "pending" | "failed") => void;\n'
+        b'}\n',
+    )
+    text = replace_once(
+        text,
+        b'  aggregateProfileStatusData,\n'
+        b'}: ProfileStatusAggregateProps) => {\n',
+        b'  aggregateProfileStatusData,\n'
+        b'  onSelectStatus,\n'
+        b'}: ProfileStatusAggregateProps) => {\n',
+    )
+    profile_agg.write_bytes(replace_once(
+        text,
+        b'    return (\n'
+        b'      <Card className={baseClass} path={path}>\n'
+        b'        <ProfileStatusCount\n'
+        b'          key={value}\n'
+        b'          statusIcon={iconName}\n'
+        b'          title={text}\n'
+        b'          hostCount={count}\n'
+        b'          tooltipText={tooltipText}\n'
+        b'        />\n'
+        b'      </Card>\n'
+        b'    );\n',
+        b'    if (onSelectStatus) {\n'
+        b'      return (\n'
+        b'        <div\n'
+        b'          key={value}\n'
+        b'          role="button"\n'
+        b'          tabIndex={0}\n'
+        b'          style={{ cursor: "pointer", flex: 1 }}\n'
+        b'          onClick={() => onSelectStatus(value)}\n'
+        b'          onKeyDown={(e) => {\n'
+        b'            if (e.key === "Enter" || e.key === " ") {\n'
+        b'              e.preventDefault();\n'
+        b'              onSelectStatus(value);\n'
+        b'            }\n'
+        b'          }}\n'
+        b'        >\n'
+        b'          <Card className={baseClass}>\n'
+        b'            <ProfileStatusCount\n'
+        b'              statusIcon={iconName}\n'
+        b'              title={text}\n'
+        b'              hostCount={count}\n'
+        b'              tooltipText={tooltipText}\n'
+        b'            />\n'
+        b'          </Card>\n'
+        b'        </div>\n'
+        b'      );\n'
+        b'    }\n'
+        b'    return (\n'
+        b'      <Card className={baseClass} path={path}>\n'
+        b'        <ProfileStatusCount\n'
+        b'          key={value}\n'
+        b'          statusIcon={iconName}\n'
+        b'          title={text}\n'
+        b'          hostCount={count}\n'
+        b'          tooltipText={tooltipText}\n'
+        b'        />\n'
+        b'      </Card>\n'
+        b'    );\n',
+    ))
+
     os_settings_page = source / "frontend/pages/ManageControlsPage/OSSettings/OSSettings.tsx"
     text = replace_once(
         os_settings_page.read_bytes(),
+        b'import React, { useContext, useMemo } from "react";\n',
+        b'import React, { useContext, useMemo, useState } from "react";\n',
+    )
+    text = replace_once(
+        text,
         b'import mdmAPI from "services/entities/mdm";\n',
-        b'import { useDpcProfilesSummary } from "fleetcustom/DpcProfiles";\n'
+        b'import { DpcProfileStatusHostsModal, useDpcProfilesSummary } from "fleetcustom/DpcProfiles";\n'
         b'import mdmAPI from "services/entities/mdm";\n',
     )
     text = replace_once(
@@ -476,6 +558,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  const { section, platform: urlPlatformParam } = params;\n',
         b'  const { section, platform: urlPlatformParam } = params;\n'
         b'  const isAndroidDpcSection = section === "android-dpc-profiles";\n'
+        b'  const [selectedDpcStatus, setSelectedDpcStatus] = useState<"verified" | "verifying" | "pending" | "failed" | null>(null);\n'
         b'  const {\n'
         b'    data: dpcSummaryData,\n'
         b'    refetch: refetchDpcSummary,\n'
@@ -496,7 +579,15 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'        isError={isAndroidDpcSection ? isErrorDpcSummary : isErrorAggregateProfileStatus}\n'
         b'        teamId={teamIdForApi}\n'
         b'        aggregateProfileStatusData={isAndroidDpcSection ? dpcSummaryData : aggregateProfileStatusData}\n'
-        b'      />\n',
+        b'        onSelectStatus={isAndroidDpcSection ? (st) => setSelectedDpcStatus(st) : undefined}\n'
+        b'      />\n'
+        b'      {isAndroidDpcSection && (\n'
+        b'        <DpcProfileStatusHostsModal\n'
+        b'          status={selectedDpcStatus}\n'
+        b'          teamId={teamIdForApi}\n'
+        b'          onExit={() => setSelectedDpcStatus(null)}\n'
+        b'        />\n'
+        b'      )}\n',
     )
     os_settings_page.write_bytes(replace_once(
         text,
@@ -566,6 +657,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'import HostSummaryCard from "../cards/HostSummary";',
         b'import { DpcHostApps } from "fleetcustom/DpcApps";\n'
         b'import { DpcDeviceApps, DpcHostControls } from "fleetcustom/DpcDeviceControls";\n'
+        b'import { isDpcHost } from "fleetcustom/DpcMonitoring";\n'
         b'import { DpcHostProfileStatus } from "fleetcustom/DpcProfiles";\n'
         b'import HostSummaryCard from "../cards/HostSummary";',
     )
@@ -575,6 +667,30 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'        <DpcHostApps host={host} canManageApps={isAdminOrMaintainer} />\n'
         b'        <DpcDeviceApps host={host} canManageApps={isAdminOrMaintainer} />\n'
         b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
+    )
+    text = replace_once(
+        text,
+        b'              {showControlsTab && (\n'
+        b'                <TabPanel>\n'
+        b'                  <ControlsCard\n',
+        b'              {showControlsTab && (\n'
+        b'                <TabPanel>\n'
+        b'                  {isDpcHost(host) ? (\n'
+        b'                    <DpcHostProfileStatus host={host} />\n'
+        b'                  ) : (\n'
+        b'                  <ControlsCard\n',
+    )
+    text = replace_once(
+        text,
+        b'                    router={router}\n'
+        b'                  />\n'
+        b'                </TabPanel>\n'
+        b'              )}\n',
+        b'                    router={router}\n'
+        b'                  />\n'
+        b'                  )}\n'
+        b'                </TabPanel>\n'
+        b'              )}\n',
     )
     details.write_bytes(replace_once(
         text,

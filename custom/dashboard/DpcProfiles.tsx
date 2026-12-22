@@ -240,8 +240,8 @@ interface IBoolToggleDef {
 const BOOL_TOGGLES: IBoolToggleDef[] = [
   {
     key: "fleetDpcAppsControlDisabled",
-    label: "Lock App Info (DISALLOW_APPS_CONTROL)",
-    hint: "Prevents users from changing app settings, stopping apps, or clearing data in Settings.",
+    label: "Lock App Info",
+    hint: "Sets DISALLOW_APPS_CONTROL to prevent force-stopping apps, clearing app data, or resetting app preferences.",
   },
   {
     key: "fleetDpcDebuggingDisabled",
@@ -300,8 +300,8 @@ const BOOL_TOGGLES: IBoolToggleDef[] = [
   },
   {
     key: "statusBarDisabled",
-    label: "Disable status bar (hides Quick Settings dropdown)",
-    hint: "Warning: disables pulling down the top notification shade and Quick Settings panel on the device.",
+    label: "Disable status bar",
+    hint: "Warning: hides the top notification shade and Quick Settings dropdown on the device.",
   },
   {
     key: "autoTimeRequired",
@@ -329,6 +329,7 @@ const shortHash = (h?: string): string => (h ? h.slice(0, 12) : "—");
 const statusTone = (status?: string): IndicatorTone => {
   switch (status) {
     case "verified":
+    case "verifying":
       return "success";
     case "pending":
       return "warning";
@@ -344,6 +345,8 @@ const statusLabel = (status?: string): string => {
   switch (status) {
     case "verified":
       return "Verified";
+    case "verifying":
+      return "Verifying";
     case "pending":
       return "Pending";
     case "failed":
@@ -461,6 +464,7 @@ export const DpcProfilesCard = ({
   const [formName, setFormName] = useState("");
   const [formDesc, setFormDesc] = useState("");
   const [lastTemplateId, setLastTemplateId] = useState<string | null>(null);
+  const [editorMode, setEditorMode] = useState<"visual" | "json">("visual");
   const [formEnabled, setFormEnabled] = useState(true);
   const [formJsonText, setFormJsonText] = useState(
     JSON.stringify(PROFILE_TEMPLATES[0].payload, null, 2)
@@ -1110,58 +1114,84 @@ export const DpcProfilesCard = ({
             </div>
 
             <div className="dpc-profiles-modal__section">
-              <p className="dpc-profiles-modal__section-title">
-                Common restrictions (synced with JSON)
-              </p>
-              <div className="dpc-profiles-modal__toggles">
-                {BOOL_TOGGLES.map((t) => (
-                  <Checkbox
-                    key={t.key}
-                    name={`toggle-${t.key}`}
-                    value={Boolean(parsedFormJson?.[t.key] === true)}
-                    onChange={(checked: boolean) => toggleTopBool(t.key, checked)}
-                    labelTooltipContent={t.hint}
-                  >
-                    {t.label}
-                  </Checkbox>
-                ))}
-                <Checkbox
-                  name="toggle-user-uninstall-disabled"
-                  value={currentAppInstallPolicy.userUninstallDisabled === true}
-                  onChange={(checked: boolean) =>
-                    toggleAppInstallFlag("userUninstallDisabled", checked)
-                  }
-                  labelTooltipContent="Sets DISALLOW_UNINSTALL_APPS so users cannot uninstall apps."
+              <div className="dpc-profiles-modal__mode-tabs">
+                <Button
+                  variant={editorMode === "visual" ? "default" : "secondary"}
+                  size="small"
+                  type="button"
+                  onClick={() => setEditorMode("visual")}
                 >
-                  Block user uninstalls
-                </Checkbox>
-                <Checkbox
-                  name="toggle-block-unknown-sources"
-                  value={
-                    currentAppInstallPolicy.userInstallationMode ===
-                    "block_unknown_sources_globally"
-                  }
-                  onChange={(checked: boolean) =>
-                    toggleAppInstallFlag("blockUnknownSources", checked)
-                  }
-                  labelTooltipContent="Sets DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY while keeping Fleet installs enabled."
+                  Visual builder
+                </Button>
+                <Button
+                  variant={editorMode === "json" ? "default" : "secondary"}
+                  size="small"
+                  type="button"
+                  onClick={() => setEditorMode("json")}
                 >
-                  Block unknown APK sources globally
-                </Checkbox>
+                  Raw JSON
+                </Button>
               </div>
             </div>
 
-            <div className="dpc-profiles-modal__section">
-              <p className="dpc-profiles-modal__section-title">
-                Profile JSON (validated against Android DPC v155 schema)
-              </p>
-              <textarea
-                className="dpc-profiles-modal__json-editor"
-                value={formJsonText}
-                spellCheck={false}
-                onChange={(e) => setFormJsonText(e.target.value)}
-              />
-            </div>
+            {editorMode === "visual" ? (
+              <div className="dpc-profiles-modal__section">
+                <p className="dpc-profiles-modal__section-title">
+                  Common restrictions
+                </p>
+                <p className="dpc-profiles-modal__hint">
+                  Hover any setting for details. Toggles stay synced with Raw JSON.
+                </p>
+                <div className="dpc-profiles-modal__toggles">
+                  {BOOL_TOGGLES.map((t) => (
+                    <Checkbox
+                      key={t.key}
+                      name={`toggle-${t.key}`}
+                      value={Boolean(parsedFormJson?.[t.key] === true)}
+                      onChange={(checked: boolean) => toggleTopBool(t.key, checked)}
+                      labelTooltipContent={t.hint}
+                    >
+                      {t.label}
+                    </Checkbox>
+                  ))}
+                  <Checkbox
+                    name="toggle-user-uninstall-disabled"
+                    value={currentAppInstallPolicy.userUninstallDisabled === true}
+                    onChange={(checked: boolean) =>
+                      toggleAppInstallFlag("userUninstallDisabled", checked)
+                    }
+                    labelTooltipContent="Sets DISALLOW_UNINSTALL_APPS so users cannot uninstall apps."
+                  >
+                    Block user uninstalls
+                  </Checkbox>
+                  <Checkbox
+                    name="toggle-block-unknown-sources"
+                    value={
+                      currentAppInstallPolicy.userInstallationMode ===
+                      "block_unknown_sources_globally"
+                    }
+                    onChange={(checked: boolean) =>
+                      toggleAppInstallFlag("blockUnknownSources", checked)
+                    }
+                    labelTooltipContent="Sets DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY while keeping Fleet installs enabled."
+                  >
+                    Block unknown APK sources
+                  </Checkbox>
+                </div>
+              </div>
+            ) : (
+              <div className="dpc-profiles-modal__section">
+                <p className="dpc-profiles-modal__section-title">
+                  Profile JSON (Android DPC v155 schema)
+                </p>
+                <textarea
+                  className="dpc-profiles-modal__json-editor"
+                  value={formJsonText}
+                  spellCheck={false}
+                  onChange={(e) => setFormJsonText(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="dpc-profiles-modal__footer">
@@ -1333,10 +1363,121 @@ export const DpcProfilesCard = ({
   );
 };
 
+interface IDpcProfileHostRow {
+  host_id: number;
+  team_id: number;
+  assignment_to: string;
+  status: string;
+  generation: number;
+  last_error?: string;
+  updated_at?: string;
+  applied_profiles: IDpcProfileRef[];
+}
+
+interface IDpcProfileStatusHostsModalProps {
+  status: "verified" | "verifying" | "pending" | "failed" | null;
+  teamId?: number;
+  onExit: () => void;
+}
+
+export const DpcProfileStatusHostsModal = ({
+  status,
+  teamId,
+  onExit,
+}: IDpcProfileStatusHostsModalProps): JSX.Element | null => {
+  const teamFilter = teamId && teamId > 0 ? teamId : 0;
+
+  const { data, isLoading } = useQuery<{ hosts: IDpcProfileHostRow[] }>(
+    ["fleet-dpc-profile-hosts", teamFilter, status],
+    () =>
+      sendRequest(
+        "GET",
+        `/v1/fleet/android_dpc/profiles/hosts?status=${encodeURIComponent(
+          status || ""
+        )}${teamFilter > 0 ? `&team_id=${teamFilter}` : ""}`
+      ),
+    { enabled: Boolean(status), retry: false }
+  );
+
+  const { data: dpcHostsData } = useQuery<{ hosts: IDpcHostSummary[] }>(
+    ["fleet-dpc-hosts"],
+    () => sendRequest("GET", "/v1/fleet/android_dpc/hosts"),
+    { enabled: Boolean(status), retry: false }
+  );
+
+  if (!status) return null;
+
+  const rows = data?.hosts || [];
+  const hostMap = new Map<number, IDpcHostSummary>();
+  for (const h of dpcHostsData?.hosts || []) {
+    hostMap.set(h.id, h);
+  }
+
+  return (
+    <Modal
+      title={`Android DPC hosts — ${statusLabel(status)}`}
+      onExit={onExit}
+      width="large"
+    >
+      <div className="dpc-profiles-modal__body">
+        {isLoading ? (
+          <Spinner />
+        ) : rows.length === 0 ? (
+          <p className="dpc-profiles-modal__hint">
+            No Android DPC hosts currently have status &ldquo;{statusLabel(status)}&rdquo;.
+          </p>
+        ) : (
+          <div className="dpc-profiles-modal__target-list">
+            {rows.map((r) => {
+              const info = hostMap.get(r.host_id);
+              const name = info?.hostname || `Host #${r.host_id}`;
+              return (
+                <div key={r.host_id} className="dpc-profiles-modal__host-row">
+                  <div className="dpc-profiles-modal__host-main">
+                    <a
+                      href={`/hosts/${r.host_id}/controls`}
+                      className="dpc-profiles-modal__host-link"
+                    >
+                      {name}
+                    </a>
+                    <span className="dpc-profiles__name-desc">
+                      {r.assignment_to ? `${r.assignment_to} · ` : ""}
+                      {r.applied_profiles.length > 0
+                        ? r.applied_profiles.map((p) => p.name).join(", ")
+                        : "No active profiles"}
+                    </span>
+                    {r.last_error && (
+                      <span className="dpc-profiles__name-desc">
+                        {r.last_error}
+                      </span>
+                    )}
+                  </div>
+                  <StatusIndicator
+                    value={statusLabel(r.status)}
+                    customIndicatorType={statusTone(r.status)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="dpc-profiles-modal__footer">
+        <Button variant="secondary" onClick={onExit}>
+          Close
+        </Button>
+      </div>
+    </Modal>
+  );
+};
+
 interface IDpcHostProfileStatusProps {
   host: IHost;
   className?: string;
 }
+
+const EMPTY_POLICY_SHA256 =
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 export const DpcHostProfileStatus = ({
   host,
@@ -1356,7 +1497,11 @@ export const DpcHostProfileStatus = ({
       enabled,
       retry: false,
       refetchInterval: (latest) =>
-        latest?.profile_status?.status === "pending" ? 5000 : 30000,
+        latest?.profile_status?.status === "pending" &&
+        latest?.profile_status?.read_back_checksum !==
+          latest?.profile_status?.desired_checksum
+          ? 5000
+          : 30000,
     }
   );
 
@@ -1365,6 +1510,14 @@ export const DpcHostProfileStatus = ({
   }
 
   const state = data?.profile_status;
+  const isVerifying = Boolean(
+    state &&
+      state.status === "pending" &&
+      state.desired_checksum &&
+      state.desired_checksum !== EMPTY_POLICY_SHA256 &&
+      state.read_back_checksum === state.desired_checksum
+  );
+  const displayStatus = isVerifying ? "verifying" : state?.status;
   const rawSettings = state?.verification?.settings;
   const verificationRows: IDpcVerificationSetting[] = Array.isArray(rawSettings)
     ? rawSettings
@@ -1403,8 +1556,8 @@ export const DpcHostProfileStatus = ({
               <span className="dpc-host-profile-status__meta-label">Status</span>
               <span className="dpc-host-profile-status__meta-value">
                 <StatusIndicator
-                  value={statusLabel(state.status)}
-                  customIndicatorType={statusTone(state.status)}
+                  value={statusLabel(displayStatus)}
+                  customIndicatorType={statusTone(displayStatus)}
                 />
               </span>
             </div>
@@ -1445,7 +1598,15 @@ export const DpcHostProfileStatus = ({
           </div>
 
           {state.last_error && (
-            <InfoBanner color={state.status === "pending" ? "yellow" : "red"}>
+            <InfoBanner
+              color={
+                isVerifying
+                  ? "grey"
+                  : state.status === "pending"
+                  ? "yellow"
+                  : "red"
+              }
+            >
               {state.last_error}
             </InfoBanner>
           )}
