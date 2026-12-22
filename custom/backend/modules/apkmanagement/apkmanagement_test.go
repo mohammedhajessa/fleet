@@ -242,25 +242,37 @@ func TestFileStoreStageVerifyDedupeAndRejectTraversal(t *testing.T) {
 }
 
 func TestResolveEffectivePolicyPrecedence(t *testing.T) {
+	if !ValidPolicy(PolicyUninstall) {
+		t.Fatal("expected PolicyUninstall to be valid")
+	}
 	assignments := []Assignment{
 		{ScopeType: ScopeGlobal, ScopeID: 0, Policy: PolicyAvailable},
-		{ScopeType: ScopeTeam, ScopeID: 2, Policy: PolicyUnavailable},
+		{ScopeType: ScopeTeam, ScopeID: 2, Policy: PolicyUninstall},
 		{ScopeType: ScopeHost, ScopeID: 9, Policy: PolicyRequired},
 	}
-	// Host override beats team and global.
+	// Host override beats team uninstall and global available.
 	p, s := ResolveEffectivePolicy(assignments, 9, 2)
 	if p != PolicyRequired || s != ScopeHost {
 		t.Fatalf("host 9/team 2 = (%q,%q), want (required,host)", p, s)
 	}
-	// Team override beats global.
+	// Team uninstall overrides global available.
 	p, s = ResolveEffectivePolicy(assignments, 10, 2)
-	if p != PolicyUnavailable || s != ScopeTeam {
-		t.Fatalf("host 10/team 2 = (%q,%q), want (unavailable,team)", p, s)
+	if p != PolicyUninstall || s != ScopeTeam {
+		t.Fatalf("host 10/team 2 = (%q,%q), want (uninstall,team)", p, s)
 	}
 	// Other team falls back to global.
 	p, s = ResolveEffectivePolicy(assignments, 11, 3)
 	if p != PolicyAvailable || s != ScopeGlobal {
 		t.Fatalf("host 11/team 3 = (%q,%q), want (available,global)", p, s)
+	}
+	// Host uninstall overrides global required.
+	hostUninstall := []Assignment{
+		{ScopeType: ScopeGlobal, ScopeID: 0, Policy: PolicyRequired},
+		{ScopeType: ScopeHost, ScopeID: 5, Policy: PolicyUninstall},
+	}
+	p, s = ResolveEffectivePolicy(hostUninstall, 5, 0)
+	if p != PolicyUninstall || s != ScopeHost {
+		t.Fatalf("host 5 uninstall override = (%q,%q), want (uninstall,host)", p, s)
 	}
 	// No matching assignment -> none.
 	p, s = ResolveEffectivePolicy(nil, 11, 3)
@@ -271,18 +283,26 @@ func TestResolveEffectivePolicyPrecedence(t *testing.T) {
 
 func TestParseInstalledAppsHandlesCatalogRemapping(t *testing.T) {
 	invArray := []byte(`[
-		{"package_name":"com.example.newpkg","catalog_package_name":"com.example.oldpkg","version_code":"42","version_name":"4.2"},
-		{"package_name":"com.example.direct","version_code":7,"version_name":"0.7"}
+		{"package_name":"com.example.newpkg","catalog_package_name":"com.example.oldpkg","display_name":"New App","version_code":"42","version_name":"4.2","hidden":false},
+		{"package_name":"com.example.direct","version_code":7,"version_name":"0.7"},
+		{"package_name":"com.example.removed","version_code":3,"version_name":"0.3","hidden":true}
 	]`)
-	for _, sample := range [][]byte{invArray, []byte(`{"app_inventory":` + string(invArray) + `}`)} {
+	for _, sample := range [][]byte{
+		invArray,
+		[]byte(`{"apps":` + string(invArray) + `}`),
+		[]byte(`{"app_inventory":` + string(invArray) + `}`),
+	} {
 		apps := ParseInstalledApps(sample)
 		remapped, ok := apps["com.example.oldpkg"]
-		if !ok || remapped.PackageName != "com.example.newpkg" || remapped.VersionCode != 42 {
+		if !ok || remapped.PackageName != "com.example.newpkg" || remapped.VersionCode != 42 || remapped.AppName != "New App" {
 			t.Fatalf("unexpected remapped app: %+v (ok=%v)", remapped, ok)
 		}
 		direct, ok := apps["com.example.direct"]
 		if !ok || direct.VersionCode != 7 {
 			t.Fatalf("unexpected direct app: %+v (ok=%v)", direct, ok)
+		}
+		if _, hiddenPresent := apps["com.example.removed"]; hiddenPresent {
+			t.Fatal("expected hidden=true app to be treated as not installed")
 		}
 	}
 }

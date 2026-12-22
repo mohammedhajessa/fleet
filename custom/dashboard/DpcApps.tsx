@@ -34,7 +34,7 @@ export interface IDpcAppAssignment {
   app_id: number;
   scope_type: "global" | "team" | "host";
   scope_id: number;
-  policy: "available" | "unavailable" | "required";
+  policy: "available" | "unavailable" | "required" | "uninstall";
   updated_at: string;
 }
 
@@ -101,13 +101,14 @@ const extractError = (err: unknown, fallback: string): string => {
 const policyLabel = (policy: string): string => {
   if (policy === "required") return "Required";
   if (policy === "available") return "Available";
+  if (policy === "uninstall") return "Uninstall";
   if (policy === "unavailable") return "Unavailable";
   return "Unassigned";
 };
 
 const policyIndicator = (policy: string): IndicatorTone => {
   if (policy === "required" || policy === "available") return "success";
-  if (policy === "unavailable") return "error";
+  if (policy === "uninstall" || policy === "unavailable") return "error";
   return "indeterminate";
 };
 
@@ -460,7 +461,7 @@ export const SoftwareDpcAppsPage = ({
   );
   const [newScopeId, setNewScopeId] = useState<string>("");
   const [newPolicy, setNewPolicy] = useState<
-    "available" | "required" | "unavailable"
+    "available" | "required" | "unavailable" | "uninstall"
   >("available");
 
   const { data, isLoading, refetch } = useQuery<{ apps: IDpcApp[] }>(
@@ -563,6 +564,11 @@ export const SoftwareDpcAppsPage = ({
               newScopeType,
               scopeIdNum
             )}. Auto-install triggered.`
+          : newPolicy === "uninstall"
+          ? `Saved Uninstall policy for ${formatScopeName(
+              newScopeType,
+              scopeIdNum
+            )}. Auto-uninstall triggered.`
           : `Saved ${policyLabel(newPolicy)} policy for ${formatScopeName(
               newScopeType,
               scopeIdNum
@@ -769,9 +775,14 @@ export const SoftwareDpcAppsPage = ({
         helpText: "Silently installed on device; hidden from self-service",
       },
       {
+        label: "Uninstall (Auto-uninstall)",
+        value: "uninstall",
+        helpText: "Silently uninstalls Fleet-managed app from matching devices",
+      },
+      {
         label: "Unavailable (Hide / block)",
         value: "unavailable",
-        helpText: "Overrides broader rules to hide or prevent auto-install",
+        helpText: "Hides from self-service without uninstalling existing copies",
       },
     ],
     []
@@ -831,8 +842,9 @@ export const SoftwareDpcAppsPage = ({
           <div className="dpc-assignments-modal__body">
             <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
               Precedence: <strong>Device &gt; Fleet &gt; All devices</strong>.{" "}
-              <strong>Required</strong> installs automatically on matching
-              devices; <strong>Available</strong> appears in the Fleet DPC app.
+              <strong>Required</strong> auto-installs silently,{" "}
+              <strong>Available</strong> appears in the Fleet DPC app, and{" "}
+              <strong>Uninstall</strong> auto-uninstalls Fleet-managed copies.
             </InfoBanner>
 
             <div className="dpc-assignments-modal__current-list">
@@ -930,6 +942,7 @@ export const SoftwareDpcAppsPage = ({
                       | "available"
                       | "required"
                       | "unavailable"
+                      | "uninstall"
                   )
                 }
               />
@@ -1085,6 +1098,8 @@ export const DpcHostApps = ({
           notify.success(
             policy === "required"
               ? `Set ${app.app_name} to Required on this device. Auto-install triggered.`
+              : policy === "uninstall"
+              ? `Set ${app.app_name} to Uninstall on this device. Auto-uninstall triggered.`
               : `Set ${app.app_name} to ${policyLabel(policy)} on this device.`
           );
         }
@@ -1215,12 +1230,17 @@ export const DpcHostApps = ({
               value: "install",
             },
           ];
-          if (app.installed) {
+          if (
+            app.installed ||
+            app.last_command_type === "install_app" ||
+            app.last_command_type === "update_app"
+          ) {
             options.push({ label: "Uninstall", value: "uninstall" });
           }
           options.push(
             { label: "Policy: Required (Auto-install)", value: "policy_required" },
             { label: "Policy: Available (Self-service)", value: "policy_available" },
+            { label: "Policy: Uninstall (Auto-uninstall)", value: "policy_uninstall" },
             { label: "Policy: Unavailable (Hide)", value: "policy_unavailable" }
           );
           if (app.host_policy && app.host_policy !== "none") {
@@ -1242,6 +1262,8 @@ export const DpcHostApps = ({
                   setHostOverride(app, "required");
                 else if (val === "policy_available")
                   setHostOverride(app, "available");
+                else if (val === "policy_uninstall")
+                  setHostOverride(app, "uninstall");
                 else if (val === "policy_unavailable")
                   setHostOverride(app, "unavailable");
                 else if (val === "policy_inherit")

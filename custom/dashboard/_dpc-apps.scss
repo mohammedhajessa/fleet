@@ -84,6 +84,11 @@
       border-color: $core-fleet-green;
     }
 
+    &--uninstall {
+      border-color: $core-vibrant-red;
+      color: $core-vibrant-red;
+    }
+
     &--unavailable {
       color: $ui-fleet-black-75;
     }

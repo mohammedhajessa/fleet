@@ -27,6 +27,7 @@ const (
 	PolicyAvailable   = "available"
 	PolicyUnavailable = "unavailable"
 	PolicyRequired    = "required"
+	PolicyUninstall   = "uninstall"
 	PolicyNone        = "none"
 
 	CommandInstallApp   = "install_app"
@@ -141,7 +142,8 @@ func ValidScope(scopeType string, scopeID uint64) bool {
 }
 
 func ValidPolicy(policy string) bool {
-	return policy == PolicyAvailable || policy == PolicyUnavailable || policy == PolicyRequired
+	return policy == PolicyAvailable || policy == PolicyUnavailable ||
+		policy == PolicyRequired || policy == PolicyUninstall
 }
 
 func sanitizeFileName(name, pkg string) string {
@@ -204,8 +206,10 @@ func ResolveEffectivePolicy(assignments []Assignment, hostID, teamID uint64) (st
 }
 
 // ParseInstalledApps extracts observed installed packages from a serialized
-// device_reports.app_inventory JSON array (or an object wrapping app_inventory).
-// It indexes entries by both catalog_package_name (when reported) and package_name.
+// device_reports.app_inventory JSON document. EnrollmentWorker.buildAppInventory
+// emits {"apps":[...]}, while older fixtures may emit {"app_inventory":[...]} or
+// a bare array [...]. Entries marked hidden=true (BYOD removed apps) are ignored.
+// Entries are indexed by both catalog_package_name (when reported) and package_name.
 func ParseInstalledApps(appInventoryJSON []byte) map[string]ObservedApp {
 	out := make(map[string]ObservedApp)
 	trimmed := bytes.TrimSpace(appInventoryJSON)
@@ -216,8 +220,10 @@ func ParseInstalledApps(appInventoryJSON []byte) map[string]ObservedApp {
 		PackageName        string          `json:"package_name"`
 		CatalogPackageName string          `json:"catalog_package_name"`
 		AppName            string          `json:"app_name"`
+		DisplayName        string          `json:"display_name"`
 		VersionName        string          `json:"version_name"`
 		VersionCode        json.RawMessage `json:"version_code"`
+		Hidden             bool            `json:"hidden"`
 	}
 	var items []rawApp
 	if trimmed[0] == '[' {
@@ -226,15 +232,20 @@ func ParseInstalledApps(appInventoryJSON []byte) map[string]ObservedApp {
 		}
 	} else {
 		var doc struct {
-			Apps []rawApp `json:"app_inventory"`
+			Apps         []rawApp `json:"apps"`
+			AppInventory []rawApp `json:"app_inventory"`
 		}
 		if err := json.Unmarshal(trimmed, &doc); err != nil {
 			return out
 		}
-		items = doc.Apps
+		if len(doc.Apps) > 0 {
+			items = doc.Apps
+		} else {
+			items = doc.AppInventory
+		}
 	}
 	for _, item := range items {
-		if item.PackageName == "" {
+		if item.PackageName == "" || item.Hidden {
 			continue
 		}
 		var vc uint64
@@ -244,10 +255,14 @@ func ParseInstalledApps(appInventoryJSON []byte) map[string]ObservedApp {
 				vc = parsed
 			}
 		}
+		name := item.AppName
+		if name == "" {
+			name = item.DisplayName
+		}
 		obs := ObservedApp{
 			PackageName:        item.PackageName,
 			CatalogPackageName: item.CatalogPackageName,
-			AppName:            item.AppName,
+			AppName:            name,
 			VersionName:        item.VersionName,
 			VersionCode:        vc,
 		}
@@ -482,8 +497,8 @@ func (s Service) CreateApp(ctx context.Context, staged StagedAPK, input UploadIn
 	if err := tx.Commit(); err != nil {
 		return App{}, err
 	}
-	if policy == PolicyRequired {
-		_ = s.ReconcileRequiredForApp(ctx, uint64(id))
+	if policy == PolicyRequired || policy == PolicyUninstall {
+		_ = s.ReconcileAppPolicies(ctx, uint64(id))
 	}
 	return s.GetApp(ctx, uint64(id))
 }
@@ -575,8 +590,8 @@ func (s Service) UpdateApp(ctx context.Context, appID uint64, staged *StagedAPK,
 	if err := tx.Commit(); err != nil {
 		return App{}, err
 	}
-	if staged != nil || input.GlobalPolicy == PolicyRequired {
-		_ = s.ReconcileRequiredForApp(ctx, appID)
+	if staged != nil || input.GlobalPolicy == PolicyRequired || input.GlobalPolicy == PolicyUninstall {
+		_ = s.ReconcileAppPolicies(ctx, appID)
 	}
 	return s.GetApp(ctx, appID)
 }
@@ -656,8 +671,8 @@ func (s Service) UpsertAssignment(ctx context.Context, appID uint64, scopeType s
 	if err := tx.Commit(); err != nil {
 		return Assignment{}, err
 	}
-	if policy == PolicyRequired {
-		_ = s.ReconcileRequiredForApp(ctx, appID)
+	if policy == PolicyRequired || policy == PolicyUninstall {
+		_ = s.ReconcileAppPolicies(ctx, appID)
 	}
 	return asg, nil
 }
@@ -676,8 +691,8 @@ func (s Service) DeleteAssignment(ctx context.Context, appID uint64, scopeType s
 	if err != nil {
 		return err
 	}
-	// Removing a host/team override may expose an inherited Required policy.
-	_ = s.ReconcileRequiredForApp(ctx, appID)
+	// Removing a host/team override may expose an inherited Required or Uninstall policy.
+	_ = s.ReconcileAppPolicies(ctx, appID)
 	return nil
 }
 
@@ -945,7 +960,7 @@ func (s Service) IssueHostAppAction(ctx context.Context, host contracts.Host, ap
 	return s.IssueAppCommand(ctx, host, action, app.PackageName, raw)
 }
 
-func (s Service) hasActiveOrRecentRequiredAttempt(ctx context.Context, op string, generation, appID uint64, sha256 string, includeRecentError bool) (bool, error) {
+func (s Service) hasActiveOrRecentInstallAttempt(ctx context.Context, op string, generation, appID uint64, sha256 string, includeRecentError bool) (bool, error) {
 	query := `SELECT EXISTS(
 		SELECT 1 FROM device_commands
 		WHERE operation_id=? AND generation=?
@@ -963,11 +978,41 @@ func (s Service) hasActiveOrRecentRequiredAttempt(ctx context.Context, op string
 	return exists, err
 }
 
-// ReconcileRequiredForApp inspects active enrolled DPC hosts and immediately
-// queues install_app/update_app (plus Wake) for every device whose effective
-// policy for appID is "required" and that does not already have real_version_code
-// installed or an identical pending command in flight.
-func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) error {
+func (s Service) hasActiveOrRecentUninstallAttempt(ctx context.Context, op string, generation uint64, packageName string, includeRecentError bool) (bool, error) {
+	query := `SELECT EXISTS(
+		SELECT 1 FROM device_commands
+		WHERE operation_id=? AND generation=?
+		  AND command_type='uninstall_app'
+		  AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.package_name'))=?
+		  AND (
+			(status='pending' AND expires_at>UTC_TIMESTAMP(6))`
+	if includeRecentError {
+		query += ` OR (status='error' AND COALESCE(error_code,'')<>'superseded' AND resolved_at > UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE)`
+	}
+	query += `))`
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, query, op, generation, packageName).Scan(&exists)
+	return exists, err
+}
+
+func (s Service) hasPendingOrRecentInstallForPackage(ctx context.Context, op string, generation uint64, packageName string) (bool, error) {
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM device_commands
+		WHERE operation_id=? AND generation=?
+		  AND command_type IN ('install_app','update_app')
+		  AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.package_name'))=?
+		  AND (
+			(status='pending' AND expires_at>UTC_TIMESTAMP(6))
+			OR (status='acknowledged' AND resolved_at > UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE)
+		  ))`, op, generation, packageName).Scan(&exists)
+	return exists, err
+}
+
+// ReconcileAppPolicies inspects active enrolled DPC hosts and immediately
+// queues install_app/update_app (for effective "required") or uninstall_app
+// (for effective "uninstall") plus Wake so devices converge immediately.
+func (s Service) ReconcileAppPolicies(ctx context.Context, appID uint64) error {
 	if s.DB == nil || s.IssueAppCommand == nil || appID == 0 {
 		return nil
 	}
@@ -975,11 +1020,6 @@ func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) erro
 	if err != nil {
 		return err
 	}
-	f, _, err := s.Store.Open(app.SHA256)
-	if err != nil {
-		return err
-	}
-	_ = f.Close()
 
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.operation_id,r.host_id,BIN_TO_UUID(r.proposed_uuid),
 		r.team_id,r.generation,dr.app_inventory
@@ -993,6 +1033,7 @@ func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) erro
 	type candidate struct {
 		op        string
 		host      contracts.Host
+		effective string
 		installed map[string]ObservedApp
 	}
 	var targets []candidate
@@ -1005,12 +1046,13 @@ func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) erro
 			return err
 		}
 		eff, _ := ResolveEffectivePolicy(app.Assignments, host.ID, host.Team)
-		if eff != PolicyRequired {
+		if eff != PolicyRequired && eff != PolicyUninstall {
 			continue
 		}
 		targets = append(targets, candidate{
 			op:        op,
 			host:      host,
+			effective: eff,
 			installed: ParseInstalledApps(invBytes),
 		})
 	}
@@ -1022,27 +1064,46 @@ func (s Service) ReconcileRequiredForApp(ctx context.Context, appID uint64) erro
 
 	for _, t := range targets {
 		obs, isInstalled := t.installed[app.PackageName]
-		if isInstalled && obs.VersionCode >= app.RealVersionCode {
-			continue
+		switch t.effective {
+		case PolicyRequired:
+			if isInstalled && obs.VersionCode >= app.RealVersionCode {
+				continue
+			}
+			already, err := s.hasActiveOrRecentInstallAttempt(ctx, t.op, t.host.Generation, app.ID, app.SHA256, false)
+			if err != nil || already {
+				continue
+			}
+			action := CommandInstallApp
+			if isInstalled {
+				action = CommandUpdateApp
+			}
+			_, _ = s.IssueHostAppAction(ctx, t.host, app.ID, action)
+
+		case PolicyUninstall:
+			shouldUninstall := isInstalled
+			if !shouldUninstall {
+				recentInstall, rErr := s.hasPendingOrRecentInstallForPackage(ctx, t.op, t.host.Generation, app.PackageName)
+				if rErr == nil && recentInstall {
+					shouldUninstall = true
+				}
+			}
+			if !shouldUninstall {
+				continue
+			}
+			already, err := s.hasActiveOrRecentUninstallAttempt(ctx, t.op, t.host.Generation, app.PackageName, false)
+			if err != nil || already {
+				continue
+			}
+			_, _ = s.IssueHostAppAction(ctx, t.host, app.ID, CommandUninstallApp)
 		}
-		already, err := s.hasActiveOrRecentRequiredAttempt(ctx, t.op, t.host.Generation, app.ID, app.SHA256, false)
-		if err != nil || already {
-			continue
-		}
-		action := CommandInstallApp
-		if isInstalled {
-			action = CommandUpdateApp
-		}
-		_, _ = s.IssueHostAppAction(ctx, t.host, app.ID, action)
 	}
 	return nil
 }
 
-// ReconcileRequiredForDevice ensures a single active DPC host has durable
-// install_app/update_app commands queued for every active catalog app whose
-// effective policy for (host.ID, host.Team) is "required" and that is missing
-// or outdated in device_reports.app_inventory.
-func (s Service) ReconcileRequiredForDevice(ctx context.Context, op string, host contracts.Host) {
+// ReconcileDevicePolicies ensures a single active DPC host converges on both
+// "required" (auto-install/update) and "uninstall" (auto-uninstall) catalog
+// policies based on its latest committed device_reports.app_inventory.
+func (s Service) ReconcileDevicePolicies(ctx context.Context, op string, host contracts.Host) {
 	if s.DB == nil || s.IssueAppCommand == nil || op == "" || host.ID == 0 {
 		return
 	}
@@ -1062,41 +1123,61 @@ func (s Service) ReconcileRequiredForDevice(ctx context.Context, op string, host
 	if err != nil {
 		return
 	}
-	type requiredApp struct {
+	type enforcedApp struct {
 		id              uint64
 		packageName     string
 		realVersionCode uint64
 		sha256          string
+		effective       string
 	}
-	var pendingApps []requiredApp
+	var pendingApps []enforcedApp
 	for rows.Next() {
-		var ra requiredApp
-		if err := rows.Scan(&ra.id, &ra.packageName, &ra.realVersionCode, &ra.sha256); err != nil {
+		var ea enforcedApp
+		if err := rows.Scan(&ea.id, &ea.packageName, &ea.realVersionCode, &ea.sha256); err != nil {
 			_ = rows.Close()
 			return
 		}
-		eff, _ := ResolveEffectivePolicy(byApp[ra.id], host.ID, host.Team)
-		if eff != PolicyRequired {
+		eff, _ := ResolveEffectivePolicy(byApp[ea.id], host.ID, host.Team)
+		if eff != PolicyRequired && eff != PolicyUninstall {
 			continue
 		}
-		pendingApps = append(pendingApps, ra)
+		ea.effective = eff
+		pendingApps = append(pendingApps, ea)
 	}
 	_ = rows.Close()
 
-	for _, ra := range pendingApps {
-		obs, isInstalled := installed[ra.packageName]
-		if isInstalled && obs.VersionCode >= ra.realVersionCode {
-			continue
+	for _, ea := range pendingApps {
+		obs, isInstalled := installed[ea.packageName]
+		switch ea.effective {
+		case PolicyRequired:
+			if isInstalled && obs.VersionCode >= ea.realVersionCode {
+				continue
+			}
+			already, err := s.hasActiveOrRecentInstallAttempt(ctx, op, host.Generation, ea.id, ea.sha256, true)
+			if err != nil || already {
+				continue
+			}
+			action := CommandInstallApp
+			if isInstalled {
+				action = CommandUpdateApp
+			}
+			_, _ = s.IssueHostAppAction(ctx, host, ea.id, action)
+
+		case PolicyUninstall:
+			if !isInstalled {
+				continue
+			}
+			already, err := s.hasActiveOrRecentUninstallAttempt(ctx, op, host.Generation, ea.packageName, true)
+			if err != nil || already {
+				continue
+			}
+			_, _ = s.IssueHostAppAction(ctx, host, ea.id, CommandUninstallApp)
 		}
-		already, err := s.hasActiveOrRecentRequiredAttempt(ctx, op, host.Generation, ra.id, ra.sha256, true)
-		if err != nil || already {
-			continue
-		}
-		action := CommandInstallApp
-		if isInstalled {
-			action = CommandUpdateApp
-		}
-		_, _ = s.IssueHostAppAction(ctx, host, ra.id, action)
 	}
+}
+
+// ReconcileRequiredForDevice delegates to ReconcileDevicePolicies for backwards compatibility.
+func (s Service) ReconcileRequiredForDevice(ctx context.Context, op string, host contracts.Host) {
+	s.ReconcileDevicePolicies(ctx, op, host)
 }
 
