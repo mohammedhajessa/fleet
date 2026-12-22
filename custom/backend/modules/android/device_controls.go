@@ -20,7 +20,7 @@ const dpcPackageName = "com.fleet.dpc"
 var (
 	validAndroidIdentifierRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)+$`)
 
-	ErrProtectedPackage = errors.New("cannot hide, suspend, or disable the Fleet DPC management package")
+	ErrProtectedPackage = errors.New("cannot suspend or disable the Fleet DPC management package")
 )
 
 // ValidAndroidPackageName validates an Android application package identifier.
@@ -346,9 +346,9 @@ func buildDeviceAppControlSpec(action, packageName, permission, permState string
 
 	switch action {
 	case "hide", "unhide":
-		if IsProtectedManagementPackage(packageName) {
-			return controlCommandSpec{}, ErrProtectedPackage
-		}
+		// Android DPC safely hides/unhides com.fleet.dpc by toggling only its
+		// MainActivity launcher component with DONT_KILL_APP, keeping
+		// HeartbeatService and WakeConnection active in the background.
 		cmdType = "set_app_hidden"
 		payloadObj = map[string]any{
 			"package_name": packageName,
@@ -549,6 +549,154 @@ func (s Service) IssueDeviceControlCommand(ctx context.Context, host contracts.H
 	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: spec.CommandType, Status: "pending"}, nil
 }
 
+func buildBulkPermissionPayloads(app DeviceApp, mode string) ([]json.RawMessage, error) {
+	if !ValidAndroidPackageName(app.PackageName) {
+		return nil, ErrInvalid
+	}
+	if mode != "lock_all_permissions" && mode != "unlock_all_permissions" {
+		return nil, ErrInvalid
+	}
+	if len(app.RequestedPermissions) == 0 {
+		return nil, ErrInvalid
+	}
+	payloads := make([]json.RawMessage, 0, len(app.RequestedPermissions))
+	for _, perm := range app.RequestedPermissions {
+		if !ValidAndroidPermissionName(perm) {
+			continue
+		}
+		state := "reset"
+		if mode == "lock_all_permissions" {
+			if strings.EqualFold(app.PermissionStates[perm], "granted") {
+				state = "grant"
+			} else {
+				state = "deny"
+			}
+		}
+		raw, err := json.Marshal(map[string]any{
+			"package_name": app.PackageName,
+			"permission":   perm,
+			"state":        state,
+		})
+		if err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, raw)
+	}
+	if len(payloads) == 0 {
+		return nil, ErrInvalid
+	}
+	return payloads, nil
+}
+
+// IssueBulkAppPermissions atomically queues set_app_permission commands for
+// every runtime permission reported by packageName on host, locking them as
+// POLICY_FIXED ("grant"/"deny") or resetting them to user-editable ("reset").
+func (s Service) IssueBulkAppPermissions(ctx context.Context, host contracts.Host, packageName, mode string) ([]contracts.AppCommand, error) {
+	packageName = strings.TrimSpace(packageName)
+	if s.DB == nil || s.Verify == nil || host.ID == 0 || !ValidAndroidPackageName(packageName) {
+		return nil, ErrInvalid
+	}
+	if mode != "lock_all_permissions" && mode != "unlock_all_permissions" {
+		return nil, ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var op string
+	var invBytes []byte
+	err = tx.QueryRowContext(ctx, `SELECT r.operation_id, dr.app_inventory
+		FROM reservations r JOIN enrollment e USING(operation_id)
+		LEFT JOIN device_reports dr USING(operation_id)
+		WHERE r.host_id=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=? AND r.generation=?
+		AND r.state='active' AND NOT e.released AND ((e.secret_digest IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=r.operation_id
+				AND rotation.consumed_at IS NOT NULL FOR UPDATE)) OR EXISTS (
+			SELECT 1 FROM device_signing_keys k WHERE k.active_operation=r.operation_id AND NOT EXISTS (
+				SELECT 1 FROM device_key_recoveries recovery WHERE recovery.operation_id=k.operation_id
+				AND recovery.previous_key_version>=k.key_version FOR UPDATE)
+				AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+					AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL FOR UPDATE)
+			FOR UPDATE)) FOR UPDATE`,
+		host.ID, host.UUID, host.Team, host.Generation).Scan(&op, &invBytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, contracts.ErrDenied
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Verify(ctx, host); err != nil {
+		if errors.Is(err, ErrDeleted) {
+			return nil, contracts.ErrDenied
+		}
+		return nil, err
+	}
+
+	var target *DeviceApp
+	for _, app := range ParseDeviceAppInventory(invBytes) {
+		if app.PackageName == packageName {
+			copyApp := app
+			target = &copyApp
+			break
+		}
+	}
+	if target == nil {
+		return nil, ErrInvalid
+	}
+	payloads, err := buildBulkPermissionPayloads(*target, mode)
+	if err != nil {
+		return nil, err
+	}
+
+	// Supersede any older still-pending permission commands for this package.
+	_, err = tx.ExecContext(ctx, `UPDATE device_commands
+		SET status='error',error_code='superseded',error_message='Superseded by bulk permission policy update',resolved_at=UTC_TIMESTAMP(6)
+		WHERE operation_id=? AND generation=? AND status='pending'
+		AND command_type='set_app_permission'
+		AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.package_name'))=?`,
+		op, host.Generation, packageName)
+	if err != nil {
+		return nil, err
+	}
+
+	cmds := make([]contracts.AppCommand, 0, len(payloads))
+	for i, raw := range payloads {
+		uuid := commandUUID()
+		_, err = tx.ExecContext(ctx, `INSERT INTO device_commands
+			(command_uuid,operation_id,generation,command_type,payload,created_at,expires_at)
+			VALUES (UUID_TO_BIN(?),?,?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 24 HOUR)`,
+			uuid, op, host.Generation, "set_app_permission", string(raw))
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 && s.Wake != nil {
+			_, err = tx.ExecContext(ctx, `INSERT INTO device_command_wakes (command_uuid,next_attempt,expires_at)
+				VALUES (UUID_TO_BIN(?),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 2 MINUTE)`, uuid)
+			if err != nil {
+				return nil, err
+			}
+		}
+		cmds = append(cmds, contracts.AppCommand{
+			UUID:   uuid,
+			Host:   host.UUID,
+			Type:   "set_app_permission",
+			Status: "pending",
+		})
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if s.Wake != nil {
+		select {
+		case s.Wake.kick <- struct{}{}:
+		default:
+		}
+	}
+	return cmds, nil
+}
+
 func parseHostPathID(r *http.Request) (uint64, error) {
 	id, err := strconv.ParseUint(strings.TrimSpace(r.PathValue("host_id")), 10, 64)
 	if err != nil || id == 0 {
@@ -625,6 +773,12 @@ func (h Handler) DeviceAppActionHTTP(w http.ResponseWriter, r *http.Request) {
 	var req deviceAppActionRequest
 	if err := decode(w, r, &req); err != nil {
 		respondOperator(w, nil, err)
+		return
+	}
+	action := strings.TrimSpace(strings.ToLower(req.Action))
+	if action == "lock_all_permissions" || action == "unlock_all_permissions" {
+		cmds, err := h.IssueBulkAppPermissions(r.Context(), host, req.PackageName, action)
+		respondOperator(w, map[string]any{"commands": cmds, "count": len(cmds)}, err)
 		return
 	}
 	spec, err := buildDeviceAppControlSpec(req.Action, req.PackageName, req.Permission, req.State)

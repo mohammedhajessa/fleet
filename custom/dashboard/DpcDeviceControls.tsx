@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "react-query";
 import { CellProps, Column } from "react-table";
 
@@ -584,6 +584,21 @@ export const DpcDeviceApps = ({
     [allApps, permModalPkg]
   );
 
+  const refreshTimersRef = useRef<number[]>([]);
+  const scheduleFollowUpRefresh = useCallback(() => {
+    refreshTimersRef.current.forEach((id) => window.clearTimeout(id));
+    refreshTimersRef.current = [
+      window.setTimeout(() => refetch(), 2500),
+      window.setTimeout(() => refetch(), 5500),
+    ];
+  }, [refetch]);
+
+  useEffect(() => {
+    return () => {
+      refreshTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
   const runAppControl = useCallback(
     async (
       app: IDpcDeviceApp,
@@ -610,6 +625,7 @@ export const DpcDeviceApps = ({
           `Queued ${action} for ${app.display_name}. Device will apply via Wake.`
         );
         await refetch();
+        scheduleFollowUpRefresh();
       } catch (err) {
         notify.error(
           extractError(err, `Could not ${action} ${app.display_name}.`)
@@ -618,7 +634,7 @@ export const DpcDeviceApps = ({
         setBusyPackage(null);
       }
     },
-    [host.id, refetch]
+    [host.id, refetch, scheduleFollowUpRefresh]
   );
 
   const runPermissionChange = useCallback(
@@ -646,6 +662,7 @@ export const DpcDeviceApps = ({
           }.`
         );
         await refetch();
+        scheduleFollowUpRefresh();
       } catch (err) {
         notify.error(
           extractError(
@@ -657,7 +674,44 @@ export const DpcDeviceApps = ({
         setBusyPermKey(null);
       }
     },
-    [host.id, refetch]
+    [host.id, refetch, scheduleFollowUpRefresh]
+  );
+
+  const runBulkPermissions = useCallback(
+    async (
+      app: IDpcDeviceApp,
+      action: "lock_all_permissions" | "unlock_all_permissions"
+    ) => {
+      setBusyPermKey(action);
+      try {
+        const res = (await sendRequest(
+          "POST",
+          `/v1/fleet/android_dpc/hosts/${host.id}/device-apps/action`,
+          {
+            action,
+            package_name: app.package_name,
+          }
+        )) as { count?: number };
+        const count = res?.count ?? app.requested_permissions?.length ?? 0;
+        notify.success(
+          action === "lock_all_permissions"
+            ? `Queued Admin-only lock for ${count} permissions on ${app.display_name}. Users can no longer edit them in Android Settings.`
+            : `Queued unlock (user-editable) for ${count} permissions on ${app.display_name}.`
+        );
+        await refetch();
+        scheduleFollowUpRefresh();
+      } catch (err) {
+        notify.error(
+          extractError(
+            err,
+            `Could not update all permissions on ${app.display_name}.`
+          )
+        );
+      } finally {
+        setBusyPermKey(null);
+      }
+    },
+    [host.id, refetch, scheduleFollowUpRefresh]
   );
 
   const columns = useMemo<Column<IDpcDeviceApp>[]>(() => {
@@ -816,12 +870,13 @@ export const DpcDeviceApps = ({
           const app = row.original;
           const isProtected =
             app.package_name.toLowerCase() === PROTECTED_DPC_PACKAGE;
-          const options: IDropdownOption[] = [];
+          const options: IDropdownOption[] = [
+            app.hidden === true
+              ? { label: "Unhide app", value: "unhide" }
+              : { label: "Hide app", value: "hide" },
+          ];
           if (!isProtected) {
             options.push(
-              app.hidden === true
-                ? { label: "Unhide app", value: "unhide" }
-                : { label: "Hide app", value: "hide" },
               app.suspended === true
                 ? { label: "Unsuspend app", value: "unsuspend" }
                 : { label: "Suspend app (Stop use)", value: "suspend" },
@@ -953,10 +1008,38 @@ export const DpcDeviceApps = ({
         >
           <div className="dpc-permissions-modal__body">
             <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
-              Package: <strong>{activePermApp.package_name}</strong>. Changes are
-              applied silently via Device Owner and reflected after the device
-              syncs inventory.
+              Package: <strong>{activePermApp.package_name}</strong>. Setting a
+              permission to <strong>Grant</strong> or <strong>Deny</strong>{" "}
+              locks it as admin-only in Android Settings so users cannot change
+              it.
             </InfoBanner>
+
+            {canManageApps && (
+              <div className="dpc-permissions-modal__bulk-bar">
+                <Button
+                  variant="secondary"
+                  size="small"
+                  isLoading={busyPermKey === "lock_all_permissions"}
+                  disabled={busyPermKey !== null}
+                  onClick={() =>
+                    runBulkPermissions(activePermApp, "lock_all_permissions")
+                  }
+                >
+                  Lock all permissions (Admin-only)
+                </Button>
+                <Button
+                  variant="subdued"
+                  size="small"
+                  isLoading={busyPermKey === "unlock_all_permissions"}
+                  disabled={busyPermKey !== null}
+                  onClick={() =>
+                    runBulkPermissions(activePermApp, "unlock_all_permissions")
+                  }
+                >
+                  Unlock all (User-editable)
+                </Button>
+              </div>
+            )}
 
             <div className="dpc-permissions-modal__list">
               {(activePermApp.requested_permissions || []).map((perm) => {

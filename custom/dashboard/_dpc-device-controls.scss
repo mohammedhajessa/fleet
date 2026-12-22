@@ -175,6 +175,13 @@
     gap: $pad-medium;
   }
 
+  &__bulk-bar {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+    flex-wrap: wrap;
+  }
+
   &__list {
     display: flex;
     flex-direction: column;

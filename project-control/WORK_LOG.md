@@ -702,8 +702,14 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - `DpcHostControls` (Host Details → Details tab): Default permission policy selector (`prompt`/`auto_grant`/`auto_deny`), **Lock**, **Reboot** (confirm modal), **Wipe** (typed hostname/`WIPE` danger confirm modal), and live auto-refreshing **Recent DPC commands** status feed.
   - `DpcDeviceApps` (Host Details → Software tab): Searchable, filterable table (`All`, `Hidden`, `Suspended`, `Disabled`, `Fleet-managed`, `With runtime permissions`) of every device app with Hide/Unhide, Suspend/Unsuspend, Disable/Enable, Launch, and a **Manage permissions** modal with per-permission live state and Grant/Deny/Reset buttons.
 - **Verified offline:** `go vet ./...`, all 6 Go test packages (including `device_controls_test.go`), `python3 scripts/check-boundaries.py`, `python3 -m py_compile tests/integration/candidate.py`, and official Fleet v4.96.0 prop & anchor checks (`<VitalsCard` `count=1`).
+- **VM feedback & Step 1 refinement (same branch, PR #4):**
+  - Operator rebuilt on VM and verified `DpcDeviceApps` + `set_app_permission` live on Host #5 (`App permission · acknowledged`).
+  - Allowed **Hide / Unhide** on `com.fleet.dpc` (since v155 `CommandExecutor.setAppHidden` toggles only `MainActivity` with `DONT_KILL_APP`, keeping `HeartbeatService` + `WakeConnection` active), while keeping Suspend/Disable blocked on `com.fleet.dpc`.
+  - Added atomic `lock_all_permissions` / `unlock_all_permissions` (`IssueBulkAppPermissions`) in `device_controls.go` and 1-click **Lock all permissions (Admin-only)** / **Unlock all (User-editable)** buttons in `DpcDeviceControls.tsx` (sets `FLAG_PERMISSION_POLICY_FIXED` across all runtime permissions so users cannot modify them in Android Settings).
+  - Added automatic post-action refresh timers (`+2.5s`, `+5.5s`) in `DpcDeviceApps` so updated states from `POST /inventory` appear automatically.
+  - Re-verified offline: `go vet ./...`, all 6 Go packages (including `TestBuildBulkPermissionPayloads`), and `check-boundaries.py`.
 - **Production touched:** No.
-- **Next exact action:** Pull `feature/p4-05-device-controls` on the test VM, rebuild `fleet-platform:lab`, verify app controls (Hide/Unhide, Suspend/Unsuspend, Disable/Enable, Launch, Permissions) and device actions (Permission Policy, Lock, Reboot) on Host #5, then merge PR #4 into `main`.
+- **Next exact action:** Pull latest `feature/p4-05-device-controls` on the test VM, rebuild `fleet-platform:lab`, verify **Hide/Unhide** on `com.fleet.dpc` and **Lock all permissions (Admin-only)** on Host #5, merge PR #4 into `main`, then begin **P4-05 Slice 2B** (wiring Fleet's native **Controls → OS settings → Configuration profiles** to Custom DPC).
 
 
 

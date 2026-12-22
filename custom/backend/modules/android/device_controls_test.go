@@ -111,8 +111,16 @@ func TestBuildDeviceAppControlSpec(t *testing.T) {
 		})
 	}
 
-	// Protected management package must never be hidden, suspended, or disabled.
-	for _, blocked := range []string{"hide", "unhide", "suspend", "unsuspend", "disable", "enable"} {
+	// Hide/unhide of com.fleet.dpc is allowed (toggles only MainActivity with DONT_KILL_APP).
+	for _, allowed := range []string{"hide", "unhide"} {
+		spec, err := buildDeviceAppControlSpec(allowed, "com.fleet.dpc", "", "")
+		if err != nil || spec.CommandType != "set_app_hidden" {
+			t.Fatalf("expected %s on com.fleet.dpc to succeed as set_app_hidden, got spec=%+v err=%v", allowed, spec, err)
+		}
+	}
+
+	// Protected management package must never be suspended or disabled.
+	for _, blocked := range []string{"suspend", "unsuspend", "disable", "enable"} {
 		if _, err := buildDeviceAppControlSpec(blocked, "com.fleet.dpc", "", ""); !errors.Is(err, ErrProtectedPackage) {
 			t.Fatalf("expected ErrProtectedPackage for %s on com.fleet.dpc, got %v", blocked, err)
 		}
@@ -127,6 +135,64 @@ func TestBuildDeviceAppControlSpec(t *testing.T) {
 	}
 	if _, err := buildDeviceAppControlSpec("set_permission", "com.example.app", "android.permission.CAMERA", "allow_all"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid for bad state, got %v", err)
+	}
+}
+
+func TestBuildBulkPermissionPayloads(t *testing.T) {
+	app := DeviceApp{
+		PackageName: "com.fleet.dpc",
+		RequestedPermissions: []string{
+			"android.permission.CAMERA",
+			"android.permission.POST_NOTIFICATIONS",
+			"android.permission.RECORD_AUDIO",
+		},
+		PermissionStates: map[string]string{
+			"android.permission.POST_NOTIFICATIONS": "granted",
+			"android.permission.CAMERA":             "denied",
+		},
+	}
+
+	locked, err := buildBulkPermissionPayloads(app, "lock_all_permissions")
+	if err != nil || len(locked) != 3 {
+		t.Fatalf("expected 3 locked permission payloads, got len=%d err=%v", len(locked), err)
+	}
+	got := map[string]string{}
+	for _, raw := range locked {
+		var p struct {
+			PackageName string `json:"package_name"`
+			Permission  string `json:"permission"`
+			State       string `json:"state"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			t.Fatalf("invalid json: %v", err)
+		}
+		if p.PackageName != "com.fleet.dpc" {
+			t.Fatalf("unexpected package_name %q", p.PackageName)
+		}
+		got[p.Permission] = p.State
+	}
+	if got["android.permission.POST_NOTIFICATIONS"] != "grant" ||
+		got["android.permission.CAMERA"] != "deny" ||
+		got["android.permission.RECORD_AUDIO"] != "deny" {
+		t.Fatalf("unexpected lock_all_permissions states: %+v", got)
+	}
+
+	unlocked, err := buildBulkPermissionPayloads(app, "unlock_all_permissions")
+	if err != nil || len(unlocked) != 3 {
+		t.Fatalf("expected 3 unlocked permission payloads, got len=%d err=%v", len(unlocked), err)
+	}
+	for _, raw := range unlocked {
+		var p struct {
+			State string `json:"state"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		if p.State != "reset" {
+			t.Fatalf("expected reset state on unlock_all_permissions, got %q", p.State)
+		}
+	}
+
+	if _, err := buildBulkPermissionPayloads(DeviceApp{PackageName: "com.fleet.dpc"}, "lock_all_permissions"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid when app has no permissions, got %v", err)
 	}
 }
 
@@ -168,10 +234,10 @@ func TestDeviceControlsHTTPAuthAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("DeviceAppActionHTTP rejects hiding com.fleet.dpc", func(t *testing.T) {
+	t.Run("DeviceAppActionHTTP rejects suspending com.fleet.dpc", func(t *testing.T) {
 		h := Handler{AuthorizeWrite: allowHost}
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/fleet/android_dpc/hosts/5/device-apps/action",
-			strings.NewReader(`{"action":"hide","package_name":"com.fleet.dpc"}`))
+			strings.NewReader(`{"action":"suspend","package_name":"com.fleet.dpc"}`))
 		req.SetPathValue("host_id", "5")
 		rec := httptest.NewRecorder()
 		h.DeviceAppActionHTTP(rec, req)
