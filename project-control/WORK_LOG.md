@@ -709,7 +709,39 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Added automatic post-action refresh timers (`+2.5s`, `+5.5s`) in `DpcDeviceApps` so updated states from `POST /inventory` appear automatically.
   - Re-verified offline: `go vet ./...`, all 6 Go packages (including `TestBuildBulkPermissionPayloads`), and `check-boundaries.py`.
 - **Production touched:** No.
-- **Next exact action:** Pull latest `feature/p4-05-device-controls` on the test VM, rebuild `fleet-platform:lab`, verify **Hide/Unhide** on `com.fleet.dpc` and **Lock all permissions (Admin-only)** on Host #5, merge PR #4 into `main`, then begin **P4-05 Slice 2B** (wiring Fleet's native **Controls → OS settings → Configuration profiles** to Custom DPC).
+- **Closure:** Operator verified Hide/Unhide (including `com.fleet.dpc`) and Lock-all permissions live on the test VM + Host #5; PR #4 merged into `main` at `1cf5593`.
+
+### 2026-12-22 — D-061 P4-05 Slice 2B: Android DPC Configuration Profiles (without Kiosk mode)
+
+- **Decision & branch:** D-061 on `feature/p4-05-policies` (branched from `main` `1cf5593`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Schema (`custom/database/016_dpc_profiles.sql`, `017_dpc_profile_targets.sql`, `018_dpc_host_profile_states.sql`, `tests/mysql_recovery.py`):**
+  - Added three `fleet_custom` tables with soft-delete support (`active_name` stored unique column, `(profile_id, scope_type, scope_id)` unique target key revived via `ON DUPLICATE KEY UPDATE`, and `dpc_host_profile_states` tracking `profile_generation`, desired/reported/read-back checksums, status `none`/`pending`/`verified`/`failed`/`conflict`, and `verification_json`).
+- **Backend (`custom/backend/modules/policies/`, `modules/android/`, `adapters/fleet/register.go`):**
+  - Created isolated `modules/policies` (`schema.go`, `service.go`, `http.go`, `policies_test.go`) importing only Go stdlib + `contracts`: strict Android DPC v155 schema validation (explicitly omitting `fleetDpcKiosk`), deterministic multi-profile merge & conflict detection, target precedence (`host exclude > host include > team exclude > team include > global include`), automatic Wake-backed `apply_profile` push (including `EmptyPolicySHA256` + `profile: null` clear on removal), heartbeat drift reconciliation with 5-minute error retry cooldown, and `403`-safe operator HTTP handlers.
+  - Added `IssueProfileCommand`, `applied_profile_checksum` / `read_back_profile_checksum` parsing, `policy_verification` parsing, and post-commit `OnHeartbeatPolicy` / `OnProfileResult` callbacks in `modules/android/`; reordered `apkHandler` & `policyHandler` initialization in `adapters/fleet/register.go` before device route registration so Go method values capture all callbacks, and mounted all 10 profile routes.
+- **Native Dashboard UI (`custom/dashboard/DpcProfiles.tsx`, `_dpc-profiles.scss`, `tests/integration/candidate.py`):**
+  - Mounted `DpcProfilesCard` under **Controls → OS settings → Android DPC profiles** (`/controls/os-settings/android-dpc-profiles`) with Verified/Pending/Failed summary strip, profile table, Guided Builder + 5 Quick Templates (including *Lock App Info & Unknown Sources*, no Kiosk) + live JSON editor, Manage Targets modal, and Delete confirmation modal.
+  - Mounted `DpcHostProfileStatus` on **Host Details → Details tab** showing live verification badge, applied profile names, generation/checksum, error banner, and expandable OS read-back `policy_verification` rows.
+- **Verified offline:** `go vet ./...`, all 7 Go test packages (`go test -v -count=1 ./...`), `python3 scripts/check-boundaries.py`, `python3 -m py_compile tests/mysql_recovery.py tests/integration/candidate.py`, and upstream Fleet v4.96.0 anchor checks (`count=1` on `paths.ts` and `OSSettingsNavItems.tsx`).
+- **VM live feedback & base-problem hardening (same branch, PR #5):**
+  - Fixed `018_dpc_host_profile_states.sql` `operation_id` type (`VARBINARY(64)` matching `reservations.operation_id`).
+  - Eliminated the 1-second `/heartbeat` + `/inventory` + `/commands/pending` + `/results` loop (base problem for 600-device scale):
+    - Replaced per-heartbeat `ListProfiles` + immediate re-push with a 1-row PK fast path in `HandleHeartbeatChecksum`, a 10-minute `driftRepairCooldown` + `hasPendingOrRecentProfileCmd` guard in `shouldPushProfile`, proper `read_back_checksum` settlement for `policy_verification_pending`, and empty-checksum (`""`) clearing after profile deletion.
+    - Updated `heartbeatIntervalSeconds` in `modules/android/heartbeat.go` from `5` to `60` (matching Android v155 `WakeTiming.heartbeatMillis()` while Wake delivers commands in <2s).
+    - Added `TestAntiStormProfileReconciliation` (6 regression subtests).
+  - Integrated Android DPC summary counts (`verified`, `verifying`, `pending`, `failed`) directly into Fleet's native top `ProfileStatusAggregate` bar in `OSSettings.tsx` (`candidate.py`) and removed the duplicate 4-card strip inside `DpcProfilesCard`.
+  - Fixed Quick Template name/description replacement and added an explicit warning on `statusBarDisabled` (hides Android Quick Settings / notification dropdown shade).
+  - Re-verified offline: `go vet ./...`, all 7 Go test packages, `check-boundaries.py`, `py_compile`, and all 4 `OSSettings.tsx` anchors (`count=1`).
+- **UI polish & Android DPC v156 (`setUserControlDisabledPackages`, same branch, PR #5):**
+  - Added `GET /api/v1/fleet/android_dpc/profiles/hosts` (`ListHostStates` / `ListHostStatesHTTP`) and `DpcProfileStatusHostsModal` for clicking `Verified / Verifying / Pending / Failed` in Fleet's native top `ProfileStatusAggregate` bar (matching official card spacing/borders).
+  - Mounted `DpcHostProfileStatus` in **Host Details → Controls** tab for Android DPC hosts, fixed modal 2-column checkbox grid + Visual/JSON tabs, and fixed `acknowledged` command messages rendering in muted text instead of red.
+  - Added Android 11+ (API 30+) `DevicePolicyManager.setUserControlDisabledPackages(admin, current + com.fleet.dpc)` to `OwnerUserRestrictions.kt` + updated `OwnerUserRestrictionsTest.kt` and bumped `versionCode = 156` in `android-dpc/app/build.gradle.kts`. *(Note: Gradle test run on this devbox hit transient Maven Central HTTP 429; VM build script runs `OwnerUserRestrictionsTest` + `assembleRelease` using the VM's cached Gradle home before installing v156 on Host #5.)*
+- **Live VM & Host #5 verification (same branch, PR #5):**
+  - Operator ran pinned Gradle `OwnerUserRestrictionsTest` + `assembleRelease` on the VM (`install_sdk.py` pinned SDK + `mirror.init.gradle`) producing signed `artifacts/android/156/fleet-dpc-156-test.apk` and upgraded physical Host #5 in-place to `com.fleet.dpc 1.0.0` (code `156`).
+  - Confirmed live on Host #5 that profiles apply cleanly (`Verifying` / OS read-back), steady-state heartbeat storm is eliminated, and OnePlus OxygenOS's per-app `Mobile data & Wi-Fi` toggle remains editable even with both `DISALLOW_APPS_CONTROL` and `setUserControlDisabledPackages(["com.fleet.dpc"])` active (confirmed OEM Settings firmware limitation outside standard Android Device Owner APIs).
+- **Production touched:** No.
+- **Closure:** Merging PR #5 into `main` per owner authorization. Next: plan P4-05 Slice 3 (Remote File Management) or D-053 50/200/600-device scale verification.
+
 
 
 

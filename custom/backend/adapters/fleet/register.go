@@ -30,6 +30,7 @@ import (
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
 	apkmgmt "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/apkmanagement"
+	"github.com/fleetdm/fleet/v4/server/fleetcustom/modules/policies"
 	"github.com/fleetdm/fleet/v4/server/platform/endpointer"
 	"github.com/fleetdm/fleet/v4/server/service/middleware/auth"
 	kithttp "github.com/go-kit/kit/transport/http"
@@ -125,6 +126,108 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		handler.DisableLegacyEnrollment = os.Getenv("FLEET_DPC_DISABLE_LEGACY_ENROLLMENT") == "true" ||
 			(handler.AuthorizeTrustedEnrollment != nil && os.Getenv("FLEET_DPC_ALLOW_LEGACY_ENROLLMENT") != "true")
 		handler.RequireKeystoreEnrollment = os.Getenv("FLEET_DPC_REQUIRE_KEYSTORE_ENROLLMENT") == "true"
+		appsDir := strings.TrimSpace(os.Getenv("FLEET_DPC_APPS_DIR"))
+		if appsDir == "" {
+			appsDir = filepath.Join(os.TempDir(), "fleet-dpc-apps")
+		}
+		var maxAPKBytes int64
+		if raw := strings.TrimSpace(os.Getenv("FLEET_DPC_MAX_APK_BYTES")); raw != "" {
+			if parsed, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && parsed > 0 {
+				maxAPKBytes = parsed
+			}
+		}
+		authorizeRead := func(r *http.Request) error {
+			v, ok := viewer.FromContext(r.Context())
+			if !ok || v.User == nil {
+				return contracts.ErrDenied
+			}
+			return nil
+		}
+		authorizeGlobalWrite := func(r *http.Request) (uint64, error) {
+			v, ok := viewer.FromContext(r.Context())
+			if !ok || v.User == nil || v.User.GlobalRole == nil {
+				return 0, contracts.ErrDenied
+			}
+			role := *v.User.GlobalRole
+			if role != native.RoleAdmin && role != native.RoleMaintainer {
+				return 0, contracts.ErrDenied
+			}
+			return uint64(v.User.ID), nil
+		}
+		authorizeTeamWrite := func(r *http.Request, teamID uint64) (uint64, error) {
+			v, ok := viewer.FromContext(r.Context())
+			if !ok || v.User == nil {
+				return 0, contracts.ErrDenied
+			}
+			if v.User.GlobalRole != nil {
+				role := *v.User.GlobalRole
+				if role == native.RoleAdmin || role == native.RoleMaintainer {
+					return uint64(v.User.ID), nil
+				}
+			}
+			for _, t := range v.User.Teams {
+				if uint64(t.ID) == teamID && (t.Role == native.RoleAdmin || t.Role == native.RoleMaintainer) {
+					return uint64(v.User.ID), nil
+				}
+			}
+			return 0, contracts.ErrDenied
+		}
+		authorizeHostWrite := func(r *http.Request, id uint64) (contracts.Host, uint64, error) {
+			v, ok := viewer.FromContext(r.Context())
+			if !ok || v.User == nil {
+				return contracts.Host{}, 0, contracts.ErrDenied
+			}
+			h, err := handler.AuthorizeWrite(r, id)
+			if err != nil {
+				return contracts.Host{}, 0, contracts.ErrDenied
+			}
+			return h, uint64(v.User.ID), nil
+		}
+		apkHandler := apkmgmt.Handler{
+			Service: apkmgmt.Service{
+				DB:              customDB,
+				Store:           apkmgmt.FileStore{Dir: appsDir, MaxBytes: maxAPKBytes},
+				ServerURL:       serverURL,
+				IssueAppCommand: handler.Service.IssueAppCommand,
+			},
+			AuthorizeCatalogRead:  authorizeRead,
+			AuthorizeCatalogWrite: authorizeGlobalWrite,
+			AuthorizeTeamWrite:    authorizeTeamWrite,
+			AuthorizeHostRead:     handler.AuthorizeRead,
+			AuthorizeHostWrite:    authorizeHostWrite,
+			AuthenticateDevice:    handler.AuthenticateDeviceGet,
+			LogError: func(ctx context.Context, op string, err error) {
+				if logger != nil {
+					logger.ErrorContext(ctx, "Custom DPC APK handler error", "op", op, "err", err)
+				}
+			},
+		}
+		policyLogErr := func(ctx context.Context, op string, err error) {
+			if logger != nil {
+				logger.ErrorContext(ctx, "Custom DPC profile handler error", "op", op, "err", err)
+			}
+		}
+		policyHandler := policies.Handler{
+			Service: policies.Service{
+				DB:                  customDB,
+				IssueProfileCommand: handler.Service.IssueProfileCommand,
+				LogError:            policyLogErr,
+			},
+			AuthorizeRead:        authorizeRead,
+			AuthorizeGlobalWrite: authorizeGlobalWrite,
+			AuthorizeTeamWrite:   authorizeTeamWrite,
+			AuthorizeHostRead:    handler.AuthorizeRead,
+			AuthorizeHostWrite:   authorizeHostWrite,
+			LogError:             policyLogErr,
+		}
+		if apkHandler.Valid() == nil {
+			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileDevicePolicies
+		}
+		if policyHandler.Valid() == nil {
+			handler.Service.OnHeartbeatPolicy = policyHandler.Service.HandleHeartbeatChecksum
+			handler.Service.OnProfileResult = policyHandler.Service.HandleProfileResult
+		}
+
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
 		hash := sha256.Sum256(apk)
 		settings := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -187,125 +290,25 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		r.Handle(base+"/commands", auth.SetRequestsContextMiddleware(svc,
 			auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.IssueCommandHTTP)))).Methods(http.MethodPost)
 		r.HandleFunc(base+"/apk", handler.APKHTTP).Methods(http.MethodGet)
-		assignment := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.SetPathValue("host_id", mux.Vars(r)["host_id"])
-			handler.AssignmentHTTP(w, r)
-		})
-		r.Handle(base+"/devices/{host_id:[0-9]+}/assignment",
-			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, assignment)),
-		).Methods(http.MethodPut)
-		hostAuthed := func(fn http.HandlerFunc) http.Handler {
-			return auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		withVars := func(next http.HandlerFunc) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) {
 				for k, v := range mux.Vars(r) {
 					r.SetPathValue(k, v)
 				}
-				fn(w, r)
-			})))
+				next(w, r)
+			}
 		}
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps", hostAuthed(handler.ListDeviceAppsHTTP)).Methods(http.MethodGet)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps/action", hostAuthed(handler.DeviceAppActionHTTP)).Methods(http.MethodPost)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-actions", hostAuthed(handler.DeviceActionHTTP)).Methods(http.MethodPost)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/commands", hostAuthed(handler.ListHostCommandsHTTP)).Methods(http.MethodGet)
+		authed := func(next http.HandlerFunc) http.Handler {
+			return auth.SetRequestsContextMiddleware(svc,
+				auth.AuthenticatedUserMiddleware(svc, http.Error, withVars(next)))
+		}
+		r.Handle(base+"/devices/{host_id:[0-9]+}/assignment", authed(handler.AssignmentHTTP)).Methods(http.MethodPut)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps", authed(handler.ListDeviceAppsHTTP)).Methods(http.MethodGet)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps/action", authed(handler.DeviceAppActionHTTP)).Methods(http.MethodPost)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-actions", authed(handler.DeviceActionHTTP)).Methods(http.MethodPost)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/commands", authed(handler.ListHostCommandsHTTP)).Methods(http.MethodGet)
 
-		appsDir := strings.TrimSpace(os.Getenv("FLEET_DPC_APPS_DIR"))
-		if appsDir == "" {
-			appsDir = filepath.Join(os.TempDir(), "fleet-dpc-apps")
-		}
-		var maxAPKBytes int64
-		if raw := strings.TrimSpace(os.Getenv("FLEET_DPC_MAX_APK_BYTES")); raw != "" {
-			if parsed, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && parsed > 0 {
-				maxAPKBytes = parsed
-			}
-		}
-		apkHandler := apkmgmt.Handler{
-			Service: apkmgmt.Service{
-				DB:              customDB,
-				Store:           apkmgmt.FileStore{Dir: appsDir, MaxBytes: maxAPKBytes},
-				ServerURL:       serverURL,
-				IssueAppCommand: handler.Service.IssueAppCommand,
-			},
-			AuthorizeCatalogRead: func(r *http.Request) error {
-				v, ok := viewer.FromContext(r.Context())
-				if !ok || v.User == nil {
-					return contracts.ErrDenied
-				}
-				return nil
-			},
-			AuthorizeCatalogWrite: func(r *http.Request) (uint64, error) {
-				v, ok := viewer.FromContext(r.Context())
-				if !ok || v.User == nil || v.User.GlobalRole == nil {
-					return 0, contracts.ErrDenied
-				}
-				role := *v.User.GlobalRole
-				if role != native.RoleAdmin && role != native.RoleMaintainer {
-					return 0, contracts.ErrDenied
-				}
-				return uint64(v.User.ID), nil
-			},
-			AuthorizeTeamWrite: func(r *http.Request, teamID uint64) (uint64, error) {
-				v, ok := viewer.FromContext(r.Context())
-				if !ok || v.User == nil {
-					return 0, contracts.ErrDenied
-				}
-				if v.User.GlobalRole != nil {
-					role := *v.User.GlobalRole
-					if role == native.RoleAdmin || role == native.RoleMaintainer {
-						return uint64(v.User.ID), nil
-					}
-				}
-				for _, t := range v.User.Teams {
-					if uint64(t.ID) == teamID && (t.Role == native.RoleAdmin || t.Role == native.RoleMaintainer) {
-						return uint64(v.User.ID), nil
-					}
-				}
-				return 0, contracts.ErrDenied
-			},
-			AuthorizeHostRead: func(r *http.Request, id uint64) (contracts.Host, error) {
-				ctx := r.Context()
-				h := contracts.Host{ID: id}
-				err := customDB.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),team_id,generation
-					FROM reservations WHERE host_id=? AND state='active'`, id).Scan(&h.UUID, &h.Team, &h.Generation)
-				if err != nil {
-					return contracts.Host{}, contracts.ErrDenied
-				}
-				host, err := a.boundHost(ctx, h)
-				if err != nil || authorizer.Authorize(ctx, host, native.ActionRead) != nil {
-					return contracts.Host{}, contracts.ErrDenied
-				}
-				return h, nil
-			},
-			AuthorizeHostWrite: func(r *http.Request, id uint64) (contracts.Host, uint64, error) {
-				v, ok := viewer.FromContext(r.Context())
-				if !ok || v.User == nil {
-					return contracts.Host{}, 0, contracts.ErrDenied
-				}
-				h, err := handler.AuthorizeWrite(r, id)
-				if err != nil {
-					return contracts.Host{}, 0, contracts.ErrDenied
-				}
-				return h, uint64(v.User.ID), nil
-			},
-			AuthenticateDevice: handler.AuthenticateDeviceGet,
-			LogError: func(ctx context.Context, op string, err error) {
-				if logger != nil {
-					logger.ErrorContext(ctx, "Custom DPC APK handler error", "op", op, "err", err)
-				}
-			},
-		}
 		if apkHandler.Valid() == nil {
-			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileDevicePolicies
-			withVars := func(next http.HandlerFunc) http.HandlerFunc {
-				return func(w http.ResponseWriter, r *http.Request) {
-					for k, v := range mux.Vars(r) {
-						r.SetPathValue(k, v)
-					}
-					next(w, r)
-				}
-			}
-			authed := func(next http.HandlerFunc) http.Handler {
-				return auth.SetRequestsContextMiddleware(svc,
-					auth.AuthenticatedUserMiddleware(svc, http.Error, withVars(next)))
-			}
 			listDPCHosts := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				ctx := r.Context()
 				v, ok := viewer.FromContext(ctx)
@@ -373,6 +376,19 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 
 			r.HandleFunc(base+"/catalog", apkHandler.DeviceCatalogHTTP).Methods(http.MethodGet)
 			r.HandleFunc(base+"/apps/{app_id:[0-9]+}/apk", withVars(apkHandler.DeviceDownloadAPKHTTP)).Methods(http.MethodGet)
+		}
+		if policyHandler.Valid() == nil {
+			r.Handle(base+"/profiles/summary", authed(policyHandler.SummaryHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/profiles/hosts", authed(policyHandler.ListHostStatesHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/profiles", authed(policyHandler.ListProfilesHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/profiles", authed(policyHandler.CreateProfileHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.GetProfileHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.UpdateProfileHTTP)).Methods(http.MethodPut)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.DeleteProfileHTTP)).Methods(http.MethodDelete)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.UpsertTargetHTTP)).Methods(http.MethodPut)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.DeleteTargetHTTP)).Methods(http.MethodDelete)
+			r.Handle(base+"/profiles/{profile_id:[0-9]+}/resend", authed(policyHandler.ResendProfileHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/profile-status", authed(policyHandler.HostProfileStatusHTTP)).Methods(http.MethodGet)
 		}
 		go a.reconcile(ctx, handler.Service, logger)
 	}

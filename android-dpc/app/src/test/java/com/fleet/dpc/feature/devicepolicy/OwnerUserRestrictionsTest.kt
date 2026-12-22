@@ -11,13 +11,16 @@ class OwnerUserRestrictionsTest {
     private class Platform(
         override val apiLevel: Int = 34,
         override val deviceOwner: Boolean = true,
+        override val packageName: String = "com.fleet.dpc",
     ) : OwnerUserRestrictionPlatform {
         val restrictions = mutableSetOf<String>()
+        val protectedPackages = mutableListOf<String>()
         val writes = mutableListOf<String>()
         var logout = true
         var rejected: String? = null
         var ignoreRestriction: String? = null
         var ignoreLogout = false
+        var ignoreUserControl = false
         override fun hasRestriction(key: String) = key in restrictions
         override fun addRestriction(key: String) {
             writes.add(key)
@@ -33,16 +36,42 @@ class OwnerUserRestrictionsTest {
             writes.add("logout:false")
             if (!ignoreLogout) logout = false
         }
+        override fun userControlDisabledPackages(): List<String> {
+            check(apiLevel >= 30) { "userControlDisabledPackages API unavailable" }
+            return protectedPackages.toList()
+        }
+        override fun setUserControlDisabledPackages(packages: List<String>) {
+            check(apiLevel >= 30) { "userControlDisabledPackages API unavailable" }
+            writes.add("userControlDisabled:${packages.joinToString(",")}")
+            if (!ignoreUserControl) {
+                protectedPackages.clear()
+                protectedPackages.addAll(packages)
+            }
+        }
     }
 
-    @Test fun ownerGetsAllThreeRestrictionsOnAndroid9AndLater() {
-        for (api in listOf(28, 29, 34)) {
+    @Test fun ownerGetsAllRestrictionsOnAndroid9AndUserControlProtectionOnAndroid11AndLater() {
+        for (api in listOf(28, 29, 30, 34)) {
             val platform = Platform(apiLevel = api)
             val result = OwnerUserRestrictions.enforce(platform)
             assertTrue(result.fullyEnforced)
             assertEquals(setOf(UserManager.DISALLOW_ADD_USER, UserManager.DISALLOW_USER_SWITCH), platform.restrictions)
             assertFalse(platform.logout)
-            assertEquals(listOf(UserManager.DISALLOW_ADD_USER, UserManager.DISALLOW_USER_SWITCH, "logout:false"), platform.writes)
+            if (api >= 30) {
+                assertEquals(listOf("com.fleet.dpc"), platform.protectedPackages)
+                assertEquals(
+                    listOf(
+                        UserManager.DISALLOW_ADD_USER,
+                        UserManager.DISALLOW_USER_SWITCH,
+                        "logout:false",
+                        "userControlDisabled:com.fleet.dpc",
+                    ),
+                    platform.writes,
+                )
+            } else {
+                assertTrue(platform.protectedPackages.isEmpty())
+                assertEquals(listOf(UserManager.DISALLOW_ADD_USER, UserManager.DISALLOW_USER_SWITCH, "logout:false"), platform.writes)
+            }
         }
     }
 
@@ -53,6 +82,7 @@ class OwnerUserRestrictionsTest {
         assertFalse(result.fullyEnforced)
         assertTrue(platform.writes.isEmpty())
         assertTrue(platform.restrictions.isEmpty())
+        assertTrue(platform.protectedPackages.isEmpty())
         assertTrue(platform.logout)
     }
 
@@ -67,9 +97,13 @@ class OwnerUserRestrictionsTest {
         }
     }
 
-    @Test fun repeatedEnforcementIsIdempotentAndKeepsUnrelatedRestrictions() {
-        val platform = Platform().apply { restrictions.add("unrelated-existing-policy") }
+    @Test fun repeatedEnforcementIsIdempotentAndKeepsUnrelatedRestrictionsAndProtectedPackages() {
+        val platform = Platform().apply {
+            restrictions.add("unrelated-existing-policy")
+            protectedPackages.add("com.example.existing")
+        }
         assertTrue(OwnerUserRestrictions.enforce(platform).fullyEnforced)
+        assertEquals(listOf("com.example.existing", "com.fleet.dpc"), platform.protectedPackages)
         platform.writes.clear()
         repeat(3) { assertTrue(OwnerUserRestrictions.enforce(platform).fullyEnforced) }
         assertTrue(platform.writes.isEmpty())
@@ -82,8 +116,12 @@ class OwnerUserRestrictionsTest {
         platform.writes.clear()
         platform.restrictions.remove(UserManager.DISALLOW_USER_SWITCH)
         platform.logout = true
+        platform.protectedPackages.clear()
         assertTrue(OwnerUserRestrictions.enforce(platform).fullyEnforced)
-        assertEquals(listOf(UserManager.DISALLOW_USER_SWITCH, "logout:false"), platform.writes)
+        assertEquals(
+            listOf(UserManager.DISALLOW_USER_SWITCH, "logout:false", "userControlDisabled:com.fleet.dpc"),
+            platform.writes,
+        )
     }
 
     @Test fun aDeniedSettingDoesNotPreventTheOtherRestrictionsOrALaterRetry() {
@@ -93,6 +131,7 @@ class OwnerUserRestrictionsTest {
         assertEquals(listOf("${UserManager.DISALLOW_ADD_USER}: SecurityException"), result.errors)
         assertTrue(UserManager.DISALLOW_USER_SWITCH in platform.restrictions)
         assertFalse(platform.logout)
+        assertTrue("com.fleet.dpc" in platform.protectedPackages)
         platform.rejected = null
         assertTrue(OwnerUserRestrictions.enforce(platform).fullyEnforced)
     }
@@ -101,11 +140,13 @@ class OwnerUserRestrictionsTest {
         val platform = Platform().apply {
             ignoreRestriction = UserManager.DISALLOW_USER_SWITCH
             ignoreLogout = true
+            ignoreUserControl = true
         }
         val result = OwnerUserRestrictions.enforce(platform)
         assertFalse(result.fullyEnforced)
         assertTrue(result.errors.any { it.startsWith(UserManager.DISALLOW_USER_SWITCH) })
         assertTrue(result.errors.any { it.startsWith("logout disabled") })
+        assertTrue(result.errors.any { it.startsWith("user control disabled") })
     }
 
     private fun source(feature: String) = listOf(
@@ -137,6 +178,7 @@ class OwnerUserRestrictionsTest {
         assertTrue(implementation.contains("dpm.isDeviceOwnerApp(admin.packageName)"))
         assertTrue(implementation.contains("dpm.addUserRestriction(admin, key)"))
         assertTrue(implementation.contains("dpm.setLogoutEnabled(admin, false)"))
+        assertTrue(implementation.contains("dpm.setUserControlDisabledPackages(admin, packages)"))
         assertFalse(implementation.contains("clearUserRestriction"))
         assertFalse(implementation.contains("removeUser("))
         assertFalse(implementation.contains("switchUser("))

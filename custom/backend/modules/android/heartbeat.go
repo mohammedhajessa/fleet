@@ -14,10 +14,9 @@ import (
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 )
 
-// f71cb963 advertises five seconds. The v152 client separately schedules
-// healthy wake, degraded polling and retry backoff; the wire value is not a
-// measurement of any of those cadences.
-const heartbeatIntervalSeconds = 5
+// Steady-state heartbeat interval aligned with Android v155 WakeTiming (60s)
+// so 600+ enrolled devices stay quiet while Wake delivers instant command hints.
+const heartbeatIntervalSeconds = 60
 
 var inventorySections = [...]string{"hardware_info", "os_info", "app_inventory"}
 
@@ -35,8 +34,10 @@ type heartbeatRequest struct {
 	Apps              json.RawMessage   `json:"app_inventory"`
 	Capabilities      json.RawMessage   `json:"capabilities"`
 	ReportingVersion  int               `json:"inventory_reporting_version"`
-	InventoryBaseline map[string]string `json:"inventory_baseline"`
-	SplitProtocol     int               `json:"split_protocol,omitempty"`
+	InventoryBaseline       map[string]string `json:"inventory_baseline"`
+	SplitProtocol           int               `json:"split_protocol,omitempty"`
+	AppliedProfileChecksum  string            `json:"applied_profile_checksum,omitempty"`
+	ReadBackProfileChecksum string            `json:"read_back_profile_checksum,omitempty"`
 }
 
 type inventoryReporting struct {
@@ -373,6 +374,12 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 		}
 		if err := tx2.Commit(); err != nil {
 			return nil, err
+		}
+	}
+
+	if s.OnHeartbeatPolicy != nil {
+		if s.OnHeartbeatPolicy(ctx, op, host, req.AppliedProfileChecksum, req.ReadBackProfileChecksum) {
+			hasPending = true
 		}
 	}
 
