@@ -508,7 +508,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'          key={value}\n'
         b'          role="button"\n'
         b'          tabIndex={0}\n'
-        b'          style={{ cursor: "pointer", flex: 1 }}\n'
+        b'          style={{ cursor: "pointer", flex: "1 1 0%", minWidth: 0, display: "flex" }}\n'
         b'          onClick={() => onSelectStatus(value)}\n'
         b'          onKeyDown={(e) => {\n'
         b'            if (e.key === "Enter" || e.key === " ") {\n'
