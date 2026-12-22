@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 )
@@ -269,3 +270,97 @@ func TestHandler_InvalidPayloadReturns400(t *testing.T) {
 		t.Fatalf("expected 400 Bad Request, got %d (%s)", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAntiStormProfileReconciliation(t *testing.T) {
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC)
+	desired := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	other := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+	t.Run("policy_verification_pending settled via readBack never re-pushes", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  desired,
+			reportedChecksum: "",
+			readBackChecksum: desired,
+			status:           StatusPending,
+			updatedAt:        now.Add(-30 * time.Minute),
+		}
+		if shouldPushProfile(row, desired, false, true, false, now) {
+			t.Fatal("must not re-push when readBackChecksum matches desiredChecksum")
+		}
+	})
+
+	t.Run("deleted profile with empty device checksum never re-pushes", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  EmptyPolicySHA256,
+			reportedChecksum: "",
+			readBackChecksum: "",
+			status:           StatusNone,
+			updatedAt:        now.Add(-30 * time.Minute),
+		}
+		if shouldPushProfile(row, EmptyPolicySHA256, false, true, false, now) {
+			t.Fatal("must not re-push clear when profile is already deleted and device reports empty")
+		}
+	})
+
+	t.Run("heartbeat drift inside 10-minute cooldown never re-pushes", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  desired,
+			reportedChecksum: "",
+			readBackChecksum: "",
+			status:           StatusPending,
+			updatedAt:        now.Add(-2 * time.Second),
+		}
+		if shouldPushProfile(row, desired, false, true, false, now) {
+			t.Fatal("must not re-push inside driftRepairCooldown on heartbeat")
+		}
+	})
+
+	t.Run("heartbeat drift with recent command never re-pushes", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  desired,
+			reportedChecksum: "",
+			readBackChecksum: "",
+			status:           StatusPending,
+			updatedAt:        now.Add(-20 * time.Minute),
+		}
+		if shouldPushProfile(row, desired, false, true, true, now) {
+			t.Fatal("must not re-push while a pending or recent apply_profile command exists")
+		}
+	})
+
+	t.Run("heartbeat drift after cooldown with no recent command repairs once", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  desired,
+			reportedChecksum: "",
+			readBackChecksum: "",
+			status:           StatusVerified,
+			updatedAt:        now.Add(-15 * time.Minute),
+		}
+		if !shouldPushProfile(row, desired, false, true, false, now) {
+			t.Fatal("expected single drift repair push after cooldown expires")
+		}
+	})
+
+	t.Run("operator mutation changing desired checksum pushes immediately", func(t *testing.T) {
+		row := hostStateRow{
+			exists:           true,
+			desiredChecksum:  desired,
+			reportedChecksum: desired,
+			readBackChecksum: desired,
+			status:           StatusVerified,
+			updatedAt:        now.Add(-1 * time.Second),
+		}
+		if !shouldPushProfile(row, other, false, false, true, now) {
+			t.Fatal("operator profile update must push immediately when desiredChecksum changes")
+		}
+		if !shouldPushProfile(row, EmptyPolicySHA256, false, false, true, now) {
+			t.Fatal("operator profile delete must push clear immediately")
+		}
+	})
+}
+

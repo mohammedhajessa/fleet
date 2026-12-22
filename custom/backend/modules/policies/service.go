@@ -27,7 +27,9 @@ const (
 	StatusFailed   = "failed"
 	StatusConflict = "conflict"
 
-	errorRetryCooldown = 5 * time.Minute
+	// driftRepairCooldown prevents back-to-back apply_profile loops during
+	// heartbeat reconciliation so 600+ devices stay quiet and stable.
+	driftRepairCooldown = 10 * time.Minute
 )
 
 // ProfileTarget binds a profile to all devices (global), a Fleet (team), or a specific host.
@@ -100,6 +102,7 @@ type HostProfileState struct {
 type ProfileSummary struct {
 	TotalHosts int `json:"total_hosts"`
 	Verified   int `json:"verified"`
+	Verifying  int `json:"verifying"`
 	Pending    int `json:"pending"`
 	Failed     int `json:"failed"`
 	Conflict   int `json:"conflict"`
@@ -537,7 +540,7 @@ func (s Service) Summary(ctx context.Context, teamIDFilter uint64) (ProfileSumma
 		return ProfileSummary{}, contracts.ErrDenied
 	}
 	var out ProfileSummary
-	query := `SELECT COALESCE(ps.status, 'none')
+	query := `SELECT COALESCE(ps.status, 'none'), COALESCE(ps.desired_checksum, ''), COALESCE(ps.read_back_checksum, '')
 		FROM reservations r
 		JOIN enrollment e USING(operation_id)
 		LEFT JOIN dpc_host_profile_states ps USING(operation_id)
@@ -553,8 +556,8 @@ func (s Service) Summary(ctx context.Context, teamIDFilter uint64) (ProfileSumma
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var status string
-		if err := rows.Scan(&status); err != nil {
+		var status, desired, readBack string
+		if err := rows.Scan(&status, &desired, &readBack); err != nil {
 			return out, err
 		}
 		out.TotalHosts++
@@ -562,7 +565,11 @@ func (s Service) Summary(ctx context.Context, teamIDFilter uint64) (ProfileSumma
 		case StatusVerified:
 			out.Verified++
 		case StatusPending:
-			out.Pending++
+			if desired != "" && desired != EmptyPolicySHA256 && readBack == desired {
+				out.Verifying++
+			} else {
+				out.Pending++
+			}
 		case StatusFailed:
 			out.Failed++
 		case StatusConflict:
@@ -700,18 +707,99 @@ func (s Service) readHostState(ctx context.Context, op string) (hostStateRow, er
 	return row, nil
 }
 
-func (s Service) hasPendingProfileCmd(ctx context.Context, op string, gen uint64) bool {
+func (s Service) hasPendingOrRecentProfileCmd(ctx context.Context, op string, gen uint64, cooldown time.Duration) bool {
 	var exists bool
+	secs := int64(cooldown.Seconds())
+	if secs <= 0 {
+		secs = int64(driftRepairCooldown.Seconds())
+	}
 	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM device_commands
 		WHERE operation_id=? AND generation=? AND command_type='apply_profile'
-		AND status='pending' AND expires_at>UTC_TIMESTAMP(6))`, op, gen).Scan(&exists)
+		AND ((status='pending' AND expires_at>UTC_TIMESTAMP(6))
+			OR created_at > UTC_TIMESTAMP(6) - INTERVAL ? SECOND))`,
+		op, gen, secs).Scan(&exists)
 	return err == nil && exists
+}
+
+func (s Service) hasAnyEnabledProfiles(ctx context.Context) bool {
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM dpc_profiles WHERE deleted_at IS NULL AND enabled=TRUE)`).Scan(&exists)
+	return err == nil && exists
+}
+
+// profileMatchesDevice reports whether the device's reported or read-back
+// checksum already matches the desired policy state.
+// Android DPC v155 clears applied_profile_checksum and reports ONLY
+// read_back_profile_checksum during policy_verification_pending (e.g. Managed
+// Browser), and reports "" or EmptyPolicySHA256 when cleared.
+func profileMatchesDevice(desired, reported, readBack, status string) bool {
+	if desired == "" || desired == EmptyPolicySHA256 {
+		if status == StatusNone {
+			return reported == "" || reported == EmptyPolicySHA256
+		}
+		return reported == EmptyPolicySHA256 || (reported == "" && readBack == "")
+	}
+	if reported == desired {
+		return readBack == "" || readBack == desired
+	}
+	// policy_verification_pending stores readBack == desired and applied == "".
+	if readBack == desired {
+		return true
+	}
+	return false
+}
+
+// shouldPushProfile decides whether ReconcileHost should issue a new
+// apply_profile command. Operator mutations (fromHeartbeat == false) push
+// immediately when desired_checksum changes or forceResend is true.
+// Passive heartbeats (fromHeartbeat == true) enforce driftRepairCooldown and
+// recent-command suppression so 600+ devices can never enter a re-push storm.
+func shouldPushProfile(
+	existing hostStateRow,
+	desiredChecksum string,
+	forceResend bool,
+	fromHeartbeat bool,
+	hasPendingOrRecentCmd bool,
+	now time.Time,
+) bool {
+	if !existing.exists {
+		return desiredChecksum != EmptyPolicySHA256
+	}
+	if existing.desiredChecksum != desiredChecksum {
+		return true
+	}
+	if existing.status == StatusConflict {
+		return true
+	}
+	if forceResend {
+		return desiredChecksum != EmptyPolicySHA256 ||
+			(existing.reportedChecksum != "" && existing.reportedChecksum != EmptyPolicySHA256)
+	}
+	if profileMatchesDevice(desiredChecksum, existing.reportedChecksum, existing.readBackChecksum, existing.status) {
+		return false
+	}
+	if hasPendingOrRecentCmd {
+		return false
+	}
+	if fromHeartbeat {
+		if !existing.updatedAt.IsZero() && now.Sub(existing.updatedAt) < driftRepairCooldown {
+			return false
+		}
+	} else if existing.status == StatusFailed && !existing.updatedAt.IsZero() && now.Sub(existing.updatedAt) < driftRepairCooldown {
+		return false
+	}
+	return true
 }
 
 // ReconcileHost computes the desired merged policy for one host and pushes apply_profile if needed.
 // Returns true if a new apply_profile command was queued.
 func (s Service) ReconcileHost(ctx context.Context, op string, host contracts.Host, forceResend bool) bool {
+	return s.reconcileHost(ctx, op, host, forceResend, false)
+}
+
+func (s Service) reconcileHost(ctx context.Context, op string, host contracts.Host, forceResend, fromHeartbeat bool) bool {
 	if s.DB == nil || s.IssueProfileCommand == nil || op == "" || host.ID == 0 {
 		return false
 	}
@@ -761,41 +849,11 @@ func (s Service) ReconcileHost(ctx context.Context, op string, host contracts.Ho
 		return false
 	}
 
-	// Determine if an apply_profile command should be issued.
-	needPush := false
-	switch {
-	case !existing.exists:
-		needPush = desiredChecksum != EmptyPolicySHA256
-	case existing.desiredChecksum != desiredChecksum:
-		needPush = true
-	case existing.status == StatusConflict:
-		needPush = true
-	case forceResend:
-		needPush = desiredChecksum != EmptyPolicySHA256 ||
-			(existing.reportedChecksum != "" && existing.reportedChecksum != EmptyPolicySHA256)
-	case desiredChecksum == EmptyPolicySHA256:
-		// If device still reports a non-empty checksum, push clear unless pending or in error cooldown.
-		if existing.reportedChecksum != "" && existing.reportedChecksum != EmptyPolicySHA256 {
-			if existing.status != StatusPending &&
-				!(existing.status == StatusFailed && time.Since(existing.updatedAt) < errorRetryCooldown) &&
-				!s.hasPendingProfileCmd(ctx, op, host.Generation) {
-				needPush = true
-			}
-		}
-	default:
-		// Non-empty desired profile: check drift against reported/read-back checksum.
-		matchesDevice := existing.reportedChecksum == desiredChecksum &&
-			(existing.readBackChecksum == "" || existing.readBackChecksum == desiredChecksum)
-		if !matchesDevice {
-			if existing.status == StatusFailed && time.Since(existing.updatedAt) < errorRetryCooldown {
-				needPush = false
-			} else if !s.hasPendingProfileCmd(ctx, op, host.Generation) {
-				needPush = true
-			}
-		}
+	hasRecent := false
+	if existing.exists && existing.desiredChecksum == desiredChecksum && existing.status != StatusConflict && !forceResend {
+		hasRecent = s.hasPendingOrRecentProfileCmd(ctx, op, host.Generation, driftRepairCooldown)
 	}
-
-	if !needPush {
+	if !shouldPushProfile(existing, desiredChecksum, forceResend, fromHeartbeat, hasRecent, time.Now().UTC()) {
 		return false
 	}
 
@@ -840,9 +898,10 @@ func (s Service) ReconcileHost(ctx context.Context, op string, host contracts.Ho
 	return true
 }
 
-// HandleHeartbeatChecksum updates device-reported checksums on heartbeat and triggers
-// drift reconciliation if the device diverges from its desired profile checksum.
-// Returns true if a new apply_profile command was queued.
+// HandleHeartbeatChecksum uses a 1-row primary-key fast path for 600+ devices:
+// it updates reported/read-back checksums (including clearing stale checksums
+// when the device reports "") and only runs drift repair outside the 10-minute
+// cooldown window. Returns true only when a brand-new apply_profile was queued.
 func (s Service) HandleHeartbeatChecksum(ctx context.Context, op string, host contracts.Host, appliedChecksum, readBackChecksum string) bool {
 	if s.DB == nil || op == "" || host.ID == 0 {
 		return false
@@ -856,29 +915,63 @@ func (s Service) HandleHeartbeatChecksum(ctx context.Context, op string, host co
 		return false
 	}
 
-	if existing.exists && (applied != "" || readBack != "") {
-		nextStatus := existing.status
-		nextErr := existing.lastError
-		if existing.status != StatusConflict && applied != "" && applied == existing.desiredChecksum {
-			if existing.desiredChecksum == EmptyPolicySHA256 {
+	if !existing.exists {
+		// Fast path for newly enrolled or unmanaged hosts: skip ListProfiles when
+		// no enabled profiles exist at all.
+		if !s.hasAnyEnabledProfiles(ctx) {
+			return false
+		}
+		return s.reconcileHost(ctx, op, host, false, true)
+	}
+
+	nextStatus := existing.status
+	nextErr := existing.lastError
+	if existing.status != StatusConflict {
+		if existing.desiredChecksum == EmptyPolicySHA256 {
+			if applied == EmptyPolicySHA256 || (applied == "" && readBack == "" && existing.status == StatusNone) {
 				nextStatus = StatusNone
 				nextErr = ""
-			} else if readBack == existing.desiredChecksum || (readBack == "" && existing.status == StatusVerified) {
+			}
+		} else if applied != "" && applied == existing.desiredChecksum {
+			if readBack == "" || readBack == existing.desiredChecksum {
 				nextStatus = StatusVerified
 				nextErr = ""
 			}
 		}
-		if applied != existing.reportedChecksum || readBack != existing.readBackChecksum || nextStatus != existing.status {
-			if _, err := s.DB.ExecContext(ctx, `UPDATE dpc_host_profile_states
-				SET reported_checksum=?,read_back_checksum=?,status=?,last_error=?,updated_at=UTC_TIMESTAMP(6)
-				WHERE operation_id=?`,
-				applied, readBack, nextStatus, nextErr, op); err != nil {
-				s.logErr(ctx, "heartbeat_update_state", err)
-			}
-		}
 	}
 
-	return s.ReconcileHost(ctx, op, host, false)
+	// Always persist changed checksums (including clearing to "" after reset/clear)
+	// without bumping updated_at when only settling an already-matched state.
+	if applied != existing.reportedChecksum || readBack != existing.readBackChecksum || nextStatus != existing.status {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE dpc_host_profile_states
+			SET reported_checksum=?,read_back_checksum=?,status=?,last_error=?,updated_at=UTC_TIMESTAMP(6)
+			WHERE operation_id=?`,
+			applied, readBack, nextStatus, nextErr, op); err != nil {
+			s.logErr(ctx, "heartbeat_update_state", err)
+		}
+		existing.reportedChecksum = applied
+		existing.readBackChecksum = readBack
+		existing.status = nextStatus
+		existing.lastError = nextErr
+	}
+
+	// Fast path: if the device already matches desired_checksum (verified,
+	// settled read-back, or cleanly cleared), return immediately without
+	// querying dpc_profiles or dpc_profile_targets.
+	if existing.status == StatusConflict ||
+		profileMatchesDevice(existing.desiredChecksum, existing.reportedChecksum, existing.readBackChecksum, existing.status) {
+		return false
+	}
+
+	// Anti-storm guard: never run drift reconciliation inside the cooldown window.
+	if !existing.updatedAt.IsZero() && time.Since(existing.updatedAt) < driftRepairCooldown {
+		return false
+	}
+	if s.hasPendingOrRecentProfileCmd(ctx, op, host.Generation, driftRepairCooldown) {
+		return false
+	}
+
+	return s.reconcileHost(ctx, op, host, false, true)
 }
 
 // HandleProfileResult persists the device's apply_profile command outcome and OS read-back
@@ -912,9 +1005,15 @@ func (s Service) HandleProfileResult(ctx context.Context, op string, host contra
 	switch {
 	case status == "acknowledged" && errorCode == "policy_verification_pending":
 		nextStatus = StatusPending
+		// Android DPC stores read_back_config_checksum = checksum and clears
+		// applied_config_checksum when verification is pending (e.g. Chrome).
+		// Record readBackChecksum so heartbeat recognizes it as settled.
 		if verifiedChecksum != "" {
-			nextReported = verifiedChecksum
+			nextReadBack = verifiedChecksum
+		} else {
+			nextReadBack = existing.desiredChecksum
 		}
+		nextReported = ""
 		nextErr = truncateText(errorMessage, 1024)
 	case status == "acknowledged":
 		if existing.desiredChecksum == EmptyPolicySHA256 {

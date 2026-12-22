@@ -14,10 +14,9 @@ import (
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 )
 
-// f71cb963 advertises five seconds. The v152 client separately schedules
-// healthy wake, degraded polling and retry backoff; the wire value is not a
-// measurement of any of those cadences.
-const heartbeatIntervalSeconds = 5
+// Steady-state heartbeat interval aligned with Android v155 WakeTiming (60s)
+// so 600+ enrolled devices stay quiet while Wake delivers instant command hints.
+const heartbeatIntervalSeconds = 60
 
 var inventorySections = [...]string{"hardware_info", "os_info", "app_inventory"}
 

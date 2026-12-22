@@ -25,6 +25,7 @@ import TooltipTruncatedText from "components/TooltipTruncatedText";
 import { AppContext } from "context/app";
 import { isDpcHost } from "fleetcustom/DpcMonitoring";
 import { IHost } from "interfaces/host";
+import { ProfileStatusSummaryResponse } from "services/entities/mdm";
 import { IOSSettingsCommonProps } from "pages/ManageControlsPage/OSSettings/OSSettingsNavItems";
 import sendRequest from "services";
 
@@ -56,11 +57,42 @@ export interface IDpcProfile {
 interface IDpcProfileSummary {
   total_hosts: number;
   verified: number;
+  verifying?: number;
   pending: number;
   failed: number;
   conflict: number;
   none: number;
 }
+
+export const useDpcProfilesSummary = (
+  teamIdForApi: number | undefined,
+  enabled: boolean
+) => {
+  const teamFilter = teamIdForApi && teamIdForApi > 0 ? teamIdForApi : 0;
+  return useQuery<ProfileStatusSummaryResponse>(
+    ["fleet-dpc-profiles-summary", teamFilter],
+    async () => {
+      const resp = (await sendRequest(
+        "GET",
+        teamFilter > 0
+          ? `/v1/fleet/android_dpc/profiles/summary?team_id=${teamFilter}`
+          : "/v1/fleet/android_dpc/profiles/summary"
+      )) as { summary?: IDpcProfileSummary };
+      const s = resp?.summary;
+      return {
+        verified: s?.verified ?? 0,
+        verifying: s?.verifying ?? 0,
+        pending: s?.pending ?? 0,
+        failed: (s?.failed ?? 0) + (s?.conflict ?? 0),
+      };
+    },
+    {
+      enabled: enabled && teamIdForApi !== undefined,
+      refetchOnWindowFocus: false,
+      retry: false,
+    }
+  );
+};
 
 interface IDpcHostSummary {
   id: number;
@@ -268,8 +300,8 @@ const BOOL_TOGGLES: IBoolToggleDef[] = [
   },
   {
     key: "statusBarDisabled",
-    label: "Disable status bar",
-    hint: "Disables notifications and quick settings pull-down.",
+    label: "Disable status bar (hides Quick Settings dropdown)",
+    hint: "Warning: disables pulling down the top notification shade and Quick Settings panel on the device.",
   },
   {
     key: "autoTimeRequired",
@@ -362,6 +394,8 @@ const describeProfileSettings = (obj: Record<string, unknown>): string[] => {
         return "Lockscreen features";
       case "maximumTimeToLock":
         return "Auto-lock timeout";
+      case "statusBarDisabled":
+        return "Status bar disabled";
       default:
         return k;
     }
@@ -408,21 +442,6 @@ export const DpcProfilesCard = ({
     { retry: false }
   );
 
-  const {
-    data: summaryData,
-    refetch: refetchSummary,
-  } = useQuery<{ summary: IDpcProfileSummary }>(
-    ["fleet-dpc-profiles-summary", teamFilter],
-    () =>
-      sendRequest(
-        "GET",
-        teamFilter > 0
-          ? `/v1/fleet/android_dpc/profiles/summary?team_id=${teamFilter}`
-          : "/v1/fleet/android_dpc/profiles/summary"
-      ),
-    { retry: false, refetchInterval: 15000 }
-  );
-
   const { data: dpcHostsData } = useQuery<{ hosts: IDpcHostSummary[] }>(
     ["fleet-dpc-hosts"],
     () => sendRequest("GET", "/v1/fleet/android_dpc/hosts"),
@@ -430,7 +449,6 @@ export const DpcProfilesCard = ({
   );
 
   const profiles = profilesData?.profiles || [];
-  const summary = summaryData?.summary;
   const dpcHosts = dpcHostsData?.hosts || [];
   const realTeams = useMemo(
     () => (availableTeams || []).filter((t) => t.id > 0),
@@ -442,6 +460,7 @@ export const DpcProfilesCard = ({
   const [editingProfile, setEditingProfile] = useState<IDpcProfile | null>(null);
   const [formName, setFormName] = useState("");
   const [formDesc, setFormDesc] = useState("");
+  const [lastTemplateId, setLastTemplateId] = useState<string | null>(null);
   const [formEnabled, setFormEnabled] = useState(true);
   const [formJsonText, setFormJsonText] = useState(
     JSON.stringify(PROFILE_TEMPLATES[0].payload, null, 2)
@@ -479,7 +498,7 @@ export const DpcProfilesCard = ({
   );
 
   const refreshAll = async () => {
-    await Promise.all([refetchProfiles(), refetchSummary()]);
+    await refetchProfiles();
     if (onMutation) onMutation();
   };
 
@@ -496,8 +515,9 @@ export const DpcProfilesCard = ({
 
   const openCreateModal = () => {
     setEditingProfile(null);
-    setFormName("");
-    setFormDesc("");
+    setFormName(PROFILE_TEMPLATES[0].name);
+    setFormDesc(PROFILE_TEMPLATES[0].description);
+    setLastTemplateId(PROFILE_TEMPLATES[0].id);
     setFormEnabled(true);
     setFormJsonText(JSON.stringify(PROFILE_TEMPLATES[0].payload, null, 2));
     if (teamFilter > 0) {
@@ -515,6 +535,7 @@ export const DpcProfilesCard = ({
     setEditingProfile(p);
     setFormName(p.name);
     setFormDesc(p.description || "");
+    setLastTemplateId(null);
     setFormEnabled(p.enabled);
     setFormJsonText(JSON.stringify(p.profile_json || {}, null, 2));
     setFormError(null);
@@ -522,12 +543,14 @@ export const DpcProfilesCard = ({
   };
 
   const applyTemplate = (tpl: IProfileTemplate) => {
-    if (!editingProfile && !formName.trim()) {
+    const prevTpl = PROFILE_TEMPLATES.find((x) => x.id === lastTemplateId);
+    if (!editingProfile && (!formName.trim() || formName === prevTpl?.name)) {
       setFormName(tpl.name);
     }
-    if (!editingProfile && !formDesc.trim()) {
+    if (!editingProfile && (!formDesc.trim() || formDesc === prevTpl?.description)) {
       setFormDesc(tpl.description);
     }
+    setLastTemplateId(tpl.id);
     setFormJsonText(JSON.stringify(tpl.payload, null, 2));
     setFormError(null);
   };
@@ -939,39 +962,8 @@ export const DpcProfilesCard = ({
 
       <PageDescription
         variant="right-panel"
-        content="Enforce Android Device Owner restrictions, App Info lock, unknown-source blocking, app permissions, managed browser, and passcode policies with real OS read-back verification."
+        content="Enforce Android Device Owner restrictions, App Info lock, unknown-source blocking, app permissions, managed browser, and passcode policies with OS read-back verification."
       />
-
-      {summary && (
-        <div className="dpc-profiles__summary">
-          <div className="dpc-profiles__stat">
-            <StatusIndicator value="Verified" customIndicatorType="success" />
-            <span className="dpc-profiles__stat-value">{summary.verified}</span>
-            <span className="dpc-profiles__stat-label">OS read-back matched</span>
-          </div>
-          <div className="dpc-profiles__stat">
-            <StatusIndicator value="Pending" customIndicatorType="warning" />
-            <span className="dpc-profiles__stat-value">{summary.pending}</span>
-            <span className="dpc-profiles__stat-label">Awaiting device sync</span>
-          </div>
-          <div className="dpc-profiles__stat">
-            <StatusIndicator value="Failed" customIndicatorType="error" />
-            <span className="dpc-profiles__stat-value">
-              {summary.failed + summary.conflict}
-            </span>
-            <span className="dpc-profiles__stat-label">
-              {summary.conflict > 0
-                ? `${summary.failed} failed, ${summary.conflict} conflict`
-                : "Apply or read-back error"}
-            </span>
-          </div>
-          <div className="dpc-profiles__stat">
-            <StatusIndicator value="DPC hosts" customIndicatorType="indeterminate" />
-            <span className="dpc-profiles__stat-value">{summary.total_hosts}</span>
-            <span className="dpc-profiles__stat-label">Active Android DPC devices</span>
-          </div>
-        </div>
-      )}
 
       {Boolean(profilesError) && (
         <InfoBanner color="red">
@@ -991,8 +983,9 @@ export const DpcProfilesCard = ({
           renderCount={() => <TableCount name="profiles" count={profiles.length} />}
           emptyComponent={() => (
             <EmptyState
-              header="No Android DPC profiles yet"
-              info="Create a configuration profile to enforce device restrictions, App Info lock, unknown-source blocking, or passcode rules on Android DPC hosts."
+              variant="header-list"
+              header="No Android DPC profiles"
+              info="Add a configuration profile to enforce device restrictions, App Info lock, unknown-source blocking, or passcode rules on Android DPC hosts."
               primaryButton={
                 canWriteProfiles ? (
                   <Button onClick={openCreateModal}>Add profile</Button>

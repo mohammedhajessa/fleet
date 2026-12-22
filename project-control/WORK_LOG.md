@@ -723,8 +723,17 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Mounted `DpcProfilesCard` under **Controls → OS settings → Android DPC profiles** (`/controls/os-settings/android-dpc-profiles`) with Verified/Pending/Failed summary strip, profile table, Guided Builder + 5 Quick Templates (including *Lock App Info & Unknown Sources*, no Kiosk) + live JSON editor, Manage Targets modal, and Delete confirmation modal.
   - Mounted `DpcHostProfileStatus` on **Host Details → Details tab** showing live verification badge, applied profile names, generation/checksum, error banner, and expandable OS read-back `policy_verification` rows.
 - **Verified offline:** `go vet ./...`, all 7 Go test packages (`go test -v -count=1 ./...`), `python3 scripts/check-boundaries.py`, `python3 -m py_compile tests/mysql_recovery.py tests/integration/candidate.py`, and upstream Fleet v4.96.0 anchor checks (`count=1` on `paths.ts` and `OSSettingsNavItems.tsx`).
+- **VM live feedback & base-problem hardening (same branch, PR #5):**
+  - Fixed `018_dpc_host_profile_states.sql` `operation_id` type (`VARBINARY(64)` matching `reservations.operation_id`).
+  - Eliminated the 1-second `/heartbeat` + `/inventory` + `/commands/pending` + `/results` loop (base problem for 600-device scale):
+    - Replaced per-heartbeat `ListProfiles` + immediate re-push with a 1-row PK fast path in `HandleHeartbeatChecksum`, a 10-minute `driftRepairCooldown` + `hasPendingOrRecentProfileCmd` guard in `shouldPushProfile`, proper `read_back_checksum` settlement for `policy_verification_pending`, and empty-checksum (`""`) clearing after profile deletion.
+    - Updated `heartbeatIntervalSeconds` in `modules/android/heartbeat.go` from `5` to `60` (matching Android v155 `WakeTiming.heartbeatMillis()` while Wake delivers commands in <2s).
+    - Added `TestAntiStormProfileReconciliation` (6 regression subtests).
+  - Integrated Android DPC summary counts (`verified`, `verifying`, `pending`, `failed`) directly into Fleet's native top `ProfileStatusAggregate` bar in `OSSettings.tsx` (`candidate.py`) and removed the duplicate 4-card strip inside `DpcProfilesCard`.
+  - Fixed Quick Template name/description replacement and added an explicit warning on `statusBarDisabled` (hides Android Quick Settings / notification dropdown shade).
+  - Re-verified offline: `go vet ./...`, all 7 Go test packages, `check-boundaries.py`, `py_compile`, and all 4 `OSSettings.tsx` anchors (`count=1`).
 - **Production touched:** No.
-- **Next exact action:** Test `feature/p4-05-policies` live on the VM + Host #5 (specifically applying *Lock App Info & Unknown Sources* to verify OS read-back and OnePlus `Mobile data & Wi-Fi` lockdown behavior), then merge PR #5.
+- **Next exact action:** Rebuild `fleet-platform:lab` on the VM from updated `feature/p4-05-policies`, confirm quiet steady-state traffic (~1 heartbeat/60s, 0 storms even on delete), inspect Host #5's `dpc_host_profile_states` / `policy_verification`, and confirm native top summary cards before merging PR #5.
 
 
 

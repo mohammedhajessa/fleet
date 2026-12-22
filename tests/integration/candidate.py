@@ -464,6 +464,46 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    },\n',
     ))
 
+    os_settings_page = source / "frontend/pages/ManageControlsPage/OSSettings/OSSettings.tsx"
+    text = replace_once(
+        os_settings_page.read_bytes(),
+        b'import mdmAPI from "services/entities/mdm";\n',
+        b'import { useDpcProfilesSummary } from "fleetcustom/DpcProfiles";\n'
+        b'import mdmAPI from "services/entities/mdm";\n',
+    )
+    text = replace_once(
+        text,
+        b'  const { section, platform: urlPlatformParam } = params;\n',
+        b'  const { section, platform: urlPlatformParam } = params;\n'
+        b'  const isAndroidDpcSection = section === "android-dpc-profiles";\n'
+        b'  const {\n'
+        b'    data: dpcSummaryData,\n'
+        b'    refetch: refetchDpcSummary,\n'
+        b'    isError: isErrorDpcSummary,\n'
+        b'    isLoading: isLoadingDpcSummary,\n'
+        b'  } = useDpcProfilesSummary(teamIdForApi, isAndroidDpcSection);\n',
+    )
+    text = replace_once(
+        text,
+        b'      <ProfileStatusAggregate\n'
+        b'        isLoading={isLoadingAggregateProfileStatus}\n'
+        b'        isError={isErrorAggregateProfileStatus}\n'
+        b'        teamId={teamIdForApi}\n'
+        b'        aggregateProfileStatusData={aggregateProfileStatusData}\n'
+        b'      />\n',
+        b'      <ProfileStatusAggregate\n'
+        b'        isLoading={isAndroidDpcSection ? isLoadingDpcSummary : isLoadingAggregateProfileStatus}\n'
+        b'        isError={isAndroidDpcSection ? isErrorDpcSummary : isErrorAggregateProfileStatus}\n'
+        b'        teamId={teamIdForApi}\n'
+        b'        aggregateProfileStatusData={isAndroidDpcSection ? dpcSummaryData : aggregateProfileStatusData}\n'
+        b'      />\n',
+    )
+    os_settings_page.write_bytes(replace_once(
+        text,
+        b'            onMutation={refetchAggregateProfileStatus}\n',
+        b'            onMutation={isAndroidDpcSection ? () => { void refetchDpcSummary(); } : refetchAggregateProfileStatus}\n',
+    ))
+
     router = source / "frontend/router/index.tsx"
     text = replace_once(
         router.read_bytes(),
