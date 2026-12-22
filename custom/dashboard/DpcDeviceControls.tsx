@@ -885,7 +885,13 @@ export const DpcDeviceApps = ({
                 : { label: "Disable app", value: "disable" }
             );
           }
-          options.push({ label: "Launch app", value: "launch" });
+          if (
+            app.hidden !== true &&
+            app.suspended !== true &&
+            app.enabled !== false
+          ) {
+            options.push({ label: "Launch app", value: "launch" });
+          }
           if ((app.requested_permissions?.length || 0) > 0) {
             options.push({
               label: "Manage permissions…",
