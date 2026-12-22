@@ -23,6 +23,7 @@ type Handler struct {
 	// Trusted Fleet callbacks validate enroll secret, team, required IdP session
 	// and APK publication, and authorize host writes through the Fleet session.
 	BootstrapTeam  func(*http.Request, string) (uint64, error)
+	AuthorizeRead  func(*http.Request, uint64) (contracts.Host, error)
 	AuthorizeWrite func(*http.Request, uint64) (contracts.Host, error)
 	APK            []byte
 	// Online relocation needs configuration-write authority and a pinned

@@ -1,0 +1,236 @@
+.dpc-host-controls {
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    margin-bottom: $pad-large;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: $pad-large;
+    margin-bottom: $pad-large;
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-small;
+    padding: $pad-medium;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+  }
+
+  &__panel-title {
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+    margin: 0;
+  }
+
+  &__panel-hint {
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+    margin: 0;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+    flex-wrap: wrap;
+    margin-top: $pad-xsmall;
+  }
+
+  &__policy-select {
+    flex: 1 1 200px;
+    min-width: 180px;
+  }
+
+  &__commands {
+    border-top: 1px solid $ui-fleet-black-10;
+    padding-top: $pad-medium;
+  }
+
+  &__commands-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-small;
+    margin-bottom: $pad-small;
+  }
+
+  &__commands-list {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-xsmall;
+  }
+
+  &__command-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    padding: $pad-xsmall $pad-small;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    font-size: $x-small;
+  }
+
+  &__command-main {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+    flex-wrap: wrap;
+  }
+
+  &__command-meta {
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__command-error {
+    font-size: $xx-small;
+    color: $core-vibrant-red;
+  }
+}
+
+.dpc-device-apps {
+  margin-top: $pad-xlarge;
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    margin-bottom: $pad-medium;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    margin-bottom: $pad-medium;
+  }
+
+  &__search {
+    flex: 1 1 260px;
+    max-width: 380px;
+  }
+
+  &__filter {
+    width: 210px;
+  }
+
+  &__states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $pad-xsmall;
+    align-items: center;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: $border-radius;
+    font-size: $xx-small;
+    border: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    color: $core-fleet-black;
+    white-space: nowrap;
+
+    &--visible {
+      border-color: $core-fleet-green;
+    }
+
+    &--danger {
+      border-color: $core-vibrant-red;
+      color: $core-vibrant-red;
+    }
+
+    &--muted {
+      color: $ui-fleet-black-75;
+    }
+  }
+
+  &__perm-cell {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+    flex-wrap: wrap;
+  }
+}
+
+.dpc-permissions-modal {
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-medium;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-small;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    flex-wrap: wrap;
+    padding: $pad-small $pad-medium;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+  }
+
+  &__perm-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__perm-short {
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+  }
+
+  &__perm-full {
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+    word-break: break-all;
+  }
+
+  &__perm-actions {
+    display: flex;
+    align-items: center;
+    gap: $pad-xsmall;
+    flex-wrap: wrap;
+  }
+}
+
+.dpc-confirm-modal {
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-medium;
+  }
+
+  &__text {
+    font-size: $x-small;
+    color: $core-fleet-black;
+    margin: 0;
+  }
+}

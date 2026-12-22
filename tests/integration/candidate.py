@@ -402,12 +402,14 @@ def install_dpc_monitoring_dashboard(source, dashboard):
 def install_dpc_apps_dashboard(source, dashboard):
     shutil.copyfile(dashboard / "DpcApps.tsx", source / "frontend/fleetcustom/DpcApps.tsx")
     shutil.copyfile(dashboard / "_dpc-apps.scss", source / "frontend/fleetcustom/_dpc-apps.scss")
+    shutil.copyfile(dashboard / "DpcDeviceControls.tsx", source / "frontend/fleetcustom/DpcDeviceControls.tsx")
+    shutil.copyfile(dashboard / "_dpc-device-controls.scss", source / "frontend/fleetcustom/_dpc-device-controls.scss")
 
     index_scss = source / "frontend/index.scss"
     index_scss.write_bytes(replace_once(
         index_scss.read_bytes(),
         b'@import "pages/**/**/*.scss";\n',
-        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n',
+        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n',
     ))
 
     paths = source / "frontend/router/paths.ts"
@@ -484,13 +486,26 @@ def install_dpc_apps_dashboard(source, dashboard):
     text = replace_once(
         details.read_bytes(),
         b'import HostSummaryCard from "../cards/HostSummary";',
-        b'import { DpcHostApps } from "fleetcustom/DpcApps";\nimport HostSummaryCard from "../cards/HostSummary";',
+        b'import { DpcHostApps } from "fleetcustom/DpcApps";\n'
+        b'import { DpcDeviceApps, DpcHostControls } from "fleetcustom/DpcDeviceControls";\n'
+        b'import HostSummaryCard from "../cards/HostSummary";',
     )
-    details.write_bytes(replace_once(
+    text = replace_once(
         text,
         b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
         b'        <DpcHostApps host={host} canManageApps={isAdminOrMaintainer} />\n'
+        b'        <DpcDeviceApps host={host} canManageApps={isAdminOrMaintainer} />\n'
         b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
+    )
+    details.write_bytes(replace_once(
+        text,
+        b'                <VitalsCard\n',
+        b'                <DpcHostControls\n'
+        b'                  host={host}\n'
+        b'                  canManage={isAdminOrMaintainer}\n'
+        b'                  className={fullWidthCardClass}\n'
+        b'                />\n'
+        b'                <VitalsCard\n',
     ))
 
 
