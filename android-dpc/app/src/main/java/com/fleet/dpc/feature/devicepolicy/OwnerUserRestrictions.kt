@@ -64,6 +64,17 @@ internal object OwnerUserRestrictions {
             unsupported.add("DISALLOW_USER_SWITCH")
             unsupported.add("setLogoutEnabled(false)")
         }
+        if (platform.apiLevel >= Build.VERSION_CODES.R) {
+            attempt("user control disabled") {
+                val current = platform.userControlDisabledPackages()
+                if (platform.packageName !in current) {
+                    platform.setUserControlDisabledPackages(current + platform.packageName)
+                }
+                check(platform.packageName in platform.userControlDisabledPackages()) {
+                    "Android did not retain user-control protection for ${platform.packageName}"
+                }
+            }
+        }
         return OwnerUserRestrictionResult(applicable = true, unsupported = unsupported, errors = errors)
     }
 }
@@ -79,10 +90,13 @@ internal data class OwnerUserRestrictionResult(
 internal interface OwnerUserRestrictionPlatform {
     val apiLevel: Int
     val deviceOwner: Boolean
+    val packageName: String
     fun hasRestriction(key: String): Boolean
     fun addRestriction(key: String)
     fun logoutEnabled(): Boolean
     fun disableLogout()
+    fun userControlDisabledPackages(): List<String>
+    fun setUserControlDisabledPackages(packages: List<String>)
 }
 
 private class AndroidOwnerUserRestrictionPlatform(context: Context) : OwnerUserRestrictionPlatform {
@@ -90,10 +104,16 @@ private class AndroidOwnerUserRestrictionPlatform(context: Context) : OwnerUserR
     private val admin = adminComponent(context)
     override val apiLevel: Int get() = Build.VERSION.SDK_INT
     override val deviceOwner: Boolean get() = dpm.isDeviceOwnerApp(admin.packageName)
+    override val packageName: String = context.packageName
     override fun hasRestriction(key: String): Boolean = dpm.getUserRestrictions(admin).getBoolean(key)
     override fun addRestriction(key: String) = dpm.addUserRestriction(admin, key)
     @TargetApi(Build.VERSION_CODES.P)
     override fun logoutEnabled(): Boolean = dpm.isLogoutEnabled
     @TargetApi(Build.VERSION_CODES.P)
     override fun disableLogout() = dpm.setLogoutEnabled(admin, false)
+    @TargetApi(Build.VERSION_CODES.R)
+    override fun userControlDisabledPackages(): List<String> = dpm.getUserControlDisabledPackages(admin)
+    @TargetApi(Build.VERSION_CODES.R)
+    override fun setUserControlDisabledPackages(packages: List<String>) =
+        dpm.setUserControlDisabledPackages(admin, packages)
 }

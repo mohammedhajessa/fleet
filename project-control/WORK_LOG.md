@@ -732,8 +732,12 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Integrated Android DPC summary counts (`verified`, `verifying`, `pending`, `failed`) directly into Fleet's native top `ProfileStatusAggregate` bar in `OSSettings.tsx` (`candidate.py`) and removed the duplicate 4-card strip inside `DpcProfilesCard`.
   - Fixed Quick Template name/description replacement and added an explicit warning on `statusBarDisabled` (hides Android Quick Settings / notification dropdown shade).
   - Re-verified offline: `go vet ./...`, all 7 Go test packages, `check-boundaries.py`, `py_compile`, and all 4 `OSSettings.tsx` anchors (`count=1`).
+- **UI polish & Android DPC v156 (`setUserControlDisabledPackages`, same branch, PR #5):**
+  - Added `GET /api/v1/fleet/android_dpc/profiles/hosts` (`ListHostStates` / `ListHostStatesHTTP`) and `DpcProfileStatusHostsModal` for clicking `Verified / Verifying / Pending / Failed` in Fleet's native top `ProfileStatusAggregate` bar (matching official card spacing/borders).
+  - Mounted `DpcHostProfileStatus` in **Host Details → Controls** tab for Android DPC hosts, fixed modal 2-column checkbox grid + Visual/JSON tabs, and fixed `acknowledged` command messages rendering in muted text instead of red.
+  - Added Android 11+ (API 30+) `DevicePolicyManager.setUserControlDisabledPackages(admin, current + com.fleet.dpc)` to `OwnerUserRestrictions.kt` + updated `OwnerUserRestrictionsTest.kt` and bumped `versionCode = 156` in `android-dpc/app/build.gradle.kts`. *(Note: Gradle test run on this devbox hit transient Maven Central HTTP 429; VM build script runs `OwnerUserRestrictionsTest` + `assembleRelease` using the VM's cached Gradle home before installing v156 on Host #5.)*
 - **Production touched:** No.
-- **Next exact action:** Rebuild `fleet-platform:lab` on the VM from updated `feature/p4-05-policies`, confirm quiet steady-state traffic (~1 heartbeat/60s, 0 storms even on delete), inspect Host #5's `dpc_host_profile_states` / `policy_verification`, and confirm native top summary cards before merging PR #5.
+- **Next exact action:** Pull `feature/p4-05-policies` on the VM, run `OwnerUserRestrictionsTest` + build signed `fleet-dpc-156-test.apk`, upgrade Host #5 in-place, verify `Mobile data & Wi-Fi` / App info behavior, and merge PR #5.
 
 
 
