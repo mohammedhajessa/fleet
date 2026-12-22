@@ -736,8 +736,11 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Added `GET /api/v1/fleet/android_dpc/profiles/hosts` (`ListHostStates` / `ListHostStatesHTTP`) and `DpcProfileStatusHostsModal` for clicking `Verified / Verifying / Pending / Failed` in Fleet's native top `ProfileStatusAggregate` bar (matching official card spacing/borders).
   - Mounted `DpcHostProfileStatus` in **Host Details → Controls** tab for Android DPC hosts, fixed modal 2-column checkbox grid + Visual/JSON tabs, and fixed `acknowledged` command messages rendering in muted text instead of red.
   - Added Android 11+ (API 30+) `DevicePolicyManager.setUserControlDisabledPackages(admin, current + com.fleet.dpc)` to `OwnerUserRestrictions.kt` + updated `OwnerUserRestrictionsTest.kt` and bumped `versionCode = 156` in `android-dpc/app/build.gradle.kts`. *(Note: Gradle test run on this devbox hit transient Maven Central HTTP 429; VM build script runs `OwnerUserRestrictionsTest` + `assembleRelease` using the VM's cached Gradle home before installing v156 on Host #5.)*
+- **Live VM & Host #5 verification (same branch, PR #5):**
+  - Operator ran pinned Gradle `OwnerUserRestrictionsTest` + `assembleRelease` on the VM (`install_sdk.py` pinned SDK + `mirror.init.gradle`) producing signed `artifacts/android/156/fleet-dpc-156-test.apk` and upgraded physical Host #5 in-place to `com.fleet.dpc 1.0.0` (code `156`).
+  - Confirmed live on Host #5 that profiles apply cleanly (`Verifying` / OS read-back), steady-state heartbeat storm is eliminated, and OnePlus OxygenOS's per-app `Mobile data & Wi-Fi` toggle remains editable even with both `DISALLOW_APPS_CONTROL` and `setUserControlDisabledPackages(["com.fleet.dpc"])` active (confirmed OEM Settings firmware limitation outside standard Android Device Owner APIs).
 - **Production touched:** No.
-- **Next exact action:** Pull `feature/p4-05-policies` on the VM, run `OwnerUserRestrictionsTest` + build signed `fleet-dpc-156-test.apk`, upgrade Host #5 in-place, verify `Mobile data & Wi-Fi` / App info behavior, and merge PR #5.
+- **Closure:** Merging PR #5 into `main` per owner authorization. Next: plan P4-05 Slice 3 (Remote File Management) or D-053 50/200/600-device scale verification.
 
 
 
