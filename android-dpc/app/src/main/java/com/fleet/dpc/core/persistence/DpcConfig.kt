@@ -127,6 +127,15 @@ object DpcConfig {
         if (contains(KEY_REQUEST_SIGNING_BINDING) || contains(KEY_KEY_RECOVERY_IN_PROGRESS)) null else getString(KEY_SECRET, null)
     }
 
+    /** Stable per-enrollment identity independent of legacy secrets or routine key rotations. */
+    @Synchronized
+    internal fun enrollmentIdentity(context: Context): String? = prefs(context).run {
+        if (!getBoolean(KEY_ENROLLED, false)) return@run null
+        val server = getString(KEY_SERVER_URL, null)?.trimEnd('/') ?: return@run null
+        val id = getString(KEY_SIGNED_HOST_UUID, null) ?: getString(KEY_DEVICE_ID, null) ?: return@run null
+        "$server|$id"
+    }
+
     fun managementMode(context: Context): String? = prefs(context).getString(KEY_MANAGEMENT_MODE, null)
 
     @Synchronized
@@ -345,6 +354,30 @@ object DpcConfig {
             .putString(KEY_SECRET, secret)
             .putBoolean(KEY_ENROLLED, true)
             .apply()
+    }
+
+    /** Persists a Keystore-bound RFC 9421 enrollment and removes any legacy secret. */
+    @Synchronized
+    internal fun storeSignedCredentials(
+        context: Context,
+        serverUrl: String,
+        managementMode: String,
+        deviceIdentifier: String,
+        hostUuid: String,
+        signingBinding: String,
+    ) {
+        check(!hasPendingTrustedEnrollment(context)) { "Trusted enrollment is pending" }
+        val saved = prefs(context).edit()
+            .putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
+            .putString(KEY_MANAGEMENT_MODE, managementMode)
+            .putString(KEY_DEVICE_ID, deviceIdentifier)
+            .putString(KEY_SIGNED_HOST_UUID, hostUuid)
+            .putString(KEY_REQUEST_SIGNING_BINDING, signingBinding)
+            .putBoolean(KEY_ENROLLED, true)
+            .remove(KEY_SECRET)
+            .remove(KEY_GATEWAY_URL)
+            .commit()
+        check(saved) { "Could not persist signed enrollment credentials" }
     }
 
     fun storeHeartbeatInterval(context: Context, seconds: Int) {

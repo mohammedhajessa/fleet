@@ -133,11 +133,8 @@ object CommandExecutor {
     private var appQueue: AppOperationQueue? = null
 
     private fun enrollmentIdentity(context: Context): String? {
-        if (!DpcConfig.isEnrolled(context)) return null
-        val server = DpcConfig.serverUrl(context) ?: return null
-        val device = DpcConfig.deviceIdentifier(context) ?: return null
-        val secret = DpcConfig.secret(context) ?: return null
-        return AppOperationQueue.hash(JSONArray().put(server).put(device).put(secret).toString())
+        val stable = DpcConfig.enrollmentIdentity(context) ?: return null
+        return AppOperationQueue.hash(stable)
     }
 
     @Synchronized private fun appQueue(context: Context): AppOperationQueue? {
@@ -793,8 +790,10 @@ object CommandExecutor {
         AppInstaller.requireInstallationAllowed(context)
 
         val deviceId = DpcConfig.deviceIdentifier(context)
-        val secret = DpcConfig.secret(context)
-        if (deviceId == null || secret == null) error("device not enrolled")
+        val signingBinding = DpcConfig.requestSigningBinding(context)
+        val secret = if (signingBinding == null) DpcConfig.secret(context) else null
+        if (deviceId == null || (signingBinding == null && secret == null)) error("device not enrolled")
+        val signer = signingBinding?.let { com.fleet.dpc.core.network.AndroidDeviceRequestKey.load(it) }
 
         // The package this catalog entry previously resolved to: the install
         // the DPC most recently tracked, or the catalog package name itself.
@@ -841,7 +840,7 @@ object CommandExecutor {
             if (!reusable) {
                 if (apkFile.exists()) check(apkFile.delete()) { "Could not clear obsolete APK staging file" }
                 DpcApi.download(apkUrl, deviceId, secret, apkFile, onProgress, expectedSha256,
-                    keepGoing = { enrollmentIdentity(context) == identity })
+                    keepGoing = { enrollmentIdentity(context) == identity }, signer = signer)
             }
             val installedPackageName = AppInstaller.archivePackageName(context, apkFile)
                 ?: throw AppOperationFailure("APK package name could not be read; upload an Android-installable base APK")

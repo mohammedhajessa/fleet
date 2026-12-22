@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private lateinit var trustedEnrollmentButton: Button
     private lateinit var keyRecoveryButton: Button
     private lateinit var keyRotationButton: Button
+    private lateinit var resetButton: Button
     private lateinit var statusText: TextView
     private lateinit var setupSection: View
     private lateinit var successSection: View
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
         trustedEnrollmentButton = findViewById(R.id.btnTrustedEnrollment)
         keyRecoveryButton = findViewById(R.id.btnKeyRecovery)
         keyRotationButton = findViewById(R.id.btnKeyRotation)
+        resetButton = findViewById(R.id.btnReset)
         statusText = findViewById(R.id.status)
         setupSection = findViewById(R.id.setupSection)
         successSection = findViewById(R.id.successSection)
@@ -137,7 +139,7 @@ class MainActivity : Activity() {
         trustedEnrollmentButton.setOnClickListener { openTrustedEnrollment() }
         keyRecoveryButton.setOnClickListener { openTrustedEnrollment(recovery = true) }
         keyRotationButton.setOnClickListener { rotateReportingKey() }
-        findViewById<Button>(R.id.btnReset).setOnClickListener { confirmResetEnrollment() }
+        resetButton.setOnClickListener { confirmResetEnrollment() }
         refreshButton.setOnClickListener { loadCatalog() }
         searchEdit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -303,6 +305,8 @@ class MainActivity : Activity() {
         catalogSection.visibility = if (managed) View.VISIBLE else View.GONE
         keyRecoveryButton.visibility = if (managed) View.VISIBLE else View.GONE
         keyRotationButton.visibility = if (managed && DpcConfig.requestSigningBinding(this) != null) View.VISIBLE else View.GONE
+        resetButton.visibility =
+            if (managed || stored || DpcConfig.hasPendingTrustedEnrollment(this)) View.VISIBLE else View.GONE
 
         if (managed) {
             setupSection.visibility = View.GONE
@@ -460,7 +464,12 @@ class MainActivity : Activity() {
         // fixes.
         val failure = DpcConfig.lastHeartbeatFailure(this)
         return if (failure != null) {
-            base + "\n\n" + getString(R.string.management_last_attempt_failed, failure)
+            val detail = base + "\n\n" + getString(R.string.management_last_attempt_failed, failure)
+            if (failure.contains("HTTP 401") && !failure.contains("clock", ignoreCase = true)) {
+                detail + "\n\n" + getString(R.string.management_rejected_reset_hint)
+            } else {
+                detail
+            }
         } else {
             base
         }
@@ -528,9 +537,10 @@ class MainActivity : Activity() {
         val server = DpcConfig.serverUrl(this)
         val deviceId = DpcConfig.deviceIdentifier(this)
         val wasEnrolled = DpcConfig.isEnrolled(this)
-        DpcConfig.clear(this)
+        DpcConfig.clearEnrollment(this)
         lastKnownServerUrl = server
         HeartbeatScheduler.dispose(this)
+        CommandExecutor.stopFileChannel()
         Log.w(
             TAG,
             "local enrollment reset by the administrator (wasEnrolled=$wasEnrolled, " +
@@ -551,7 +561,9 @@ class MainActivity : Activity() {
      * host -- which is exactly the moment it is needed.
      */
     private fun prefillServerUrl() {
-        val known = lastKnownServerUrl?.takeIf { it.isNotBlank() } ?: return
+        val known = lastKnownServerUrl?.takeIf { it.isNotBlank() }
+            ?: DpcConfig.serverUrl(this)?.takeIf { it.isNotBlank() }
+            ?: return
         if (serverEdit.text.isNullOrBlank()) {
             serverEdit.setText(known)
             serverEdit.setSelection(known.length)
@@ -762,7 +774,8 @@ class MainActivity : Activity() {
         if (!isManaged() || catalogRequestInFlight) return
         val server = DpcConfig.serverUrl(this) ?: return
         val deviceIdentifier = DpcConfig.deviceIdentifier(this) ?: return
-        val secret = DpcConfig.secret(this) ?: return
+        val signingBinding = DpcConfig.requestSigningBinding(this)
+        val secret = if (signingBinding == null) DpcConfig.secret(this) ?: return else null
 
         catalogRequestInFlight = true
         catalogLoading.visibility = View.VISIBLE
@@ -772,12 +785,18 @@ class MainActivity : Activity() {
 
         Thread {
             try {
-                val apps = DpcApi.getAuthenticated(
-                    server,
-                    "/api/v1/fleet/android_dpc/catalog",
-                    deviceIdentifier,
-                    secret,
-                ).optJSONArray("apps") ?: JSONArray()
+                val catalogResp = if (signingBinding != null) {
+                    val signer = com.fleet.dpc.core.network.AndroidDeviceRequestKey.load(signingBinding)
+                    DpcApi.heartbeatHttp.get(server, com.fleet.dpc.core.network.HeartbeatHttp.CATALOG, signer)
+                } else {
+                    DpcApi.getAuthenticated(
+                        server,
+                        "/api/v1/fleet/android_dpc/catalog",
+                        deviceIdentifier,
+                        checkNotNull(secret),
+                    )
+                }
+                val apps = catalogResp.optJSONArray("apps") ?: JSONArray()
                 // Remove any stale installed copies of catalog apps that were
                 // left behind when a previous update changed application IDs
                 // (best effort; must not fail the catalog load).

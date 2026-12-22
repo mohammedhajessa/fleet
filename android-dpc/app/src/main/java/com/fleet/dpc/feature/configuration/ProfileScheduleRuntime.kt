@@ -19,9 +19,8 @@ internal object ProfileScheduleRuntime {
     private var cachedRaw: String? = null
     private var cachedPlan: ProfileSchedulePlan? = null
     private fun identity(context: Context): String? {
-        if (!DpcConfig.isEnrolled(context)) return null
-        return ProfileSchedulePlan.hash(JSONArray().put(DpcConfig.serverUrl(context))
-            .put(DpcConfig.deviceIdentifier(context)).put(DpcConfig.secret(context)).toString())
+        val stable = DpcConfig.enrollmentIdentity(context) ?: return null
+        return ProfileSchedulePlan.hash(stable)
     }
     private fun boot(context: Context): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private fun load(context: Context, identity: String): ProfileSchedulePlan? {

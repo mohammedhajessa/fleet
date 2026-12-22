@@ -242,6 +242,28 @@ class EnrollmentClearTest {
         assertNull("clear is the full reset; clearEnrollment is the un-enrollment path", prefs.getString(DpcConfig.KEY_SERVER_URL, null))
     }
 
+    @Test
+    fun resetButtonLivesOutsideSetupSectionAndUsesClearEnrollment() {
+        val layout = listOf(
+            java.io.File("src/main/res/layout/activity_main.xml"),
+            java.io.File("app/src/main/res/layout/activity_main.xml"),
+        ).first { it.isFile }.readText()
+        val resetPos = layout.indexOf("android:id=\"@+id/btnReset\"")
+        val setupPos = layout.indexOf("android:id=\"@+id/setupSection\"")
+        assertTrue("btnReset must exist in layout", resetPos > 0)
+        assertTrue("btnReset must be outside setupSection so hiding setupSection when managed never traps a deleted device", resetPos < setupPos)
+
+        val main = listOf(
+            java.io.File("src/main/java/com/fleet/dpc/feature/main/MainActivity.kt"),
+            java.io.File("app/src/main/java/com/fleet/dpc/feature/main/MainActivity.kt"),
+        ).first { it.isFile }.readText()
+        val resetFn = main.substringAfter("private fun resetEnrollment() {").substringBefore("private fun prefillServerUrl()")
+        assertTrue("resetEnrollment must preserve server URL via clearEnrollment", resetFn.contains("DpcConfig.clearEnrollment(this)"))
+        assertTrue("resetEnrollment must dispose heartbeat scheduler", resetFn.contains("HeartbeatScheduler.dispose(this)"))
+        assertTrue("resetEnrollment must stop file channel", resetFn.contains("CommandExecutor.stopFileChannel()"))
+        assertTrue("refreshUi must show resetButton when managed", main.contains("resetButton.visibility ="))
+    }
+
     /** Map-backed SharedPreferences, so this runs on the JVM with no Android runtime. */
     internal class FakePrefs : SharedPreferences {
         private val store = mutableMapOf<String, Any?>()

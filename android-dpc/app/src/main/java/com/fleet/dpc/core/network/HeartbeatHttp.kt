@@ -32,14 +32,50 @@ internal class HeartbeatHttp(internal val client: OkHttpClient = OkHttpClient.Bu
             require(!body.has("device_identifier") && !body.has("secret")) { "Legacy credentials in signed report" }
             signer.sign(builder, url, bytes)
         }
-        return client.newCall(builder.build()).execute().use { response ->
+        return executeJson(builder.build(), signed = signer != null)
+    }
+
+    /** Sends an RFC 9421 self-signed POST /enroll proving possession of the Keystore key. */
+    fun postSignedEnroll(server: String, body: JSONObject, signer: DeviceRequestSigner): JSONObject {
+        require(!body.has("secret")) { "Legacy secret in signed enrollment" }
+        val url = (server.trimEnd('/') + ENROLL).toHttpUrl()
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        val builder = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .post(bytes.toRequestBody(DeviceRequestSigner.CONTENT_TYPE.toMediaType()))
+        signer.sign(builder, url, bytes)
+        return executeJson(builder.build(), signed = true)
+    }
+
+    fun get(server: String, path: String, signer: DeviceRequestSigner): JSONObject {
+        require(path in signedGetPaths) { "Not a signed GET endpoint" }
+        val url = (server.trimEnd('/') + path).toHttpUrl()
+        val builder = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .get()
+        signer.signGet(builder, url)
+        return executeJson(builder.build(), signed = true)
+    }
+
+    private fun executeJson(request: Request, signed: Boolean): JSONObject {
+        return client.newCall(request).execute().use { response ->
             val payload = response.body
             // Preserve the status without echoing server/proxy response fields.
             if (!response.isSuccessful) {
-                val reason = runCatching {
-                    val error = JSONObject(readBounded(payload))
-                    safeFleetValidationError(error, response.code)
-                }.getOrNull()
+                val parsed = runCatching { JSONObject(readBounded(payload)) }.getOrNull()
+                val structuredCode = if (response.code == 401) parsed?.optString("code").orEmpty() else ""
+                val structuredHint = when (structuredCode) {
+                    "clock_skew" -> "Device clock out of sync with Fleet (HTTP 401)"
+                    "host_revoked" -> "Device was removed from Fleet — tap Reset enrollment (HTTP 401)"
+                    else -> null
+                }
+                val clockHint = if (structuredHint == null && signed && response.code == 401) {
+                    response.headers.getDate("Date")?.let { serverDate ->
+                        val skewSeconds = kotlin.math.abs(System.currentTimeMillis() - serverDate.time) / 1000
+                        if (skewSeconds > 30) "Device clock out of sync with Fleet (HTTP 401)" else null
+                    }
+                } else null
+                val reason = structuredHint ?: clockHint ?: parsed?.let { safeFleetValidationError(it, response.code) }
                 throw HttpError(response.code, reason ?: "Fleet replied HTTP ${response.code}")
             }
             val text = readBounded(payload)
@@ -57,6 +93,9 @@ internal class HeartbeatHttp(internal val client: OkHttpClient = OkHttpClient.Bu
     }
 
     companion object {
+        const val ENROLL = "/api/v1/fleet/android_dpc/enroll"
+        const val INVENTORY = "/api/v1/fleet/android_dpc/inventory"
+        const val COMMANDS_PENDING = "/api/v1/fleet/android_dpc/commands/pending"
         const val TRUSTED_COMPLETE = "/api/v1/fleet/android_dpc/trusted_enrollment/complete"
         const val TRUSTED_CONFIRM = "/api/v1/fleet/android_dpc/trusted_enrollment/confirm"
         const val RECOVERY_COMPLETE = "/api/v1/fleet/android_dpc/key_recovery/complete"
@@ -65,10 +104,12 @@ internal class HeartbeatHttp(internal val client: OkHttpClient = OkHttpClient.Bu
         const val ROTATION_COMPLETE = "/api/v1/fleet/android_dpc/key_rotation/complete"
         const val VERIFY_BINDING = "/api/v1/fleet/android_dpc/binding/verify"
         const val WAKE_REGISTER = "/remote/ws/wake/register"
+        const val CATALOG = "/api/v1/fleet/android_dpc/catalog"
         private val signedKeyPaths = setOf(
-            TRUSTED_COMPLETE, TRUSTED_CONFIRM, RECOVERY_COMPLETE, RECOVERY_CONFIRM,
+            INVENTORY, TRUSTED_COMPLETE, TRUSTED_CONFIRM, RECOVERY_COMPLETE, RECOVERY_CONFIRM,
             ROTATION_PREPARE, ROTATION_COMPLETE, VERIFY_BINDING, WAKE_REGISTER,
         )
+        private val signedGetPaths = setOf(CATALOG, COMMANDS_PENDING)
         private const val MAX_REPLY_BYTES = 1024L * 1024
         fun handles(path: String): Boolean = path == "/api/v1/fleet/android_dpc/heartbeat" ||
             path == "/api/v1/fleet/android_dpc/results"

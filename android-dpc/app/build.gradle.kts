@@ -329,8 +329,11 @@ android {
         // 145/1.0.116: durable app-operation worker and bounded-memory large APK transfers; heartbeat stays responsive.
         // Whole-profile schedules use server-resolved UTC timelines and a monotonic anchor.
 
-        // P4-04: signer-compatible lab upgrade from experimental v152.
-        versionCode = 153
+        // P4-04 / D-057: Keystore RFC 9421 GET unification, rotation-safe identity,
+        // and visible managed Reset enrollment escape hatch (upgrade over v153).
+        // 155/1.0.0: Keystore-by-default RFC 9421 HTTPS enrollment (zero static secret),
+        // split /heartbeat + /inventory + GET /commands/pending, and structured 401 diagnostics.
+        versionCode = 155
         versionName = "1.0.0"
     }
 

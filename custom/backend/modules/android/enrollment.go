@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,14 +32,17 @@ type Request struct {
 	Device     string `json:"device_identifier"`
 	Assignment string `json:"assignment_to"`
 	Mode       string `json:"management_mode"`
+	PublicKey  string `json:"public_key,omitempty"`
 	Inventory
 }
 
 type Response struct {
-	Device string `json:"device_identifier"`
-	Secret string `json:"secret"`
-	Server string `json:"server_url"`
-	Mode   string `json:"management_mode"`
+	Device   string `json:"device_identifier"`
+	Secret   string `json:"secret,omitempty"`
+	HostUUID string `json:"host_uuid,omitempty"`
+	KeyID    string `json:"key_id,omitempty"`
+	Server   string `json:"server_url"`
+	Mode     string `json:"management_mode"`
 }
 
 type Service struct {
@@ -103,7 +107,7 @@ func (s Service) Enroll(ctx context.Context, r Request) (*Response, error) {
 	r.Assignment = value
 	token := digest(r.Token)
 	op := fmt.Sprintf("%x", digest(string(token)+r.Device))
-	expected, err := s.reserve(ctx, op, token, r)
+	expected, err := s.reserve(ctx, op, token, r, "")
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +137,54 @@ func (s Service) Enroll(ctx context.Context, r Request) (*Response, error) {
 	return &Response{Device: r.Device, Secret: secret, Server: server, Mode: r.Mode}, nil
 }
 
-func (s Service) reserve(ctx context.Context, op string, token []byte, r Request) (contracts.Host, error) {
+// EnrollWithKey completes standard enrollment by binding an Android Keystore P-256
+// public key proven via RFC 9421 signature, leaving secret_digest NULL so no
+// reusable reporting secret is ever issued or transmitted.
+func (s Service) EnrollWithKey(ctx context.Context, r Request, der []byte, proof requestProof) (*Response, error) {
+	value, err := assignment(r.Assignment)
+	if err != nil || !validMode(r.Mode) || r.Token == "" || strings.TrimSpace(r.Device) == "" || len(r.Device) > 255 ||
+		len(der) == 0 || len(proof.keyID) != 32 {
+		return nil, ErrInvalid
+	}
+	if s.DB == nil || s.Ensure == nil || s.Verify == nil {
+		return nil, contracts.ErrDenied
+	}
+	server, err := s.serverURL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.Assignment = value
+	keyIDHex := hex.EncodeToString(proof.keyID)
+	token := digest(r.Token)
+	op := fmt.Sprintf("%x", digest(string(token)+r.Device))
+	expected, err := s.reserve(ctx, op, token, r, keyIDHex)
+	if err != nil {
+		return nil, err
+	}
+	h, err := s.Ensure(ctx, op, expected, r.Inventory)
+	if err != nil {
+		if errors.Is(err, contracts.ErrDenied) || errors.Is(err, ErrDeleted) {
+			return nil, s.quarantine(ctx, op)
+		}
+		return nil, err
+	}
+	if h.ID == 0 || (expected.ID != 0 && h.ID != expected.ID) ||
+		h.UUID != expected.UUID || h.Team != expected.Team || h.Generation != expected.Generation {
+		return nil, s.quarantine(ctx, op)
+	}
+	if err = s.Verify(ctx, h); err != nil {
+		if errors.Is(err, contracts.ErrDenied) || errors.Is(err, ErrDeleted) {
+			return nil, s.quarantine(ctx, op)
+		}
+		return nil, err
+	}
+	if err = s.activateWithKey(ctx, op, token, h, der, proof); err != nil {
+		return nil, err
+	}
+	return &Response{Device: r.Device, HostUUID: h.UUID, KeyID: keyIDHex, Server: server, Mode: r.Mode}, nil
+}
+
+func (s Service) reserve(ctx context.Context, op string, token []byte, r Request, keyIDHex string) (contracts.Host, error) {
 	var h contracts.Host
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -150,7 +201,7 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	if err != nil {
 		return h, err
 	}
-	fp := enrollmentFingerprint(r)
+	fp := enrollmentFingerprint(r, keyIDHex)
 	var matches bool
 	err = tx.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),generation,COALESCE(host_id,0),
 		state='reserved' AND fingerprint=? AND team_id=? FROM reservations WHERE operation_id=? FOR UPDATE`,
@@ -167,7 +218,7 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	if !available {
 		return h, contracts.ErrDenied
 	}
-	h, err = insertEnrollmentReservation(ctx, tx, op, token, h.Team, r)
+	h, err = insertEnrollmentReservationWithFingerprint(ctx, tx, op, token, h.Team, r, fp)
 	if err != nil {
 		return h, err
 	}
@@ -177,13 +228,21 @@ func (s Service) reserve(ctx context.Context, op string, token []byte, r Request
 	return h, tx.Commit()
 }
 
-func enrollmentFingerprint(r Request) []byte {
+func enrollmentFingerprint(r Request, keyIDHex string) []byte {
 	// Inventory may change during a retry; it is not identity evidence.
-	binding, _ := json.Marshal([]string{r.Device, r.Mode, r.Assignment})
+	parts := []string{r.Device, r.Mode, r.Assignment}
+	if keyIDHex != "" {
+		parts = append(parts, keyIDHex)
+	}
+	binding, _ := json.Marshal(parts)
 	return digest(string(binding))
 }
 
 func insertEnrollmentReservation(ctx context.Context, tx *sql.Tx, op string, token []byte, team uint64, r Request) (contracts.Host, error) {
+	return insertEnrollmentReservationWithFingerprint(ctx, tx, op, token, team, r, enrollmentFingerprint(r, ""))
+}
+
+func insertEnrollmentReservationWithFingerprint(ctx context.Context, tx *sql.Tx, op string, token []byte, team uint64, r Request, fp []byte) (contracts.Host, error) {
 	h := contracts.Host{Team: team, Generation: 1}
 	inventory, err := json.Marshal(r.Inventory)
 	if err != nil {
@@ -195,7 +254,7 @@ func insertEnrollmentReservation(ctx context.Context, tx *sql.Tx, op string, tok
 	id[8] = id[8]&0x3f | 0x80
 	h.UUID = fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 	if _, err = tx.ExecContext(ctx, `INSERT INTO reservations(operation_id,fingerprint,proposed_uuid,team_id)
-		VALUES(?,?,?,?)`, op, enrollmentFingerprint(r), id[:], h.Team); err != nil {
+		VALUES(?,?,?,?)`, op, fp, id[:], h.Team); err != nil {
 		return h, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO enrollment(operation_id,token_digest,device_identifier,
@@ -248,6 +307,37 @@ func (s Service) activate(ctx context.Context, op string, token []byte, h contra
 	if err = changed(tx.ExecContext(ctx, `UPDATE enrollment SET secret_digest=? WHERE operation_id=?
 		AND token_digest=? AND NOT released AND secret_digest IS NULL`, hash, op, token)); err != nil {
 		return err
+	}
+	return tx.Commit()
+}
+
+func (s Service) activateWithKey(ctx context.Context, op string, token []byte, h contracts.Host, der []byte, proof requestProof) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = activateEnrollmentReservation(ctx, tx, op, token, h); err != nil {
+		return err
+	}
+	if err = bindFirstDeviceKey(ctx, tx, op, der, proof); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO device_request_replays(key_id,nonce,expires_at)
+		SELECT ?,?,? FROM DUAL WHERE UTC_TIMESTAMP(6) < ?`,
+		proof.keyID, proof.nonce, proof.expires.UTC(), proof.expires.UTC())
+	if err != nil {
+		if errors.Is(conflict(err), ErrRecovery) {
+			return ErrInvalidSignature
+		}
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrInvalidSignature
 	}
 	return tx.Commit()
 }

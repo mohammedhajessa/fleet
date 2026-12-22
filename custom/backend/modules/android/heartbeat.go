@@ -36,6 +36,7 @@ type heartbeatRequest struct {
 	Capabilities      json.RawMessage   `json:"capabilities"`
 	ReportingVersion  int               `json:"inventory_reporting_version"`
 	InventoryBaseline map[string]string `json:"inventory_baseline"`
+	SplitProtocol     int               `json:"split_protocol,omitempty"`
 }
 
 type inventoryReporting struct {
@@ -45,9 +46,24 @@ type inventoryReporting struct {
 }
 
 type heartbeatResponse struct {
-	Interval  int                 `json:"heartbeat_interval_seconds"`
+	Interval           int                 `json:"heartbeat_interval_seconds"`
+	ServerTime         int64               `json:"server_time_unix"`
+	HasPendingCommands bool                `json:"has_pending_commands,omitempty"`
+	Inventory          *inventoryReporting `json:"inventory_reporting,omitempty"`
+	Commands           []deviceCommand     `json:"commands,omitempty"`
+}
+
+type inventoryRequest struct {
+	deviceCredential
+	Hardware          json.RawMessage   `json:"hardware_info"`
+	OS                json.RawMessage   `json:"os_info"`
+	Apps              json.RawMessage   `json:"app_inventory"`
+	ReportingVersion  int               `json:"inventory_reporting_version"`
+	InventoryBaseline map[string]string `json:"inventory_baseline"`
+}
+
+type inventoryResponse struct {
 	Inventory *inventoryReporting `json:"inventory_reporting,omitempty"`
-	Commands  []deviceCommand     `json:"commands,omitempty"`
 }
 
 type inventorySection struct {
@@ -70,11 +86,11 @@ func parseObject(raw json.RawMessage) (map[string]any, error) {
 	return value, nil // explicit JSON null is equivalent to omission
 }
 
-func prepareInventory(req heartbeatRequest) (inventorySnapshot, error) {
+func prepareInventorySections(hw, osRaw, apps json.RawMessage, baselines map[string]string) (inventorySnapshot, error) {
 	var out inventorySnapshot
 	var allowed int
-	for i, raw := range [...]json.RawMessage{req.Hardware, req.OS, req.Apps} {
-		if hash, ok := req.InventoryBaseline[inventorySections[i]]; ok {
+	for i, raw := range [...]json.RawMessage{hw, osRaw, apps} {
+		if hash, ok := baselines[inventorySections[i]]; ok {
 			decoded, err := hex.DecodeString(hash)
 			if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != hash {
 				return out, ErrInvalid
@@ -94,14 +110,14 @@ func prepareInventory(req heartbeatRequest) (inventorySnapshot, error) {
 		}
 		out[i] = inventorySection{body, hex.EncodeToString(digest(string(body)))}
 	}
-	if allowed != len(req.InventoryBaseline) {
+	if allowed != len(baselines) {
 		return out, ErrInvalid
 	}
 	return out, nil
 }
 
-func inventoryAck(req heartbeatRequest, snapshot inventorySnapshot, previous [len(inventorySections)]sql.NullString) *inventoryReporting {
-	if req.ReportingVersion != 1 {
+func inventoryAckFor(reportingVersion int, baselines map[string]string, snapshot inventorySnapshot, previous [len(inventorySections)]sql.NullString) *inventoryReporting {
+	if reportingVersion != 1 {
 		return nil
 	}
 	ack := &inventoryReporting{Version: 1, Baselines: map[string]string{}}
@@ -109,7 +125,7 @@ func inventoryAck(req heartbeatRequest, snapshot inventorySnapshot, previous [le
 		hash := snapshot[i].hash
 		if hash == "" {
 			hash = previous[i].String
-			if baseline, ok := req.InventoryBaseline[name]; ok && baseline != hash {
+			if baseline, ok := baselines[name]; ok && baseline != hash {
 				ack.RequestFull = true
 			}
 		}
@@ -153,7 +169,11 @@ func (s Service) lockDevice(ctx context.Context, tx *sql.Tx, c deviceCredential)
 	}
 	err = s.Verify(ctx, h)
 	if errors.Is(err, ErrDeleted) {
-		err = contracts.ErrDenied
+		if c.signed != nil {
+			err = ErrHostRevoked
+		} else {
+			err = contracts.ErrDenied
+		}
 	}
 	if err != nil {
 		return "", "", h, err
@@ -182,6 +202,46 @@ func nullableText(s string) any {
 	return s
 }
 
+func mergeInventoryBlob(incoming, previous []byte) json.RawMessage {
+	if len(incoming) > 0 {
+		return json.RawMessage(incoming)
+	}
+	if len(previous) > 0 {
+		return json.RawMessage(previous)
+	}
+	return nil
+}
+
+func (s Service) readPreviousReport(ctx context.Context, tx *sql.Tx, op string) (
+	digests [len(inventorySections)]sql.NullString,
+	blobs [len(inventorySections)][]byte,
+	err error,
+) {
+	err = tx.QueryRowContext(ctx, `SELECT hardware_digest,os_digest,app_digest,
+			hardware_info,os_info,app_inventory
+		FROM device_reports WHERE operation_id=?`, op).
+		Scan(&digests[0], &digests[1], &digests[2], &blobs[0], &blobs[1], &blobs[2])
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return digests, blobs, err
+}
+
+func buildProjection(host contracts.Host, mode string, seenAt time.Time, snapshot inventorySnapshot, previous [len(inventorySections)]sql.NullString, blobs [len(inventorySections)][]byte) contracts.DPCInventory {
+	changed := func(i int) bool { return snapshot[i].hash != "" && snapshot[i].hash != previous[i].String }
+	projection := contracts.DPCInventory{
+		Host: host, Mode: mode, SeenAt: seenAt,
+		HardwareChanged: changed(0), OSChanged: changed(1), AppsChanged: changed(2),
+	}
+	if projection.HardwareChanged || projection.OSChanged || projection.AppsChanged {
+		// Merge unchanged hardware/OS sections so native vitals see the full snapshot.
+		projection.Hardware = mergeInventoryBlob(snapshot[0].body, blobs[0])
+		projection.OS = mergeInventoryBlob(snapshot[1].body, blobs[1])
+		projection.Apps = mergeInventoryBlob(snapshot[2].body, blobs[2])
+	}
+	return projection
+}
+
 func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbeatResponse, error) {
 	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
 		return nil, contracts.ErrDenied
@@ -189,7 +249,7 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 	if utf8.RuneCountInString(req.DPCVersion) > 128 {
 		return nil, ErrInvalid
 	}
-	snapshot, err := prepareInventory(req)
+	snapshot, err := prepareInventorySections(req.Hardware, req.OS, req.Apps, req.InventoryBaseline)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +269,12 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 			return nil, ErrInvalid
 		}
 	}
+	seenAt := time.Now().UTC().Truncate(time.Microsecond)
+	reported := snapshot[0].body != nil || snapshot[1].body != nil || snapshot[2].body != nil
+	owner := ownerObservation("", capabilities)
+
+	// Phase 1: short custom transaction to authenticate, read prior inventory state,
+	// and (for liveness-only beats) persist liveness immediately before releasing the lock.
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -218,64 +284,178 @@ func (s Service) heartbeat(ctx context.Context, req heartbeatRequest) (*heartbea
 	if err != nil {
 		return nil, err
 	}
-	var previous [len(inventorySections)]sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT hardware_digest,os_digest,app_digest
-		FROM device_reports WHERE operation_id=?`, op).Scan(&previous[0], &previous[1], &previous[2])
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	ack := inventoryAck(req, snapshot, previous)
-	seenAt := time.Now().UTC().Truncate(time.Microsecond)
-	reported := snapshot[0].body != nil || snapshot[1].body != nil || snapshot[2].body != nil
-	owner := ownerObservation(mode, capabilities)
-	_, err = tx.ExecContext(ctx, `INSERT INTO device_reports
-		(operation_id,last_seen_at,inventory_at,dpc_version,hardware_info,os_info,app_inventory,
-		hardware_digest,os_digest,app_digest,capabilities,owner_observed_at,owner_active)
-		VALUES (?,?,IF(?,?,NULL),?,?,?,?,?,?,?,?,IF(?,?,NULL),?) AS incoming
-		ON DUPLICATE KEY UPDATE last_seen_at=incoming.last_seen_at,
-		inventory_at=COALESCE(incoming.inventory_at,device_reports.inventory_at),
-		dpc_version=IF(incoming.dpc_version='',device_reports.dpc_version,incoming.dpc_version),
-		hardware_info=COALESCE(incoming.hardware_info,device_reports.hardware_info),
-		os_info=COALESCE(incoming.os_info,device_reports.os_info),
-		app_inventory=COALESCE(incoming.app_inventory,device_reports.app_inventory),
-		hardware_digest=COALESCE(incoming.hardware_digest,device_reports.hardware_digest),
-		os_digest=COALESCE(incoming.os_digest,device_reports.os_digest),
-		app_digest=COALESCE(incoming.app_digest,device_reports.app_digest),
-		capabilities=COALESCE(incoming.capabilities,device_reports.capabilities),
-		owner_observed_at=COALESCE(incoming.owner_observed_at,device_reports.owner_observed_at),
-		owner_active=COALESCE(incoming.owner_active,device_reports.owner_active)`,
-		op, seenAt, reported, seenAt, req.DPCVersion, snapshot[0].body, snapshot[1].body, snapshot[2].body,
-		nullableText(snapshot[0].hash), nullableText(snapshot[1].hash), nullableText(snapshot[2].hash), caps, owner != nil, seenAt, owner)
+	owner = ownerObservation(mode, capabilities)
+	previous, blobs, err := s.readPreviousReport(ctx, tx, op)
 	if err != nil {
 		return nil, err
 	}
-	commands, err := pendingCommands(ctx, tx, op, host)
-	if err != nil {
-		return nil, err
-	}
-	if s.ProjectInventory != nil {
-		changed := func(i int) bool { return snapshot[i].hash != "" && snapshot[i].hash != previous[i].String }
-		projection := contracts.DPCInventory{Host: host, Mode: mode, SeenAt: seenAt,
-			HardwareChanged: changed(0), OSChanged: changed(1), AppsChanged: changed(2)}
-		if projection.HardwareChanged || projection.OSChanged || projection.AppsChanged {
-			// Read both hardware and OS when either changes: some native
-			// vitals depend on their merged snapshot.
-			if err := tx.QueryRowContext(ctx, `SELECT hardware_info,os_info,app_inventory FROM device_reports
-				WHERE operation_id=?`, op).Scan((*[]byte)(&projection.Hardware), (*[]byte)(&projection.OS), (*[]byte)(&projection.Apps)); err != nil {
-				return nil, err
-			}
+	ack := inventoryAckFor(req.ReportingVersion, req.InventoryBaseline, snapshot, previous)
+	projection := buildProjection(host, mode, seenAt, snapshot, previous, blobs)
+
+	var commands []deviceCommand
+	var hasPending bool
+	if !reported {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO device_reports
+			(operation_id,last_seen_at,dpc_version,capabilities,owner_observed_at,owner_active)
+			VALUES (?,?,?,?,IF(?,?,NULL),?) AS incoming
+			ON DUPLICATE KEY UPDATE last_seen_at=incoming.last_seen_at,
+			dpc_version=IF(incoming.dpc_version='',device_reports.dpc_version,incoming.dpc_version),
+			capabilities=COALESCE(incoming.capabilities,device_reports.capabilities),
+			owner_observed_at=COALESCE(incoming.owner_observed_at,device_reports.owner_observed_at),
+			owner_active=COALESCE(incoming.owner_active,device_reports.owner_active)`,
+			op, seenAt, req.DPCVersion, caps, owner != nil, seenAt, owner); err != nil {
+			return nil, err
 		}
-		// Serialize projection with the enrollment and inventory baseline.
-		// No report acknowledgment follows a failed projection; the device
-		// will retry the same sections and the Fleet writes are repeat-safe.
-		if err := s.ProjectInventory(ctx, projection); err != nil {
+		if req.SplitProtocol == 1 {
+			hasPending, err = hasPendingCommands(ctx, tx, op, host)
+		} else {
+			commands, err = pendingCommands(ctx, tx, op, host)
+			hasPending = len(commands) > 0
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &heartbeatResponse{Interval: heartbeatIntervalSeconds, Inventory: ack, Commands: commands}, nil
+
+	// Phase 2: project into native Fleet outside any fleet_custom FOR UPDATE lock.
+	// If projection fails when inventory changed, Phase 3 does not run so the device
+	// retries the unacknowledged inventory sections cleanly.
+	if s.ProjectInventory != nil {
+		if err := s.ProjectInventory(ctx, projection); err != nil {
+			return nil, err
+		}
+	}
+
+	// Phase 3: for legacy monolithic heartbeats that carry inventory sections, commit
+	// inventory blobs and digests together (preserving 005_device_reports CHECKs).
+	if reported {
+		tx2, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		defer tx2.Rollback()
+		op2, _, host2, err := s.lockDevice(ctx, tx2, req.deviceCredential)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx2.ExecContext(ctx, `INSERT INTO device_reports
+			(operation_id,last_seen_at,inventory_at,dpc_version,hardware_info,os_info,app_inventory,
+			hardware_digest,os_digest,app_digest,capabilities,owner_observed_at,owner_active)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,IF(?,?,NULL),?) AS incoming
+			ON DUPLICATE KEY UPDATE last_seen_at=incoming.last_seen_at,
+			inventory_at=COALESCE(incoming.inventory_at,device_reports.inventory_at),
+			dpc_version=IF(incoming.dpc_version='',device_reports.dpc_version,incoming.dpc_version),
+			hardware_info=COALESCE(incoming.hardware_info,device_reports.hardware_info),
+			os_info=COALESCE(incoming.os_info,device_reports.os_info),
+			app_inventory=COALESCE(incoming.app_inventory,device_reports.app_inventory),
+			hardware_digest=COALESCE(incoming.hardware_digest,device_reports.hardware_digest),
+			os_digest=COALESCE(incoming.os_digest,device_reports.os_digest),
+			app_digest=COALESCE(incoming.app_digest,device_reports.app_digest),
+			capabilities=COALESCE(incoming.capabilities,device_reports.capabilities),
+			owner_observed_at=COALESCE(incoming.owner_observed_at,device_reports.owner_observed_at),
+			owner_active=COALESCE(incoming.owner_active,device_reports.owner_active)`,
+			op2, seenAt, seenAt, req.DPCVersion, snapshot[0].body, snapshot[1].body, snapshot[2].body,
+			nullableText(snapshot[0].hash), nullableText(snapshot[1].hash), nullableText(snapshot[2].hash),
+			caps, owner != nil, seenAt, owner); err != nil {
+			return nil, err
+		}
+		if req.SplitProtocol == 1 {
+			hasPending, err = hasPendingCommands(ctx, tx2, op2, host2)
+		} else {
+			commands, err = pendingCommands(ctx, tx2, op2, host2)
+			hasPending = len(commands) > 0
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := tx2.Commit(); err != nil {
+			return nil, err
+		}
+	}
+
+	return &heartbeatResponse{
+		Interval:           heartbeatIntervalSeconds,
+		ServerTime:         seenAt.Unix(),
+		HasPendingCommands: hasPending,
+		Inventory:          ack,
+		Commands:           commands,
+	}, nil
+}
+
+func (s Service) reportInventory(ctx context.Context, req inventoryRequest) (*inventoryResponse, error) {
+	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
+		return nil, contracts.ErrDenied
+	}
+	snapshot, err := prepareInventorySections(req.Hardware, req.OS, req.Apps, req.InventoryBaseline)
+	if err != nil {
+		return nil, err
+	}
+	seenAt := time.Now().UTC().Truncate(time.Microsecond)
+	reported := snapshot[0].body != nil || snapshot[1].body != nil || snapshot[2].body != nil
+
+	// Phase 1: short read lock to verify device identity and read prior baselines.
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	op, mode, host, err := s.lockDevice(ctx, tx, req.deviceCredential)
+	if err != nil {
+		return nil, err
+	}
+	previous, blobs, err := s.readPreviousReport(ctx, tx, op)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	ack := inventoryAckFor(req.ReportingVersion, req.InventoryBaseline, snapshot, previous)
+	projection := buildProjection(host, mode, seenAt, snapshot, previous, blobs)
+
+	// Phase 2: project changed sections to native Fleet with no fleet_custom lock held.
+	if s.ProjectInventory != nil && (projection.HardwareChanged || projection.OSChanged || projection.AppsChanged) {
+		if err := s.ProjectInventory(ctx, projection); err != nil {
+			return nil, err
+		}
+	}
+
+	// Phase 3: persist updated inventory blobs and digests atomically in fleet_custom.
+	if reported {
+		tx2, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		defer tx2.Rollback()
+		op2, _, _, err := s.lockDevice(ctx, tx2, req.deviceCredential)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx2.ExecContext(ctx, `INSERT INTO device_reports
+			(operation_id,last_seen_at,inventory_at,dpc_version,hardware_info,os_info,app_inventory,
+			hardware_digest,os_digest,app_digest)
+			VALUES (?,?,?,'',?,?,?,?,?,?) AS incoming
+			ON DUPLICATE KEY UPDATE last_seen_at=GREATEST(device_reports.last_seen_at,incoming.last_seen_at),
+			inventory_at=incoming.inventory_at,
+			hardware_info=COALESCE(incoming.hardware_info,device_reports.hardware_info),
+			os_info=COALESCE(incoming.os_info,device_reports.os_info),
+			app_inventory=COALESCE(incoming.app_inventory,device_reports.app_inventory),
+			hardware_digest=COALESCE(incoming.hardware_digest,device_reports.hardware_digest),
+			os_digest=COALESCE(incoming.os_digest,device_reports.os_digest),
+			app_digest=COALESCE(incoming.app_digest,device_reports.app_digest)`,
+			op2, seenAt, seenAt, snapshot[0].body, snapshot[1].body, snapshot[2].body,
+			nullableText(snapshot[0].hash), nullableText(snapshot[1].hash), nullableText(snapshot[2].hash)); err != nil {
+			return nil, err
+		}
+		if err := tx2.Commit(); err != nil {
+			return nil, err
+		}
+	}
+	return &inventoryResponse{Inventory: ack}, nil
 }
 
 func (h Handler) HeartbeatHTTP(w http.ResponseWriter, r *http.Request) {
@@ -286,5 +466,15 @@ func (h Handler) HeartbeatHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.heartbeat(r.Context(), req)
+	respond(w, out, err)
+}
+
+func (h Handler) InventoryHTTP(w http.ResponseWriter, r *http.Request) {
+	var req inventoryRequest
+	if err := h.decodeDevice(w, r, maxDeviceRequestBytes, &req, &req.deviceCredential); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	out, err := h.reportInventory(r.Context(), req)
 	respond(w, out, err)
 }

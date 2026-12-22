@@ -90,6 +90,10 @@ class HeartbeatService : Service() {
             var failures = 0
             var urgent = false
             while (running && !Thread.currentThread().isInterrupted) {
+                if (DpcConfig.keyRecoveryInProgress(this)) {
+                    WakeSignals.await(5_000)
+                    continue
+                }
                 if (!Heartbeat.configured(this)) break
 
                 var now = android.os.SystemClock.elapsedRealtime()
@@ -125,7 +129,7 @@ class HeartbeatService : Service() {
                     0
                 }
 
-                if (!running || !Heartbeat.configured(this)) break
+                if (!running || (!DpcConfig.keyRecoveryInProgress(this) && !Heartbeat.configured(this))) break
 
                 // Keep the watchdog fresh for as long as this loop is alive. It is
                 // belt and braces -- the alarm receiver re-arms itself now -- but the
