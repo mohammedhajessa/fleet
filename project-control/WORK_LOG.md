@@ -642,6 +642,55 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
 - **Not yet verified in this live pass:** Live remote command delivery (`/commands/pending` via Wake), physical Keystore key rotation, and structured `host_revoked` UI verification on Host #5.
 - **Next exact action:** Open pull request for `feature/dpc-identity-separation` → `main` for owner review/merge, and optionally exercise remote commands, key rotation, and revocation UX on Host #5.
 
+### 2026-12-22 — D-059 P4-05 Slice 1: APK catalog, assignments, per-host app management & Dashboard UI
+
+- **Decision & branch:** D-059 on `feature/p4-05-apk-management` (branched from merged `main` `9679f6e`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Custom schema (`custom/database/`):**
+  - `013_dpc_apps.sql`: `dpc_apps` catalog metadata table with `real_version_code`, `sha256`, `size_bytes`, `deleted_at`, and stored-unique `active_package` generated column.
+  - `014_dpc_app_assignments.sql`: `dpc_app_assignments` (`global`/`team`/`host` scopes, `available`/`unavailable`/`required` policies, `deleted_at`, unique `(app_id, scope_type, scope_id)`). Soft-deletes preserve `custom_app` least-privilege `SELECT, INSERT, UPDATE` grants with zero `DELETE` grants.
+  - Updated `tests/mysql_recovery.py` `STEPS` list to include `013` and `014`.
+- **Isolated backend module (`custom/backend/modules/apkmanagement/` + `contracts/apk.go`):**
+  - `apkinfo.go`: bounded pure-Go stdlib binary `AndroidManifest.xml` (AXML) parser supporting UTF-8/UTF-16 string pools, `versionCode` + `versionCodeMajor`, `versionName`, and strict Android package name validation.
+  - `store.go`: immutable content-addressed `FileStore` (`<sha256>.apk`) with private `.staging/` temp streaming, max-size guard, fsync, atomic publish, and traversal-safe digest validation.
+  - `service.go` & `http.go`: catalog CRUD, `host > team > global` assignment precedence (`ResolveEffectivePolicy`), `dr.app_inventory` observed-state parsing (with `catalog_package_name` remap support), `ParseTime=false`-safe `TIMESTAMPDIFF(MICROSECOND,...)` scanning, device-scoped download authorization (effective catalog OR active pending `install_app`/`update_app` command for that host generation), and Range/`If-Range` resumable APK downloads via `http.ServeContent` with strong `ETag` (`"<sha256>"`).
+- **Android module & Fleet adapter wiring:**
+  - `modules/android/device_signatures.go`: added `AuthenticateDeviceGet` (canonical RFC 9421 `GET` signature + legacy header fallback for v151–v154).
+  - `modules/android/commands.go`: added `IssueAppCommand` with atomic supersession of prior pending app commands for the same `package_name` + durable `device_commands` + `device_command_wakes` + Wake kick.
+  - `adapters/fleet/register.go`: mounted all 12 operator and device APK endpoints with strict role separation (Global Admin/Maintainer catalog writes, scoped team/host overrides, host read/write authz).
+- **Dashboard UI & Docker lab storage:**
+  - `custom/dashboard/DpcApps.tsx`: native-style `SoftwareDpcAppsPage` (`/software/dpc-apps`, Free & Premium, search, multipart upload with progress bar, global policy toggle, update/remove) and `DpcHostApps` (Host Details → Software tab, observed state, host policy override, latest command status, Install/Update/Uninstall buttons).
+  - `tests/integration/candidate.py`: wired 6 verified official v4.96.0 Dashboard anchors (`paths.ts`, `router/index.tsx`, `SoftwarePage.tsx`, `HostDetailsPage.tsx`).
+  - `tests/integration/compose.yaml` & `scripts/docker-test-lab.sh`: added persistent `FLEET_DPC_APPS_DIR=/var/lib/fleet-dpc-apps` backed by `${LAB_DIR}/apps` (writable by container UID 1000).
+- **Verified offline:**
+  - `go vet ./...` & `go test -count=1 ./...` passed all 6 packages (including `TestParseAPKMetadataRealV155ArtifactWhenPresent` against real `artifacts/android/155/fleet-dpc-155-unsigned.apk` → `com.fleet.dpc`, `155`, `1.0.0`).
+  - `python3 scripts/check-boundaries.py`, `bash -n scripts/docker-test-lab.sh`, `python3 -m py_compile` (`candidate.py`, `prepare.py`, `mysql_recovery.py`), `docker compose --profile gateway config --quiet`, and exact official v4.96.0 anchor uniqueness check (6/6 `count=1`) all passed.
+- **Not yet verified on this cloud VM:** Full embedded Fleet + webpack build (`candidate.py`), live MySQL 8.4 migration `013`–`014` apply, Dashboard light/dark responsive check, and physical Host #5 APK download/install/uninstall.
+- **VM test feedback & refinement (same branch, PR #3):**
+  - First VM build verified official v4.96.0 webpack + embedded Go build, applied migrations `013`–`014` on real MySQL 8.4 with least-privilege grants, and successfully uploaded/parsed `com.aurora.store` (`4.8.3`, code `75`, 8.5 MB).
+  - Applied owner's 3 design & behavior edits:
+    1. Moved APK upload form into Fleet's **Add software** page (`/software/add/android-dpc`, `SoftwareAndroidDpcApk` tab) and wired the **Add software** button on **Software → Android DPC Apps** directly to it.
+    2. Separated **`Required`** (auto-install silently via `ReconcileRequiredForApp` on upload/assignment/APK-update + `ReconcileRequiredForDevice` on device `POST /inventory` sync, hidden from self-service catalog) from **`Available`** (self-service `GET /catalog` inside Fleet DPC app), added `GET /api/v1/fleet/android_dpc/hosts` scoped device picker, and added target selection for **All devices**, **Specific fleet (group)**, and **Specific device** in both upload and the **Manage assignments** modal.
+    3. Rebuilt `custom/dashboard/DpcApps.tsx` + `custom/dashboard/_dpc-apps.scss` using native Fleet components (`FileUploader`, `TableContainer`, `TableCount`, `ActionsDropdown`, `DropdownWrapper`, `Radio`, `Modal`, `InfoBanner`, `EmptyState`, `notify`) and Fleet SCSS theme tokens for light/dark parity.
+  - Re-verified offline: `go vet`, all 6 Go packages, `check-boundaries.py`, `py_compile`, and all 13 official v4.96.0 anchors (`count=1`).
+- **Second VM verification & Auto-Uninstall policy + inventory fix (same branch, PR #3):**
+  - Operator verified `eba718b` live on the VM and physical tablet (Host #5): native dark-mode UI rendered cleanly and `Required` auto-install succeeded for both a Fleet group and a specific device (`Install_app · acknowledged` for `com.aurora.store`).
+  - Added **`Uninstall` (`uninstall`) auto-uninstall policy** across **All devices (`global`)**, **Specific fleet (`team`)**, and **Specific device (`host`)** using the same precedence (`Device > Fleet > All devices`):
+    - Added migration `custom/database/015_dpc_app_assignments.sql` extending `dpc_app_assignments.policy` ENUM with `'uninstall'` and updated `tests/mysql_recovery.py` (`STEPS`, deduplicated `RUNTIME_TABLES`, `ALTER` grant for `ddl@localhost`).
+    - Replaced `ReconcileRequiredForApp` / `ReconcileRequiredForDevice` with unified `ReconcileAppPolicies` / `ReconcileDevicePolicies` in `custom/backend/modules/apkmanagement/service.go` so saving/deleting assignments or syncing device inventory automatically queues durable `uninstall_app` + Wake for matching devices (with 15-minute non-superseded error cooldown) while keeping `GET /catalog` strictly `available`-only and denying downloads under `uninstall`.
+    - Fixed `ParseInstalledApps` to parse `{"apps": [...]}` (emitted by `EnrollmentWorker.buildAppInventory()`), read `display_name`, and ignore `hidden: true` entries — resolving the `Status: Not installed` display mismatch observed on Host #5 after `Install_app · acknowledged`.
+    - Added **Uninstall (Auto-uninstall)** option, red status pill (`.software-dpc-apps__pill--uninstall`), and per-host policy action in `custom/dashboard/DpcApps.tsx` & `_dpc-apps.scss`.
+  - Re-verified offline: `go vet ./...`, all 6 Go test packages (`go test -v -count=1 ./...`, including `uninstall` precedence and `{"apps":[...]}` / `hidden: true` parsing tests), `python3 scripts/check-boundaries.py`, and `py_compile` (`mysql_recovery.py`, `prepare.py`, `candidate.py`); `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`.
+- **Third VM verification & large APK upload timeout fix (same branch, PR #3):**
+  - Operator verified `9e8414e` live on the VM + Host #5: migration `015`, observed `Installed` state, and **Uninstall (Auto-uninstall)** worked end-to-end, while uploading a large (~200 MB) APK failed with HTTP 500 `"internal error"`.
+  - Root cause: official Fleet v4.96.0's `DefaultHTTPServer` sets `ReadTimeout: 25s` and `WriteTimeout: 40s`, and `apiTimeoutOverrideHandler` only lifts deadlines for Fleet's native software routes (not `/api/v1/fleet/android_dpc/apps*`). Any APK upload exceeding 25s aborted inside `FileStore.Store` `io.Copy` with `i/o timeout`, which `writeError` mapped to an unlogged HTTP 500 `"internal error"`; large device downloads (>40s) faced the same `WriteTimeout`.
+  - Fix (isolated, zero edits to `upstream/fleet`):
+    - Added `TransferDeadlineExtender` context hook in `custom/backend/contracts/apk.go` and outermost middleware `WithDPCTransferDeadlines` in `custom/backend/adapters/fleet/transfer_deadlines.go` (chained on the existing `serve.go` anchor in `tests/integration/candidate.py` before `promhttp` strips `ResponseController.Unwrap()`). Deadlines are never lifted before authorization.
+    - Extended `apkmanagement/http.go` to lift read/write deadlines to `30m` only after `AuthorizeCatalogWrite` succeeds (`CreateAppHTTP` / `UpdateAppHTTP`) and write deadline to `30m` only after `AuthenticateDevice` + `AuthorizeDeviceDownload` succeed (`DeviceDownloadAPKHTTP`); raised `DefaultMaxAPKBytes` to `1 GiB` (streaming to disk); added clean HTTP `413` (`*http.MaxBytesError`), `408` (timeout), `507` (`ENOSPC`) classification and `slog` `LogError` wiring in `adapters/fleet/register.go`.
+  - Re-verified offline: `go vet ./...`, all 6 Go test packages (including `TestWithDPCTransferDeadlinesPostAuthOnly` and `TestHTTPPostAuthDeadlineExtensionAndErrorClassification`), `scripts/check-boundaries.py`, and `py_compile candidate.py`.
+- **Production touched:** No.
+- **Next exact action:** Pull latest `feature/p4-05-apk-management` on the test VM, rebuild `fleet-platform:lab`, upload the ~200 MB APK and verify large upload + device download/install on Host #5, then merge PR #3 into `main`.
+
+
 
 
 

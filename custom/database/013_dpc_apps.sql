@@ -1,0 +1,22 @@
+CREATE TABLE dpc_apps (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    package_name VARCHAR(255) CHARACTER SET ascii NOT NULL,
+    app_name VARCHAR(255) NOT NULL,
+    version_code VARCHAR(64) CHARACTER SET ascii NOT NULL,
+    real_version_code BIGINT UNSIGNED NOT NULL,
+    version_name VARCHAR(128) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    sha256 CHAR(64) CHARACTER SET ascii NOT NULL,
+    size_bytes BIGINT UNSIGNED NOT NULL,
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    deleted_at DATETIME(6),
+    active_package VARCHAR(255) CHARACTER SET ascii AS (IF(deleted_at IS NULL,package_name,NULL)) STORED UNIQUE,
+    INDEX by_sha256 (sha256),
+    CHECK (CHAR_LENGTH(package_name) > 0),
+    CHECK (CHAR_LENGTH(app_name) > 0),
+    CHECK (CHAR_LENGTH(sha256) = 64),
+    CHECK (size_bytes > 0),
+    CHECK (deleted_at IS NULL OR deleted_at >= created_at)
+) ENGINE=InnoDB;

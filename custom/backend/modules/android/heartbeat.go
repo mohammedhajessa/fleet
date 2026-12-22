@@ -454,6 +454,9 @@ func (s Service) reportInventory(ctx context.Context, req inventoryRequest) (*in
 		if err := tx2.Commit(); err != nil {
 			return nil, err
 		}
+		if s.OnDeviceSynced != nil {
+			s.OnDeviceSynced(ctx, op2, host)
+		}
 	}
 	return &inventoryResponse{Inventory: ack}, nil
 }
