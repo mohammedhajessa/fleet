@@ -314,7 +314,13 @@ case "$COMMAND" in
           r.host_id,
           r.state,
           e.management_mode,
-          IF(e.secret_digest IS NULL, \"KEYSTORE (RFC 9421 - NO secret SENT)\", \"LEGACY (secret in body)\") AS auth_mode,
+          CASE
+            WHEN r.state <> \"active\" THEN UPPER(r.state)
+            WHEN e.secret_digest IS NULL AND EXISTS (SELECT 1 FROM device_signing_keys k WHERE k.operation_id = r.operation_id AND k.revoked_at IS NULL) THEN \"KEYSTORE (RFC 9421 - NO secret SENT)\"
+            WHEN e.secret_digest IS NOT NULL AND EXISTS (SELECT 1 FROM device_signing_keys k WHERE k.operation_id = r.operation_id AND k.revoked_at IS NULL) THEN \"HYBRID (KEYSTORE + LEGACY)\"
+            WHEN e.secret_digest IS NOT NULL THEN \"LEGACY (secret in body)\"
+            ELSE \"NO ACTIVE CREDENTIAL\"
+          END AS auth_mode,
           (SELECT MAX(k.key_version) FROM device_signing_keys k WHERE k.operation_id = r.operation_id AND k.revoked_at IS NULL) AS active_key_version,
           (SELECT COUNT(*) FROM device_request_replays rp JOIN device_signing_keys k USING (key_id) WHERE k.operation_id = r.operation_id) AS recent_signed_nonces,
           dr.last_seen_at

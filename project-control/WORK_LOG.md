@@ -628,5 +628,20 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Unsigned v155 APK staged outside Git at `artifacts/android/155/fleet-dpc-155-unsigned.apk` (1,420,437 bytes, SHA-256 `9875e0cefbc2875a19ca60506e701eed59e16dd1091ace2c6c2470334f2bd4bc`; `aapt2` verified `com.fleet.dpc`, `versionCode=155`, `versionName=1.0.0`, `minSdk=24`, `targetSdk=34`).
 - **Next exact action:** On the test VM, pull `feature/dpc-identity-separation`, rebuild `fleet-platform:lab`, sign v155 APK with the local test keystore (`alias fleet-dpc`), install over v154, reset & re-enroll on the tablet, and verify `KEYSTORE (RFC 9421 - NO secret SENT)` via `./scripts/docker-test-lab.sh inspect-devices`.
 
+### 2026-12-22 — D-058 live TLS lab & physical-device v155 Keystore verification + `inspect-devices` fix
+
+- **Decision & branch:** D-058 on `feature/dpc-identity-separation` (tested build at commit `9a978f8`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Live lab verification (operator test VM + physical Android device):**
+  - Rebuilt embedded Fleet v4.96.0 candidate image (`fleet-platform:lab`) via `tests/integration/candidate.py` and `tests/integration/Dockerfile`, built signed v155 APK locally with the test keystore, and launched all 4 services (`mysql`, `redis`, `remote-gateway`, `fleet`) via `./scripts/docker-test-lab.sh up` with `TLS enabled: true`, `Keystore enroll req: true`, and lab-only `--dev_license`. All 4 containers reported `Healthy` and `https://127.0.0.1:19184/healthz` passed.
+  - Physical device enrolled fresh over HTTPS as Host #5. Read-only MySQL readback (`./scripts/docker-test-lab.sh inspect-devices`) confirmed: `host_id=5`, `state=active`, `management_mode=device_owner`, `auth_mode=KEYSTORE (RFC 9421 - NO secret SENT)`, `active_key_version=1`, `recent_signed_nonces=6`, `last_seen_at=2026-12-22 07:37:03.469811`.
+  - Sanitized live request log confirmed: `POST /remote/ws/wake/register` (`200 OK`), `GET /remote/ws/wake` (`101 Switching Protocols`), split `POST /api/v1/fleet/android_dpc/heartbeat` (`200 OK`) + `POST /api/v1/fleet/android_dpc/inventory` (`200 OK`), and Fleet Dashboard readback `GET /api/latest/fleet/hosts/5`, `/certificates`, `/activities` (`200 OK`).
+- **Cleanup applied in this commit:**
+  - `scripts/docker-test-lab.sh`: updated `inspect-devices` `auth_mode` SQL from a simple `e.secret_digest IS NULL` check to a `CASE` expression checking `r.state` and active unrevoked `device_signing_keys`, so revoked rows display `REVOKED` instead of `KEYSTORE` when `active_key_version` is `NULL`.
+  - `project-control/STATUS.md` & `project-control/WORK_LOG.md`: recorded sanitized live verification evidence.
+- **Production touched:** No.
+- **Not yet verified in this live pass:** Live remote command delivery (`/commands/pending` via Wake), physical Keystore key rotation, and structured `host_revoked` UI verification on Host #5.
+- **Next exact action:** Open pull request for `feature/dpc-identity-separation` → `main` for owner review/merge, and optionally exercise remote commands, key rotation, and revocation UX on Host #5.
+
+
 
 
