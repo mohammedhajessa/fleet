@@ -18,15 +18,18 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/WatchBeam/clock"
 	"github.com/fleetdm/fleet/v4/server/authz"
 	"github.com/fleetdm/fleet/v4/server/config"
+	"github.com/fleetdm/fleet/v4/server/contexts/viewer"
 	native "github.com/fleetdm/fleet/v4/server/fleet"
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
+	apkmgmt "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/apkmanagement"
 	"github.com/fleetdm/fleet/v4/server/platform/endpointer"
 	"github.com/fleetdm/fleet/v4/server/service/middleware/auth"
 	kithttp "github.com/go-kit/kit/transport/http"
@@ -177,6 +180,116 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		r.Handle(base+"/devices/{host_id:[0-9]+}/assignment",
 			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, assignment)),
 		).Methods(http.MethodPut)
+
+		appsDir := strings.TrimSpace(os.Getenv("FLEET_DPC_APPS_DIR"))
+		if appsDir == "" {
+			appsDir = filepath.Join(os.TempDir(), "fleet-dpc-apps")
+		}
+		var maxAPKBytes int64
+		if raw := strings.TrimSpace(os.Getenv("FLEET_DPC_MAX_APK_BYTES")); raw != "" {
+			if parsed, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && parsed > 0 {
+				maxAPKBytes = parsed
+			}
+		}
+		apkHandler := apkmgmt.Handler{
+			Service: apkmgmt.Service{
+				DB:              customDB,
+				Store:           apkmgmt.FileStore{Dir: appsDir, MaxBytes: maxAPKBytes},
+				ServerURL:       serverURL,
+				IssueAppCommand: handler.Service.IssueAppCommand,
+			},
+			AuthorizeCatalogRead: func(r *http.Request) error {
+				v, ok := viewer.FromContext(r.Context())
+				if !ok || v.User == nil {
+					return contracts.ErrDenied
+				}
+				return nil
+			},
+			AuthorizeCatalogWrite: func(r *http.Request) (uint64, error) {
+				v, ok := viewer.FromContext(r.Context())
+				if !ok || v.User == nil || v.User.GlobalRole == nil {
+					return 0, contracts.ErrDenied
+				}
+				role := *v.User.GlobalRole
+				if role != native.RoleAdmin && role != native.RoleMaintainer {
+					return 0, contracts.ErrDenied
+				}
+				return uint64(v.User.ID), nil
+			},
+			AuthorizeTeamWrite: func(r *http.Request, teamID uint64) (uint64, error) {
+				v, ok := viewer.FromContext(r.Context())
+				if !ok || v.User == nil {
+					return 0, contracts.ErrDenied
+				}
+				if v.User.GlobalRole != nil {
+					role := *v.User.GlobalRole
+					if role == native.RoleAdmin || role == native.RoleMaintainer {
+						return uint64(v.User.ID), nil
+					}
+				}
+				for _, t := range v.User.Teams {
+					if uint64(t.ID) == teamID && (t.Role == native.RoleAdmin || t.Role == native.RoleMaintainer) {
+						return uint64(v.User.ID), nil
+					}
+				}
+				return 0, contracts.ErrDenied
+			},
+			AuthorizeHostRead: func(r *http.Request, id uint64) (contracts.Host, error) {
+				ctx := r.Context()
+				h := contracts.Host{ID: id}
+				err := customDB.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),team_id,generation
+					FROM reservations WHERE host_id=? AND state='active'`, id).Scan(&h.UUID, &h.Team, &h.Generation)
+				if err != nil {
+					return contracts.Host{}, contracts.ErrDenied
+				}
+				host, err := a.boundHost(ctx, h)
+				if err != nil || authorizer.Authorize(ctx, host, native.ActionRead) != nil {
+					return contracts.Host{}, contracts.ErrDenied
+				}
+				return h, nil
+			},
+			AuthorizeHostWrite: func(r *http.Request, id uint64) (contracts.Host, uint64, error) {
+				v, ok := viewer.FromContext(r.Context())
+				if !ok || v.User == nil {
+					return contracts.Host{}, 0, contracts.ErrDenied
+				}
+				h, err := handler.AuthorizeWrite(r, id)
+				if err != nil {
+					return contracts.Host{}, 0, contracts.ErrDenied
+				}
+				return h, uint64(v.User.ID), nil
+			},
+			AuthenticateDevice: handler.AuthenticateDeviceGet,
+		}
+		if apkHandler.Valid() == nil {
+			withVars := func(next http.HandlerFunc) http.HandlerFunc {
+				return func(w http.ResponseWriter, r *http.Request) {
+					for k, v := range mux.Vars(r) {
+						r.SetPathValue(k, v)
+					}
+					next(w, r)
+				}
+			}
+			authed := func(next http.HandlerFunc) http.Handler {
+				return auth.SetRequestsContextMiddleware(svc,
+					auth.AuthenticatedUserMiddleware(svc, http.Error, withVars(next)))
+			}
+			r.Handle(base+"/apps", authed(apkHandler.ListAppsHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/apps", authed(apkHandler.CreateAppHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.GetAppHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.UpdateAppHTTP)).Methods(http.MethodPut)
+			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.DeleteAppHTTP)).Methods(http.MethodDelete)
+			r.Handle(base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.UpsertAssignmentHTTP)).Methods(http.MethodPut)
+			r.Handle(base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.DeleteAssignmentHTTP)).Methods(http.MethodDelete)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps", authed(apkHandler.ListHostAppsHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/install",
+				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandInstallApp))).Methods(http.MethodPost)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/uninstall",
+				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandUninstallApp))).Methods(http.MethodPost)
+
+			r.HandleFunc(base+"/catalog", apkHandler.DeviceCatalogHTTP).Methods(http.MethodGet)
+			r.HandleFunc(base+"/apps/{app_id:[0-9]+}/apk", withVars(apkHandler.DeviceDownloadAPKHTTP)).Methods(http.MethodGet)
+		}
 		go a.reconcile(ctx, handler.Service, logger)
 	}
 }

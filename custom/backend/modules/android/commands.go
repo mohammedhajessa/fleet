@@ -177,6 +177,82 @@ func (s Service) issueCommand(ctx context.Context, host contracts.Host, update *
 	return c, nil
 }
 
+// IssueAppCommand queues a durable install_app, update_app, or uninstall_app
+// command for an active DPC host, atomically superseding any older pending app
+// command for the same catalog package_name so only one intended package state
+// executes.
+func (s Service) IssueAppCommand(ctx context.Context, host contracts.Host, cmdType, packageName string, payload json.RawMessage) (contracts.AppCommand, error) {
+	if s.DB == nil || s.Verify == nil || host.ID == 0 || packageName == "" || len(payload) == 0 {
+		return contracts.AppCommand{}, ErrInvalid
+	}
+	if cmdType != "install_app" && cmdType != "update_app" && cmdType != "uninstall_app" {
+		return contracts.AppCommand{}, ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	defer tx.Rollback()
+	var op string
+	err = tx.QueryRowContext(ctx, `SELECT r.operation_id
+		FROM reservations r JOIN enrollment e USING(operation_id)
+		WHERE r.host_id=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=? AND r.generation=?
+		AND r.state='active' AND NOT e.released AND ((e.secret_digest IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=r.operation_id
+				AND rotation.consumed_at IS NOT NULL FOR UPDATE)) OR EXISTS (
+			SELECT 1 FROM device_signing_keys k WHERE k.active_operation=r.operation_id AND NOT EXISTS (
+				SELECT 1 FROM device_key_recoveries recovery WHERE recovery.operation_id=k.operation_id
+				AND recovery.previous_key_version>=k.key_version FOR UPDATE)
+				AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+					AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL FOR UPDATE)
+			FOR UPDATE)) FOR UPDATE`,
+		host.ID, host.UUID, host.Team, host.Generation).Scan(&op)
+	if errors.Is(err, sql.ErrNoRows) {
+		return contracts.AppCommand{}, contracts.ErrDenied
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err = s.Verify(ctx, host); err != nil {
+		if errors.Is(err, ErrDeleted) {
+			return contracts.AppCommand{}, contracts.ErrDenied
+		}
+		return contracts.AppCommand{}, err
+	}
+	// Supersede any older still-pending app command for this same package.
+	_, err = tx.ExecContext(ctx, `UPDATE device_commands
+		SET status='error',error_code='superseded',error_message='Superseded by newer app action',resolved_at=UTC_TIMESTAMP(6)
+		WHERE operation_id=? AND generation=? AND status='pending'
+		AND command_type IN ('install_app','update_app','uninstall_app')
+		AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.package_name'))=?`,
+		op, host.Generation, packageName)
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	uuid := commandUUID()
+	_, err = tx.ExecContext(ctx, `INSERT INTO device_commands
+		(command_uuid,operation_id,generation,command_type,payload,created_at,expires_at)
+		VALUES (UUID_TO_BIN(?),?,?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 24 HOUR)`,
+		uuid, op, host.Generation, cmdType, string(payload))
+	if err == nil && s.Wake != nil {
+		_, err = tx.ExecContext(ctx, `INSERT INTO device_command_wakes (command_uuid,next_attempt,expires_at)
+			VALUES (UUID_TO_BIN(?),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 2 MINUTE)`, uuid)
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if s.Wake != nil {
+		select {
+		case s.Wake.kick <- struct{}{}:
+		default:
+		}
+	}
+	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: cmdType, Status: "pending"}, nil
+}
+
 func (s Service) commandResults(ctx context.Context, req commandResultsRequest) error {
 	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
 		return contracts.ErrDenied

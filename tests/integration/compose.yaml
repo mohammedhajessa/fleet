@@ -25,6 +25,7 @@ services:
       FLEET_CUSTOM_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
       FLEET_CUSTOM_MAX_OPEN_CONNS: ${LAB_CUSTOM_MAX_OPEN_CONNS:-16}
       FLEET_DPC_APK: /opt/fleet/dpc.apk
+      FLEET_DPC_APPS_DIR: /var/lib/fleet-dpc-apps
       FLEET_DPC_ENABLE_KEY_ROTATION: ${LAB_DPC_ENABLE_KEY_ROTATION:-false}
       FLEET_DPC_DISABLE_LEGACY_ENROLLMENT: ${LAB_DPC_DISABLE_LEGACY_ENROLLMENT:-false}
       FLEET_DPC_ALLOW_LEGACY_ENROLLMENT: ${LAB_DPC_ALLOW_LEGACY_ENROLLMENT:-false}
@@ -34,6 +35,7 @@ services:
       FLEET_WAKE_GATEWAY_CA: /opt/fleet/wake-ca.pem
     volumes:
       - ${LAB_DPC_APK:?set the verified DPC APK path}:/opt/fleet/dpc.apk:ro
+      - ${LAB_DPC_APPS_DIR:-dpc_apps}:/var/lib/fleet-dpc-apps:rw
       - ${LAB_SERVER_CERT:-/dev/null}:/opt/fleet/server.crt:ro
       - ${LAB_SERVER_KEY:-/dev/null}:/opt/fleet/server.key:ro
       - ${LAB_WAKE_GATEWAY_CA:-/dev/null}:/opt/fleet/wake-ca.pem:ro
@@ -101,3 +103,4 @@ networks:
 volumes:
   mysql:
   redis:
+  dpc_apps:

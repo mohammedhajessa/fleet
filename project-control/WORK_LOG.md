@@ -642,6 +642,33 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
 - **Not yet verified in this live pass:** Live remote command delivery (`/commands/pending` via Wake), physical Keystore key rotation, and structured `host_revoked` UI verification on Host #5.
 - **Next exact action:** Open pull request for `feature/dpc-identity-separation` → `main` for owner review/merge, and optionally exercise remote commands, key rotation, and revocation UX on Host #5.
 
+### 2026-12-22 — D-059 P4-05 Slice 1: APK catalog, assignments, per-host app management & Dashboard UI
+
+- **Decision & branch:** D-059 on `feature/p4-05-apk-management` (branched from merged `main` `9679f6e`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Custom schema (`custom/database/`):**
+  - `013_dpc_apps.sql`: `dpc_apps` catalog metadata table with `real_version_code`, `sha256`, `size_bytes`, `deleted_at`, and stored-unique `active_package` generated column.
+  - `014_dpc_app_assignments.sql`: `dpc_app_assignments` (`global`/`team`/`host` scopes, `available`/`unavailable`/`required` policies, `deleted_at`, unique `(app_id, scope_type, scope_id)`). Soft-deletes preserve `custom_app` least-privilege `SELECT, INSERT, UPDATE` grants with zero `DELETE` grants.
+  - Updated `tests/mysql_recovery.py` `STEPS` list to include `013` and `014`.
+- **Isolated backend module (`custom/backend/modules/apkmanagement/` + `contracts/apk.go`):**
+  - `apkinfo.go`: bounded pure-Go stdlib binary `AndroidManifest.xml` (AXML) parser supporting UTF-8/UTF-16 string pools, `versionCode` + `versionCodeMajor`, `versionName`, and strict Android package name validation.
+  - `store.go`: immutable content-addressed `FileStore` (`<sha256>.apk`) with private `.staging/` temp streaming, max-size guard, fsync, atomic publish, and traversal-safe digest validation.
+  - `service.go` & `http.go`: catalog CRUD, `host > team > global` assignment precedence (`ResolveEffectivePolicy`), `dr.app_inventory` observed-state parsing (with `catalog_package_name` remap support), `ParseTime=false`-safe `TIMESTAMPDIFF(MICROSECOND,...)` scanning, device-scoped download authorization (effective catalog OR active pending `install_app`/`update_app` command for that host generation), and Range/`If-Range` resumable APK downloads via `http.ServeContent` with strong `ETag` (`"<sha256>"`).
+- **Android module & Fleet adapter wiring:**
+  - `modules/android/device_signatures.go`: added `AuthenticateDeviceGet` (canonical RFC 9421 `GET` signature + legacy header fallback for v151–v154).
+  - `modules/android/commands.go`: added `IssueAppCommand` with atomic supersession of prior pending app commands for the same `package_name` + durable `device_commands` + `device_command_wakes` + Wake kick.
+  - `adapters/fleet/register.go`: mounted all 12 operator and device APK endpoints with strict role separation (Global Admin/Maintainer catalog writes, scoped team/host overrides, host read/write authz).
+- **Dashboard UI & Docker lab storage:**
+  - `custom/dashboard/DpcApps.tsx`: native-style `SoftwareDpcAppsPage` (`/software/dpc-apps`, Free & Premium, search, multipart upload with progress bar, global policy toggle, update/remove) and `DpcHostApps` (Host Details → Software tab, observed state, host policy override, latest command status, Install/Update/Uninstall buttons).
+  - `tests/integration/candidate.py`: wired 6 verified official v4.96.0 Dashboard anchors (`paths.ts`, `router/index.tsx`, `SoftwarePage.tsx`, `HostDetailsPage.tsx`).
+  - `tests/integration/compose.yaml` & `scripts/docker-test-lab.sh`: added persistent `FLEET_DPC_APPS_DIR=/var/lib/fleet-dpc-apps` backed by `${LAB_DIR}/apps` (writable by container UID 1000).
+- **Verified offline:**
+  - `go vet ./...` & `go test -count=1 ./...` passed all 6 packages (including `TestParseAPKMetadataRealV155ArtifactWhenPresent` against real `artifacts/android/155/fleet-dpc-155-unsigned.apk` → `com.fleet.dpc`, `155`, `1.0.0`).
+  - `python3 scripts/check-boundaries.py`, `bash -n scripts/docker-test-lab.sh`, `python3 -m py_compile` (`candidate.py`, `prepare.py`, `mysql_recovery.py`), `docker compose --profile gateway config --quiet`, and exact official v4.96.0 anchor uniqueness check (6/6 `count=1`) all passed.
+- **Not yet verified on this cloud VM:** Full embedded Fleet + webpack build (`candidate.py`), live MySQL 8.4 migration `013`–`014` apply, Dashboard light/dark responsive check, and physical Host #5 APK download/install/uninstall.
+- **Production touched:** No.
+- **Next exact action:** Open PR #3 (`feature/p4-05-apk-management` → `main`), rebuild & start on the operator's TLS test VM, upload an APK under Software → Android DPC Apps, and verify live catalog load + Wake-triggered Install/Uninstall on Host #5.
+
+
 
 
 

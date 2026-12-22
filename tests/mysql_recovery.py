@@ -14,7 +14,8 @@ STEPS = [SQL / name for name in ("001_reservations.sql", "002_outbox.sql",
                                   "005_device_reports.sql", "006_device_commands.sql",
                                   "007_device_signing_keys.sql", "008_device_request_replays.sql",
                                   "009_device_key_activations.sql", "010_device_key_recoveries.sql",
-                                   "011_device_command_wakes.sql", "012_device_key_rotations.sql")]
+                                   "011_device_command_wakes.sql", "012_device_key_rotations.sql",
+                                   "013_dpc_apps.sql", "014_dpc_app_assignments.sql")]
 RUNTIME_TABLES = [step.stem.split("_", 1)[1] for step in STEPS]
 
 

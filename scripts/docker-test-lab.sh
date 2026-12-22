@@ -414,6 +414,10 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CA "${LAB_DIR}/tls/ca.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CERT "${LAB_DIR}/tls/wake.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_KEY "${LAB_DIR}/tls/wake.key"
+    mkdir -p "${LAB_DIR}/apps"
+    chmod 777 "${LAB_DIR}/apps"
+
+    set_env_var "${LAB_DIR}/.env" LAB_DPC_APPS_DIR "${LAB_DIR}/apps"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_ENABLE_KEY_ROTATION "true"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_REQUIRE_KEYSTORE_ENROLLMENT "$REQUIRE_KEYSTORE"

@@ -283,3 +283,47 @@ func (s Service) PurgeDeviceReplays(ctx context.Context) error {
 		WHERE expires_at < UTC_TIMESTAMP(6)-INTERVAL 5 MINUTE ORDER BY expires_at LIMIT 1000`)
 	return err
 }
+
+// AuthenticateDeviceGet verifies a device-originated GET request (such as
+// /catalog or /apps/{app_id}/apk) using either the canonical RFC 9421 GET
+// signature profile or legacy X-Fleet-DPC-Device-Identifier + Bearer secret
+// headers for pre-Keystore devices.
+func (h Handler) AuthenticateDeviceGet(w http.ResponseWriter, r *http.Request) (contracts.AuthenticatedDevice, error) {
+	if h.DB == nil || h.Verify == nil {
+		return contracts.AuthenticatedDevice{}, contracts.ErrDenied
+	}
+	var cred deviceCredential
+	if signatureHeadersPresent(r) {
+		signed, err := h.authenticateSignature(w, r, 0)
+		if err != nil {
+			return contracts.AuthenticatedDevice{}, err
+		}
+		cred.signed = signed
+	} else {
+		deviceID := strings.TrimSpace(r.Header.Get("X-Fleet-DPC-Device-Identifier"))
+		authzHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		secret := ""
+		if len(authzHeader) > 7 && strings.EqualFold(authzHeader[:7], "Bearer ") {
+			secret = strings.TrimSpace(authzHeader[7:])
+		}
+		cred.Device = deviceID
+		cred.Secret = secret
+		if !validDeviceCredential(cred) {
+			return contracts.AuthenticatedDevice{}, contracts.ErrDenied
+		}
+	}
+	tx, err := h.DB.BeginTx(r.Context(), nil)
+	if err != nil {
+		return contracts.AuthenticatedDevice{}, err
+	}
+	defer tx.Rollback()
+	op, _, host, err := h.lockDevice(r.Context(), tx, cred)
+	if err != nil {
+		return contracts.AuthenticatedDevice{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.AuthenticatedDevice{}, err
+	}
+	return contracts.AuthenticatedDevice{OperationID: op, Host: host}, nil
+}
+

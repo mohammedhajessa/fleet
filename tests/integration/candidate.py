@@ -399,6 +399,52 @@ def install_dpc_monitoring_dashboard(source, dashboard):
         b"                <DpcMonitoring host={host} className={fullWidthCardClass} />\n                <VitalsCard\n"))
 
 
+def install_dpc_apps_dashboard(source, dashboard):
+    shutil.copyfile(dashboard / "DpcApps.tsx", source / "frontend/fleetcustom/DpcApps.tsx")
+
+    paths = source / "frontend/router/paths.ts"
+    paths.write_bytes(replace_once(
+        paths.read_bytes(),
+        b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n',
+        b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n'
+        b'  SOFTWARE_DPC_APPS: `${URL_PREFIX}/software/dpc-apps`,\n',
+    ))
+
+    router = source / "frontend/router/index.tsx"
+    text = replace_once(
+        router.read_bytes(),
+        b'import PATHS from "router/paths";\n',
+        b'import { SoftwareDpcAppsPage } from "fleetcustom/DpcApps";\nimport PATHS from "router/paths";\n',
+    )
+    router.write_bytes(replace_once(
+        text,
+        b'              <Route path="library" component={LazySoftwareLibrary} />\n',
+        b'              <Route path="dpc-apps" component={SoftwareDpcAppsPage} />\n'
+        b'              <Route path="library" component={LazySoftwareLibrary} />\n',
+    ))
+
+    software = source / "frontend/pages/SoftwarePage/SoftwarePage.tsx"
+    software.write_bytes(replace_once(
+        software.read_bytes(),
+        b'  {\n    name: "Vulnerabilities",\n    pathname: PATHS.SOFTWARE_VULNERABILITIES,\n  },\n];',
+        b'  {\n    name: "Vulnerabilities",\n    pathname: PATHS.SOFTWARE_VULNERABILITIES,\n  },\n'
+        b'  {\n    name: "Android DPC Apps",\n    pathname: PATHS.SOFTWARE_DPC_APPS,\n  },\n];',
+    ))
+
+    details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"
+    text = replace_once(
+        details.read_bytes(),
+        b'import HostSummaryCard from "../cards/HostSummary";',
+        b'import { DpcHostApps } from "fleetcustom/DpcApps";\nimport HostSummaryCard from "../cards/HostSummary";',
+    )
+    details.write_bytes(replace_once(
+        text,
+        b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
+        b'        <DpcHostApps host={host} canManageApps={isAdminOrMaintainer} />\n'
+        b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
+    ))
+
+
 DPC_REVOCATION_STARTUP = ("\t\tif dpcErr := embedded.CheckDPCRevocationStartup(ctx, dpcDB); dpcErr != nil {\n"
                           "\t\t\tinitFatal(dpcErr, \"protected DPC revocation startup\")\n\t\t}\n")
 
@@ -457,6 +503,7 @@ def build(source, apk, binary, go_bin, cache, dashboard):
     compose.install_enrollment_ui(source, (ROOT / "custom/dashboard/enrollment.js").read_bytes())
     install_dashboard(source)
     install_dpc_monitoring_dashboard(source, ROOT / "custom/dashboard")
+    install_dpc_apps_dashboard(source, ROOT / "custom/dashboard")
     if sha(source / "yarn.lock") != sha(dashboard / "yarn.lock") or not (dashboard / "node_modules").is_dir():
         raise ValueError("cached Dashboard dependencies must match the pinned yarn.lock")
 
