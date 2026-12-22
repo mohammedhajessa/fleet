@@ -260,9 +260,14 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 				return h, uint64(v.User.ID), nil
 			},
 			AuthenticateDevice: handler.AuthenticateDeviceGet,
+			LogError: func(ctx context.Context, op string, err error) {
+				if logger != nil {
+					logger.ErrorContext(ctx, "Custom DPC APK handler error", "op", op, "err", err)
+				}
+			},
 		}
 		if apkHandler.Valid() == nil {
-			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileRequiredForDevice
+			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileDevicePolicies
 			withVars := func(next http.HandlerFunc) http.HandlerFunc {
 				return func(w http.ResponseWriter, r *http.Request) {
 					for k, v := range mux.Vars(r) {

@@ -3,13 +3,17 @@ package apkmanagement
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
@@ -353,4 +357,88 @@ func TestHTTPAuthorizationAndRangeResume(t *testing.T) {
 	if got := rRec.Header().Get("ETag"); got != etag || strings.HasPrefix(got, "W/") {
 		t.Fatalf("expected strong ETag %s, got %q", etag, got)
 	}
+}
+
+func TestHTTPPostAuthDeadlineExtensionAndErrorClassification(t *testing.T) {
+	t.Run("CreateAppHTTP never extends deadlines when authorization denies", func(t *testing.T) {
+		var extended bool
+		h := Handler{
+			AuthorizeCatalogWrite: func(*http.Request) (uint64, error) {
+				return 0, contracts.ErrDenied
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/fleet/android_dpc/apps", nil)
+		req = req.WithContext(contracts.WithTransferDeadlineExtender(req.Context(), func(r, w time.Duration) error {
+			extended = true
+			return nil
+		}))
+		rec := httptest.NewRecorder()
+		h.CreateAppHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403, got %d", rec.Code)
+		}
+		if extended {
+			t.Fatal("deadlines must not be extended when AuthorizeCatalogWrite fails")
+		}
+	})
+
+	t.Run("CreateAppHTTP extends deadlines after authorization succeeds", func(t *testing.T) {
+		var gotRead, gotWrite time.Duration
+		h := Handler{
+			Service: Service{Store: FileStore{Dir: t.TempDir()}},
+			AuthorizeCatalogWrite: func(*http.Request) (uint64, error) {
+				return 1, nil
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/fleet/android_dpc/apps", strings.NewReader("not-multipart"))
+		req = req.WithContext(contracts.WithTransferDeadlineExtender(req.Context(), func(r, w time.Duration) error {
+			gotRead, gotWrite = r, w
+			return nil
+		}))
+		rec := httptest.NewRecorder()
+		h.CreateAppHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for non-multipart body, got %d", rec.Code)
+		}
+		if gotRead != MaxAPKUploadDuration || gotWrite != MaxAPKUploadDuration {
+			t.Fatalf("expected upload deadlines (%v, %v), got (%v, %v)", MaxAPKUploadDuration, MaxAPKUploadDuration, gotRead, gotWrite)
+		}
+	})
+
+	t.Run("writeError maps MaxBytesError, timeout, ENOSPC, and logs unexpected 500", func(t *testing.T) {
+		var logged []string
+		h := Handler{
+			LogError: func(_ context.Context, op string, err error) {
+				logged = append(logged, op+":"+err.Error())
+			},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/fleet/android_dpc/apps", nil)
+
+		rec413 := httptest.NewRecorder()
+		h.writeError(rec413, req, &http.MaxBytesError{Limit: 10})
+		if rec413.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("expected 413 for MaxBytesError, got %d", rec413.Code)
+		}
+
+		rec408 := httptest.NewRecorder()
+		h.writeError(rec408, req, context.DeadlineExceeded)
+		if rec408.Code != http.StatusRequestTimeout {
+			t.Fatalf("expected 408 for DeadlineExceeded, got %d", rec408.Code)
+		}
+
+		rec507 := httptest.NewRecorder()
+		h.writeError(rec507, req, syscall.ENOSPC)
+		if rec507.Code != http.StatusInsufficientStorage {
+			t.Fatalf("expected 507 for ENOSPC, got %d", rec507.Code)
+		}
+
+		rec500 := httptest.NewRecorder()
+		h.writeError(rec500, req, errors.New("boom"))
+		if rec500.Code != http.StatusInternalServerError {
+			t.Fatalf("expected 500 for unexpected error, got %d", rec500.Code)
+		}
+		if len(logged) != 3 {
+			t.Fatalf("expected 3 logged errors (408, 507, 500), got %d: %v", len(logged), logged)
+		}
+	})
 }

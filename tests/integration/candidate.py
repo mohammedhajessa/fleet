@@ -95,7 +95,7 @@ def install_android_pubsub(source):
     anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
     serve.write_bytes(replace_once(
         serve.read_bytes(), anchor,
-        b"\thandler = embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix)\n" + anchor,
+        b"\thandler = embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix), config.Server.URLPrefix)\n" + anchor,
     ))
     # Generate a clean callback URL for new subscriptions.
     android = source / "server/mdm/android/service/service.go"

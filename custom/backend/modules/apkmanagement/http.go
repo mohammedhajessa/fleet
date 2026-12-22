@@ -1,15 +1,26 @@
 package apkmanagement
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
+)
+
+const (
+	// MaxAPKUploadDuration bounds authenticated APK uploads so large packages
+	// (e.g. 200 MB–1 GB over WAN/proxy links) do not hit Fleet's 25s/40s defaults.
+	MaxAPKUploadDuration = 30 * time.Minute
+	// MaxAPKDownloadDuration bounds authenticated device APK downloads.
+	MaxAPKDownloadDuration = 30 * time.Minute
 )
 
 // Handler exposes HTTP endpoints for APK catalog administration, per-host app
@@ -24,6 +35,7 @@ type Handler struct {
 	AuthorizeHostRead     func(*http.Request, uint64) (contracts.Host, error)
 	AuthorizeHostWrite    func(*http.Request, uint64) (contracts.Host, uint64, error)
 	AuthenticateDevice    func(http.ResponseWriter, *http.Request) (contracts.AuthenticatedDevice, error)
+	LogError              func(context.Context, string, error)
 }
 
 func (h Handler) Valid() error {
@@ -42,7 +54,31 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-func writeError(w http.ResponseWriter, err error) {
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func isMaxBytesError(err error) bool {
+	var mbe *http.MaxBytesError
+	if errors.As(err, &mbe) {
+		return true
+	}
+	return err != nil && strings.Contains(err.Error(), "http: request body too large")
+}
+
+func (h Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	var ctx context.Context
+	var op string
+	if r != nil {
+		ctx = r.Context()
+		op = r.Method + " " + r.URL.Path
+	} else {
+		ctx = context.Background()
+	}
 	switch {
 	case errors.Is(err, contracts.ErrDenied):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied"})
@@ -50,11 +86,24 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 	case errors.Is(err, ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, ErrTooLarge):
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": err.Error()})
+	case errors.Is(err, ErrTooLarge), isMaxBytesError(err):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": ErrTooLarge.Error()})
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrInvalidAPK):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case isTimeoutError(err):
+		if h.LogError != nil {
+			h.LogError(ctx, op, err)
+		}
+		writeJSON(w, http.StatusRequestTimeout, map[string]string{"error": "upload timed out before completing"})
+	case errors.Is(err, syscall.ENOSPC):
+		if h.LogError != nil {
+			h.LogError(ctx, op, err)
+		}
+		writeJSON(w, http.StatusInsufficientStorage, map[string]string{"error": "insufficient storage space for APK upload"})
 	default:
+		if h.LogError != nil {
+			h.LogError(ctx, op, err)
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
 }
@@ -95,8 +144,11 @@ func (h Handler) parseUploadMultipart(w http.ResponseWriter, r *http.Request, re
 			break
 		}
 		if err != nil {
-			if strings.Contains(err.Error(), "http: request body too large") {
+			if isMaxBytesError(err) {
 				return nil, UploadInput{}, ErrTooLarge
+			}
+			if isTimeoutError(err) {
+				return nil, UploadInput{}, err
 			}
 			return nil, UploadInput{}, ErrInvalid
 		}
@@ -110,6 +162,9 @@ func (h Handler) parseUploadMultipart(w http.ResponseWriter, r *http.Request, re
 			res, storeErr := h.Store.Store(part)
 			_ = part.Close()
 			if storeErr != nil {
+				if isMaxBytesError(storeErr) {
+					return nil, UploadInput{}, ErrTooLarge
+				}
 				return nil, UploadInput{}, storeErr
 			}
 			staged = &res
@@ -118,6 +173,9 @@ func (h Handler) parseUploadMultipart(w http.ResponseWriter, r *http.Request, re
 		valBytes, readErr := io.ReadAll(io.LimitReader(part, 4096))
 		_ = part.Close()
 		if readErr != nil {
+			if isTimeoutError(readErr) {
+				return nil, UploadInput{}, readErr
+			}
 			return nil, UploadInput{}, ErrInvalid
 		}
 		val := strings.TrimSpace(string(valBytes))
@@ -153,12 +211,12 @@ func (h Handler) parseUploadMultipart(w http.ResponseWriter, r *http.Request, re
 // ListAppsHTTP serves GET /api/v1/fleet/android_dpc/apps?query=...
 func (h Handler) ListAppsHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeCatalogRead == nil || h.AuthorizeCatalogRead(r) != nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	apps, err := h.ListApps(r.Context(), r.URL.Query().Get("query"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apps": apps})
@@ -167,17 +225,17 @@ func (h Handler) ListAppsHTTP(w http.ResponseWriter, r *http.Request) {
 // GetAppHTTP serves GET /api/v1/fleet/android_dpc/apps/{app_id}
 func (h Handler) GetAppHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeCatalogRead == nil || h.AuthorizeCatalogRead(r) != nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	id, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	app, err := h.GetApp(r.Context(), id)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"app": app})
@@ -186,22 +244,24 @@ func (h Handler) GetAppHTTP(w http.ResponseWriter, r *http.Request) {
 // CreateAppHTTP serves POST /api/v1/fleet/android_dpc/apps (Global Admin/Maintainer only).
 func (h Handler) CreateAppHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeCatalogWrite == nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	actorID, err := h.AuthorizeCatalogWrite(r)
 	if err != nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
+	// Lift Fleet's 25s read / 40s write server defaults only after admin auth succeeds.
+	_ = contracts.ExtendTransferDeadlines(r.Context(), MaxAPKUploadDuration, MaxAPKUploadDuration)
 	staged, input, err := h.parseUploadMultipart(w, r, true)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	app, err := h.CreateApp(r.Context(), *staged, input, actorID)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"app": app})
@@ -210,25 +270,26 @@ func (h Handler) CreateAppHTTP(w http.ResponseWriter, r *http.Request) {
 // UpdateAppHTTP serves PUT /api/v1/fleet/android_dpc/apps/{app_id} (Global Admin/Maintainer only).
 func (h Handler) UpdateAppHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeCatalogWrite == nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	actorID, err := h.AuthorizeCatalogWrite(r)
 	if err != nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	id, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	var staged *StagedAPK
 	var input UploadInput
 	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		_ = contracts.ExtendTransferDeadlines(r.Context(), MaxAPKUploadDuration, MaxAPKUploadDuration)
 		staged, input, err = h.parseUploadMultipart(w, r, false)
 		if err != nil {
-			writeError(w, err)
+			h.writeError(w, r, err)
 			return
 		}
 	} else {
@@ -239,7 +300,7 @@ func (h Handler) UpdateAppHTTP(w http.ResponseWriter, r *http.Request) {
 			GlobalPolicy string `json:"global_policy"`
 		}
 		if err := decodeJSON(w, r, 64<<10, &body); err != nil {
-			writeError(w, err)
+			h.writeError(w, r, err)
 			return
 		}
 		input = UploadInput{
@@ -251,7 +312,7 @@ func (h Handler) UpdateAppHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	app, err := h.UpdateApp(r.Context(), id, staged, input, actorID)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"app": app})
@@ -260,20 +321,20 @@ func (h Handler) UpdateAppHTTP(w http.ResponseWriter, r *http.Request) {
 // DeleteAppHTTP serves DELETE /api/v1/fleet/android_dpc/apps/{app_id} (Global Admin/Maintainer only).
 func (h Handler) DeleteAppHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.AuthorizeCatalogWrite == nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	if _, err := h.AuthorizeCatalogWrite(r); err != nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	id, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	if err := h.DeleteApp(r.Context(), id); err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
@@ -309,7 +370,7 @@ func (h Handler) authorizeScopeWrite(r *http.Request, scopeType string, scopeID 
 func (h Handler) UpsertAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	var body struct {
@@ -318,21 +379,21 @@ func (h Handler) UpsertAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 		Policy    string `json:"policy"`
 	}
 	if err := decodeJSON(w, r, 16<<10, &body); err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	if !ValidScope(body.ScopeType, body.ScopeID) || !ValidPolicy(body.Policy) {
-		writeError(w, ErrInvalid)
+		h.writeError(w, r, ErrInvalid)
 		return
 	}
 	actorID, err := h.authorizeScopeWrite(r, body.ScopeType, body.ScopeID)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	asg, err := h.UpsertAssignment(r.Context(), id, body.ScopeType, body.ScopeID, body.Policy, actorID)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"assignment": asg})
@@ -342,7 +403,7 @@ func (h Handler) UpsertAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 func (h Handler) DeleteAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	scopeType := strings.TrimSpace(r.URL.Query().Get("scope_type"))
@@ -351,20 +412,20 @@ func (h Handler) DeleteAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 	if scopeIDRaw != "" {
 		scopeID, err = strconv.ParseUint(scopeIDRaw, 10, 64)
 		if err != nil {
-			writeError(w, ErrInvalid)
+			h.writeError(w, r, ErrInvalid)
 			return
 		}
 	}
 	if !ValidScope(scopeType, scopeID) {
-		writeError(w, ErrInvalid)
+		h.writeError(w, r, ErrInvalid)
 		return
 	}
 	if _, err := h.authorizeScopeWrite(r, scopeType, scopeID); err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	if err := h.DeleteAssignment(r.Context(), id, scopeType, scopeID); err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
@@ -374,21 +435,21 @@ func (h Handler) DeleteAssignmentHTTP(w http.ResponseWriter, r *http.Request) {
 func (h Handler) ListHostAppsHTTP(w http.ResponseWriter, r *http.Request) {
 	hostID, err := parseID(r.PathValue("host_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	if h.AuthorizeHostRead == nil {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	host, err := h.AuthorizeHostRead(r, hostID)
 	if err != nil || host.ID != hostID {
-		writeError(w, contracts.ErrDenied)
+		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
 	apps, err := h.ListHostApps(r.Context(), host)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apps": apps})
@@ -400,21 +461,21 @@ func (h Handler) HostAppActionHTTP(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		hostID, err := parseID(r.PathValue("host_id"))
 		if err != nil {
-			writeError(w, err)
+			h.writeError(w, r, err)
 			return
 		}
 		appID, err := parseID(r.PathValue("app_id"))
 		if err != nil {
-			writeError(w, err)
+			h.writeError(w, r, err)
 			return
 		}
 		if h.AuthorizeHostWrite == nil {
-			writeError(w, contracts.ErrDenied)
+			h.writeError(w, r, contracts.ErrDenied)
 			return
 		}
 		host, _, err := h.AuthorizeHostWrite(r, hostID)
 		if err != nil || host.ID != hostID {
-			writeError(w, contracts.ErrDenied)
+			h.writeError(w, r, contracts.ErrDenied)
 			return
 		}
 		effectiveAction := action
@@ -423,19 +484,19 @@ func (h Handler) HostAppActionHTTP(action string) http.HandlerFunc {
 				Action string `json:"action"`
 			}
 			if err := decodeJSON(w, r, 4<<10, &body); err != nil {
-				writeError(w, err)
+				h.writeError(w, r, err)
 				return
 			}
 			if body.Action == CommandUpdateApp || body.Action == CommandInstallApp {
 				effectiveAction = body.Action
 			} else if body.Action != "" {
-				writeError(w, ErrInvalid)
+				h.writeError(w, r, ErrInvalid)
 				return
 			}
 		}
 		cmd, err := h.IssueHostAppAction(r.Context(), host, appID, effectiveAction)
 		if err != nil {
-			writeError(w, err)
+			h.writeError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"command": cmd})
@@ -456,7 +517,7 @@ func (h Handler) DeviceCatalogHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	apps, err := h.DeviceCatalog(r.Context(), dev)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apps": apps})
@@ -476,20 +537,23 @@ func (h Handler) DeviceDownloadAPKHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	appID, err := parseID(r.PathValue("app_id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	app, err := h.AuthorizeDeviceDownload(r.Context(), dev, appID)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	file, info, err := h.Store.Open(app.SHA256)
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	defer file.Close()
+
+	// Lift Fleet's 40s write timeout only after device auth & download authz succeed.
+	_ = contracts.ExtendTransferDeadlines(r.Context(), 0, MaxAPKDownloadDuration)
 
 	// Strong quoted ETag matches Android ApkDownload.kt (which rejects weak W/ ETags).
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")

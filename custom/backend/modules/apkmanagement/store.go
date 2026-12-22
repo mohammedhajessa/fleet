@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const DefaultMaxAPKBytes int64 = 512 << 20 // 512 MiB
+const DefaultMaxAPKBytes int64 = 1 << 30 // 1 GiB
 
 var (
 	ErrTooLarge        = errors.New("APK exceeds configured maximum size")
