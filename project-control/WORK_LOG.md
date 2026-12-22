@@ -687,8 +687,29 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
     - Added `TransferDeadlineExtender` context hook in `custom/backend/contracts/apk.go` and outermost middleware `WithDPCTransferDeadlines` in `custom/backend/adapters/fleet/transfer_deadlines.go` (chained on the existing `serve.go` anchor in `tests/integration/candidate.py` before `promhttp` strips `ResponseController.Unwrap()`). Deadlines are never lifted before authorization.
     - Extended `apkmanagement/http.go` to lift read/write deadlines to `30m` only after `AuthorizeCatalogWrite` succeeds (`CreateAppHTTP` / `UpdateAppHTTP`) and write deadline to `30m` only after `AuthenticateDevice` + `AuthorizeDeviceDownload` succeed (`DeviceDownloadAPKHTTP`); raised `DefaultMaxAPKBytes` to `1 GiB` (streaming to disk); added clean HTTP `413` (`*http.MaxBytesError`), `408` (timeout), `507` (`ENOSPC`) classification and `slog` `LogError` wiring in `adapters/fleet/register.go`.
   - Re-verified offline: `go vet ./...`, all 6 Go test packages (including `TestWithDPCTransferDeadlinesPostAuthOnly` and `TestHTTPPostAuthDeadlineExtensionAndErrorClassification`), `scripts/check-boundaries.py`, and `py_compile candidate.py`.
+- **Closure:** Operator verified ~200 MB APK upload live on the test VM; PR #3 merged into `main` at `9b035ff`.
 - **Production touched:** No.
-- **Next exact action:** Pull latest `feature/p4-05-apk-management` on the test VM, rebuild `fleet-platform:lab`, upload the ~200 MB APK and verify large upload + device download/install on Host #5, then merge PR #3 into `main`.
+
+### 2026-12-22 — D-060 P4-05 Slice 2A: Per-device App Controls, Runtime Permissions & Device Actions
+
+- **Decision & branch:** D-060 on `feature/p4-05-device-controls` (branched from `main` `9b035ff`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Backend (`custom/backend/modules/android/device_controls.go`, `http.go`, `adapters/fleet/register.go`):**
+  - Added `ParseDeviceAppInventory` & `ListDeviceApps` reading `device_reports.app_inventory` (`{"apps":[...]}`) preserving every installed and hidden app with `hidden`, `suspended`, `enabled`, `managed_by_fleet`, `requested_permissions`, `permission_states`, and latest command status.
+  - Added `ListHostCommands` returning recent durable `device_commands` for the active host generation (`TIMESTAMPDIFF` safe for `ParseTime=false`).
+  - Added `IssueDeviceControlCommand` supporting v155 DPC commands (`set_app_hidden`, `set_app_suspended`, `set_app_enabled`, `launch_app`, `set_app_permission`, `set_permission_policy`, `lock`, `reboot`, `wipe`) with per-package/type pending supersession, Wake signaling, protected-package guard (`com.fleet.dpc`), explicit `confirm_wipe: true` requirement, 1-hour expiry on power/wipe commands, and `403` operator denial responses (`respondOperator`).
+  - Mounted 4 host-scoped authenticated routes in `adapters/fleet/register.go`: `GET /hosts/{host_id}/device-apps`, `POST /hosts/{host_id}/device-apps/action`, `POST /hosts/{host_id}/device-actions`, `GET /hosts/{host_id}/commands`.
+- **Native Dashboard UI (`custom/dashboard/DpcDeviceControls.tsx`, `_dpc-device-controls.scss`, `tests/integration/candidate.py`):**
+  - `DpcHostControls` (Host Details → Details tab): Default permission policy selector (`prompt`/`auto_grant`/`auto_deny`), **Lock**, **Reboot** (confirm modal), **Wipe** (typed hostname/`WIPE` danger confirm modal), and live auto-refreshing **Recent DPC commands** status feed.
+  - `DpcDeviceApps` (Host Details → Software tab): Searchable, filterable table (`All`, `Hidden`, `Suspended`, `Disabled`, `Fleet-managed`, `With runtime permissions`) of every device app with Hide/Unhide, Suspend/Unsuspend, Disable/Enable, Launch, and a **Manage permissions** modal with per-permission live state and Grant/Deny/Reset buttons.
+- **Verified offline:** `go vet ./...`, all 6 Go test packages (including `device_controls_test.go`), `python3 scripts/check-boundaries.py`, `python3 -m py_compile tests/integration/candidate.py`, and official Fleet v4.96.0 prop & anchor checks (`<VitalsCard` `count=1`).
+- **VM feedback & Step 1 refinement (same branch, PR #4):**
+  - Operator rebuilt on VM and verified `DpcDeviceApps` + `set_app_permission` live on Host #5 (`App permission · acknowledged`).
+  - Allowed **Hide / Unhide** on `com.fleet.dpc` (since v155 `CommandExecutor.setAppHidden` toggles only `MainActivity` with `DONT_KILL_APP`, keeping `HeartbeatService` + `WakeConnection` active), while keeping Suspend/Disable blocked on `com.fleet.dpc`.
+  - Added atomic `lock_all_permissions` / `unlock_all_permissions` (`IssueBulkAppPermissions`) in `device_controls.go` and 1-click **Lock all permissions (Admin-only)** / **Unlock all (User-editable)** buttons in `DpcDeviceControls.tsx` (sets `FLAG_PERMISSION_POLICY_FIXED` across all runtime permissions so users cannot modify them in Android Settings).
+  - Added automatic post-action refresh timers (`+2.5s`, `+5.5s`) in `DpcDeviceApps` so updated states from `POST /inventory` appear automatically.
+  - Re-verified offline: `go vet ./...`, all 6 Go packages (including `TestBuildBulkPermissionPayloads`), and `check-boundaries.py`.
+- **Production touched:** No.
+- **Next exact action:** Pull latest `feature/p4-05-device-controls` on the test VM, rebuild `fleet-platform:lab`, verify **Hide/Unhide** on `com.fleet.dpc` and **Lock all permissions (Admin-only)** on Host #5, merge PR #4 into `main`, then begin **P4-05 Slice 2B** (wiring Fleet's native **Controls → OS settings → Configuration profiles** to Custom DPC).
 
 
 

@@ -85,6 +85,20 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			AuthorizeConfigWrite: func(r *http.Request) error {
 				return authorizer.Authorize(r.Context(), &native.AppConfig{}, native.ActionWrite)
 			},
+			AuthorizeRead: func(r *http.Request, id uint64) (contracts.Host, error) {
+				ctx := r.Context()
+				h := contracts.Host{ID: id}
+				err := customDB.QueryRowContext(ctx, `SELECT BIN_TO_UUID(proposed_uuid),team_id,generation
+					FROM reservations WHERE host_id=? AND state='active'`, id).Scan(&h.UUID, &h.Team, &h.Generation)
+				if err != nil {
+					return contracts.Host{}, contracts.ErrDenied
+				}
+				host, err := a.boundHost(ctx, h)
+				if err != nil || authorizer.Authorize(ctx, host, native.ActionRead) != nil {
+					return contracts.Host{}, contracts.ErrDenied
+				}
+				return h, nil
+			},
 			AuthorizeWrite: func(r *http.Request, id uint64) (contracts.Host, error) {
 				ctx := r.Context()
 				h := contracts.Host{ID: id}
@@ -180,6 +194,18 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		r.Handle(base+"/devices/{host_id:[0-9]+}/assignment",
 			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, assignment)),
 		).Methods(http.MethodPut)
+		hostAuthed := func(fn http.HandlerFunc) http.Handler {
+			return auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				for k, v := range mux.Vars(r) {
+					r.SetPathValue(k, v)
+				}
+				fn(w, r)
+			})))
+		}
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps", hostAuthed(handler.ListDeviceAppsHTTP)).Methods(http.MethodGet)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps/action", hostAuthed(handler.DeviceAppActionHTTP)).Methods(http.MethodPost)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-actions", hostAuthed(handler.DeviceActionHTTP)).Methods(http.MethodPost)
+		r.Handle(base+"/hosts/{host_id:[0-9]+}/commands", hostAuthed(handler.ListHostCommandsHTTP)).Methods(http.MethodGet)
 
 		appsDir := strings.TrimSpace(os.Getenv("FLEET_DPC_APPS_DIR"))
 		if appsDir == "" {
