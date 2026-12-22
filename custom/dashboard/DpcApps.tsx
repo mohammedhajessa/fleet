@@ -220,11 +220,11 @@ export const SoftwareDpcAppsPage = () => {
     try {
       const form = new FormData();
       form.append("apk", file, file.name);
-      await sendRequestWithProgress({
-        method: "PUT",
-        path: `/v1/fleet/android_dpc/apps/${app.id}`,
-        data: form,
-      });
+      await sendRequest(
+        "PUT",
+        `/v1/fleet/android_dpc/apps/${app.id}`,
+        form
+      );
       setFeedback(`Updated APK binary for ${app.app_name}.`);
       await refetch();
     } catch (err) {
@@ -332,7 +332,7 @@ export const SoftwareDpcAppsPage = () => {
         </div>
 
         {feedback && <p role="status" style={{ marginBottom: "12px" }}>{feedback}</p>}
-        {(errorMsg || error) && (
+        {Boolean(errorMsg || error) && (
           <p role="alert" style={{ color: "var(--ui-error, #d66c7b)", marginBottom: "12px" }}>
             {errorMsg || "Could not load Android DPC catalog."}
           </p>
@@ -528,7 +528,7 @@ export const DpcHostApps = ({
         />
 
         {feedback && <p role="status" style={{ marginTop: "10px" }}>{feedback}</p>}
-        {(errorMsg || error) && (
+        {Boolean(errorMsg || error) && (
           <p role="alert" style={{ color: "var(--ui-error, #d66c7b)", marginTop: "10px" }}>
             {errorMsg || "Could not load Android DPC apps for this host."}
           </p>
