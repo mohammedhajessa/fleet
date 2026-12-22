@@ -184,7 +184,7 @@ export const DpcHostControls = ({
     }
   );
 
-  const policyOptions: IDropdownOption[] = useMemo(
+  const policyOptions = useMemo(
     () => [
       {
         label: "Prompt user (Default)",
@@ -251,7 +251,6 @@ export const DpcHostControls = ({
 
   return (
     <Card
-      borderRadiusSize="xxlarge"
       paddingSize="xlarge"
       className={`dpc-host-controls ${className || ""}`.trim()}
     >
@@ -522,7 +521,7 @@ export const DpcDeviceApps = ({
 
   const allApps = data?.apps || [];
 
-  const filterOptions: IDropdownOption[] = useMemo(
+  const filterOptions = useMemo(
     () => [
       { label: `All device apps (${allApps.length})`, value: "all" },
       {
@@ -873,7 +872,6 @@ export const DpcDeviceApps = ({
 
   return (
     <Card
-      borderRadiusSize="xxlarge"
       paddingSize="xlarge"
       className="dpc-device-apps"
     >
@@ -940,7 +938,7 @@ export const DpcDeviceApps = ({
           )}
           emptyComponent={() => (
             <EmptyState
-              title="No matching apps on this device"
+              header="No matching apps on this device"
               info="Apps reported in the latest Android DPC inventory will appear here."
             />
           )}
