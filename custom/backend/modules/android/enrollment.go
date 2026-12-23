@@ -68,6 +68,9 @@ type Service struct {
 	// OnProfileResult records apply_profile command outcomes and OS read-back
 	// policy_verification payloads after /results commits.
 	OnProfileResult func(context.Context, string, contracts.Host, string, string, string, string, json.RawMessage)
+	// OnRemoteCommandResult records start_remote_session / stop_remote_session
+	// command outcomes (such as accessibility service unavailable) after /results commits.
+	OnRemoteCommandResult func(context.Context, contracts.Host, string, string, string, string, string)
 }
 
 func assignment(value string) (string, error) {

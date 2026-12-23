@@ -176,7 +176,7 @@ build_gateway_image() {
   trap 'rm -rf "$stage"' RETURN
   (
     cd "${REPO_ROOT}/custom/services/remote-gateway"
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${stage}/remote-gateway" main.go
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${stage}/remote-gateway" .
   )
   local sha
   sha="$(sha256sum "${stage}/remote-gateway" | awk '{print $1}')"

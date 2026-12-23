@@ -31,6 +31,7 @@ import (
 	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
 	apkmgmt "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/apkmanagement"
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/modules/policies"
+	remotemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/remote"
 	"github.com/fleetdm/fleet/v4/server/platform/endpointer"
 	"github.com/fleetdm/fleet/v4/server/service/middleware/auth"
 	kithttp "github.com/go-kit/kit/transport/http"
@@ -220,12 +221,36 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			AuthorizeHostWrite:   authorizeHostWrite,
 			LogError:             policyLogErr,
 		}
+		remoteRelay, relayErr := configuredRemoteRelay()
+		if relayErr != nil {
+			logger.Warn("Custom DPC Remote Control disabled by invalid private Gateway configuration")
+		}
+		remoteLogErr := func(ctx context.Context, op string, err error) {
+			if logger != nil {
+				logger.ErrorContext(ctx, "Custom DPC remote control handler error", "op", op, "err", err)
+			}
+		}
+		remoteHandler := remotemod.Handler{
+			Service: remotemod.Service{
+				DB:           customDB,
+				Relay:        remoteRelay,
+				ServerURL:    serverURL,
+				VerifyHost:   a.Verify,
+				IssueCommand: handler.Service.IssueRemoteCommand,
+				LogError:     remoteLogErr,
+			},
+			AuthorizeHostRead:  handler.AuthorizeRead,
+			AuthorizeHostWrite: authorizeHostWrite,
+		}
 		if apkHandler.Valid() == nil {
 			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileDevicePolicies
 		}
 		if policyHandler.Valid() == nil {
 			handler.Service.OnHeartbeatPolicy = policyHandler.Service.HandleHeartbeatChecksum
 			handler.Service.OnProfileResult = policyHandler.Service.HandleProfileResult
+		}
+		if remoteHandler.Valid() == nil {
+			handler.Service.OnRemoteCommandResult = remoteHandler.Service.HandleCommandResult
 		}
 
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
@@ -389,6 +414,15 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			r.Handle(base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.DeleteTargetHTTP)).Methods(http.MethodDelete)
 			r.Handle(base+"/profiles/{profile_id:[0-9]+}/resend", authed(policyHandler.ResendProfileHTTP)).Methods(http.MethodPost)
 			r.Handle(base+"/hosts/{host_id:[0-9]+}/profile-status", authed(policyHandler.HostProfileStatusHTTP)).Methods(http.MethodGet)
+		}
+		if remoteHandler.Valid() == nil {
+			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.ListHostSessionsHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.StartSessionHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions/{session_uuid}/stop", authed(remoteHandler.StopSessionHTTP)).Methods(http.MethodPost)
+			r.HandleFunc(prefix+remotemod.DeviceWSPath, remoteHandler.DeviceWSHTTP).Methods(http.MethodGet)
+			r.HandleFunc(prefix+remotemod.ViewerWSPath, remoteHandler.ViewerWSHTTP).Methods(http.MethodGet)
+			r.HandleFunc(prefix+remotemod.ControlWSPath, remoteHandler.ControlWSHTTP).Methods(http.MethodGet)
 		}
 		go a.reconcile(ctx, handler.Service, logger)
 	}

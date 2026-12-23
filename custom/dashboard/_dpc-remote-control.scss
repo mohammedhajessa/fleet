@@ -1,0 +1,260 @@
+.dpc-remote-control {
+  display: flex;
+  flex-direction: column;
+  gap: $pad-large;
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: $pad-medium;
+    margin-bottom: $pad-medium;
+  }
+
+  &__status-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-small;
+  }
+
+  &__metric-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: $border-radius;
+    border: 1px solid $ui-fleet-black-10;
+    background-color: $ui-off-white;
+    color: $core-fleet-black;
+    font-size: $xx-small;
+    font-family: "SourceCodePro", monospace;
+    white-space: nowrap;
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    padding-bottom: $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+    margin-bottom: $pad-medium;
+  }
+
+  &__quality-select {
+    min-width: 260px;
+    max-width: 340px;
+    flex: 1 1 260px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-small;
+  }
+
+  &__readonly-note {
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__banner {
+    margin-bottom: $pad-medium;
+  }
+
+  &__stage-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-medium;
+  }
+
+  &__stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 460px;
+    max-height: 74vh;
+    background-color: #0e131f;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius-medium;
+    overflow: hidden;
+  }
+
+  &__canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 74vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+
+    &--live {
+      cursor: pointer;
+    }
+  }
+
+  &__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $pad-small;
+    padding: $pad-xlarge;
+    text-align: center;
+    background: rgba(14, 19, 31, 0.82);
+    color: $core-white;
+  }
+
+  &__overlay-title {
+    margin: 0;
+    font-size: $medium;
+    font-weight: $bold;
+    color: $core-white;
+  }
+
+  &__overlay-sub {
+    margin: 0;
+    max-width: 460px;
+    font-size: $x-small;
+    color: rgba(255, 255, 255, 0.78);
+    line-height: 1.5;
+  }
+
+  &__input-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    padding-top: $pad-small;
+  }
+
+  &__nav-buttons {
+    display: flex;
+    align-items: center;
+    gap: $pad-small;
+  }
+
+  &__text-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-small;
+    flex: 1 1 320px;
+
+    .input-field {
+      flex: 1 1 200px;
+      margin-bottom: 0;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__tables {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-large;
+    overflow-x: auto;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: $x-small;
+
+    th,
+    td {
+      text-align: left;
+      padding: $pad-small $pad-medium;
+      border-bottom: 1px solid $ui-fleet-black-10;
+      vertical-align: middle;
+    }
+
+    th {
+      font-weight: $bold;
+      color: $ui-fleet-black-75;
+    }
+  }
+
+  &__mono {
+    font-family: "SourceCodePro", monospace;
+    text-transform: lowercase;
+  }
+
+  &__reason {
+    max-width: 360px;
+    word-break: break-word;
+    color: $ui-fleet-black-75;
+  }
+
+  &__audit-heading {
+    margin: 0 0 $pad-small;
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+  }
+
+  &__audit-list {
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px;
+      font-size: $xx-small;
+      color: $core-fleet-black;
+    }
+  }
+
+  &__audit-type {
+    font-weight: $bold;
+  }
+
+  &__audit-detail {
+    color: $ui-fleet-black-75;
+  }
+
+  &__audit-time {
+    margin-left: auto;
+    color: $ui-fleet-black-50;
+  }
+}
+
+@media (max-width: 768px) {
+  .dpc-remote-control {
+    &__stage {
+      min-height: 340px;
+    }
+
+    &__toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    &__quality-select {
+      max-width: none;
+    }
+  }
+}

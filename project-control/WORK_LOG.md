@@ -767,7 +767,23 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
     - Resources: Host CPU `p95 = 47.8%` (`9–13%` steady, `63.6%` ramp peak; limit `<= 70%`), Host RAM peak `40.2%` (limit `<= 75%`), MySQL `19` steady / `27` peak threads; peak container RAM `fleet=153 MiB`, `remote-gateway=13.2 MiB`, `mysql=664.6 MiB`, `redis=3.6 MiB`.
   - Raised `listDPCHosts` query limit in `custom/backend/adapters/fleet/register.go` from `500` to `2000` so 600-device target pickers display all enrolled DPC hosts.
 - **Production touched:** No.
-- **Closure:** Merging PR #6 into `main` per owner authorization. Next: plan P4-06 (Remote File Management / Remote Control) or Phase 5 (Production Docker Runtime).
+- **Closure:** Merged PR #6 into `main` at `648239f`.
+
+### 2026-12-23 — D-062 P4-06 Slice 1: Android DPC Remote Control (`R`) with Dedicated Host Details Remote Tab
+
+- **Decision & branch:** D-062 on `feature/p4-06-remote-control` (branched from `main` `648239f`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`; zero Android APK rebuild required — compatible with installed `com.fleet.dpc` v155/v156).
+- **Schema (`custom/database/019_dpc_remote_sessions.sql`, `020_dpc_remote_session_audit.sql`, `tests/mysql_recovery.py`):**
+  - Added durable `dpc_remote_sessions` (SHA-256 `device_token_digest`/`viewer_token_digest`, `operation_id VARBINARY(64)` FK, single-active-session enforcement, `status`/`expires_at`/`last_error`) and append-only `dpc_remote_session_audit` in `fleet_custom`, preserving least-privilege `SELECT, INSERT, UPDATE` runtime grants.
+- **Private Remote Gateway (`custom/services/remote-gateway/{go.mod,main.go,relay.go,relay_test.go}`, `scripts/docker-test-lab.sh`):**
+  - Added zero-dependency bounded in-memory session relay hub (`/relay/subscribe`, `/relay/publish`, `/relay/close`) behind internal TLS + bearer auth with zero DB credentials, 1-slot latest-frame-wins video buffer (max `2 MiB`), separate bounded control queue (64 messages, prioritized over video), automatic `{"type":"stream"}` + cached frame replay on late viewer attach, and cluster cap (`maxRelayRooms = 16`).
+- **Isolated Backend Module (`custom/backend/modules/remote/`, `modules/android/`, `adapters/fleet/`, `scripts/check-boundaries.py`):**
+  - Created `custom/backend/modules/remote/{relay_client.go,service.go,http.go,remote_test.go}`: `StartSession` / `StopSession` / `ListHostSessions` / `AuthenticateWS` / `SessionAlive` / `HandleCommandResult`, `403` operator authz denials, strict `Origin` binding on `/remote/ws/viewer` and `/remote/ws/control`, 60 evt/s control input rate limit, 30-min session TTL + 5-min viewer-idle timeout, and zero query-token logging.
+  - Added `IssueRemoteCommand` and `OnRemoteCommandResult` callback in `modules/android/`; mounted `/remote/ws/{device,viewer,control}` via `MountDPCWake` in `adapters/fleet/wake.go` and REST + WS routes in `adapters/fleet/register.go`.
+- **Native Fleet Dashboard UI (`custom/dashboard/DpcRemoteControl.tsx`, `_dpc-remote-control.scss`, `tests/integration/candidate.py`):**
+  - Added dedicated **Remote** tab (`/hosts/:host_id/remote`) on Host Details for Android DPC hosts with Quality selector (`low`/`balanced`/`high`), Start/End/Refresh controls, 16-byte `SessionProtocol` WebP/JPEG binary frame decoder (`createImageBitmap` → `<canvas>`), `FLAG_PLACEHOLDER` protected-screen overlay, normalized pointer click/long-press/drag/scroll + Back/Home/Recents + keyboard/text input bar, live FPS/resolution/frame-ms/RTT metrics, accessibility-missing guidance, and session audit log.
+- **Verified offline:** `bash -n scripts/docker-test-lab.sh`, `python3 -m py_compile tests/integration/candidate.py tests/mysql_recovery.py`, `go vet` + `go test -v -count=1 ./...` in `custom/services/remote-gateway` (2/2 passed), `go vet` + `go test -count=1 ./...` across all 8 `custom/backend` packages (including `modules/remote`), `python3 scripts/check-boundaries.py`, and all 4 v4.96.0 frontend anchors (`count=1`).
+- **Production touched:** No.
+- **Next exact action:** Rebuild `fleet-platform:lab` and restart the TLS Docker lab on the operator's VM, verify live Remote Control screen streaming and touch/keyboard/nav interaction on physical Host #5 (`com.fleet.dpc` v156), then merge PR #7.
 
 
 

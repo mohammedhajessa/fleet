@@ -323,6 +323,80 @@ func (s Service) IssueProfileCommand(ctx context.Context, host contracts.Host, p
 	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: "apply_profile", Status: "pending"}, nil
 }
 
+// IssueRemoteCommand queues a durable start_remote_session or stop_remote_session
+// command for an active DPC host and immediately kicks the Wake outbox.
+func (s Service) IssueRemoteCommand(ctx context.Context, host contracts.Host, cmdType string, payload json.RawMessage) (contracts.AppCommand, error) {
+	if s.DB == nil || s.Verify == nil || host.ID == 0 || len(payload) == 0 ||
+		(cmdType != "start_remote_session" && cmdType != "stop_remote_session") {
+		return contracts.AppCommand{}, ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	defer tx.Rollback()
+	var op string
+	err = tx.QueryRowContext(ctx, `SELECT r.operation_id
+		FROM reservations r JOIN enrollment e USING(operation_id)
+		WHERE r.host_id=? AND r.proposed_uuid=UUID_TO_BIN(?) AND r.team_id=? AND r.generation=?
+		AND r.state='active' AND NOT e.released AND ((e.secret_digest IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=r.operation_id
+				AND rotation.consumed_at IS NOT NULL FOR UPDATE)) OR EXISTS (
+			SELECT 1 FROM device_signing_keys k WHERE k.active_operation=r.operation_id AND NOT EXISTS (
+				SELECT 1 FROM device_key_recoveries recovery WHERE recovery.operation_id=k.operation_id
+				AND recovery.previous_key_version>=k.key_version FOR UPDATE)
+				AND NOT EXISTS (SELECT 1 FROM device_key_rotations rotation WHERE rotation.operation_id=k.operation_id
+					AND rotation.previous_key_version>=k.key_version AND rotation.consumed_at IS NOT NULL FOR UPDATE)
+			FOR UPDATE)) FOR UPDATE`,
+		host.ID, host.UUID, host.Team, host.Generation).Scan(&op)
+	if errors.Is(err, sql.ErrNoRows) {
+		return contracts.AppCommand{}, contracts.ErrDenied
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err = s.Verify(ctx, host); err != nil {
+		if errors.Is(err, ErrDeleted) {
+			return contracts.AppCommand{}, contracts.ErrDenied
+		}
+		return contracts.AppCommand{}, err
+	}
+	// Supersede any stale pending start/stop remote commands on this host.
+	if _, err = tx.ExecContext(ctx, `UPDATE device_commands
+		SET status='error',error_code='superseded',error_message='Superseded by newer remote session command',resolved_at=UTC_TIMESTAMP(6)
+		WHERE operation_id=? AND generation=? AND status='pending' AND command_type IN ('start_remote_session','stop_remote_session')`,
+		op, host.Generation); err != nil {
+		return contracts.AppCommand{}, err
+	}
+	uuid := commandUUID()
+	_, err = tx.ExecContext(ctx, `INSERT INTO device_commands
+		(command_uuid,operation_id,generation,command_type,payload,created_at,expires_at)
+		VALUES (UUID_TO_BIN(?),?,?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 10 MINUTE)`,
+		uuid, op, host.Generation, cmdType, string(payload))
+	if err == nil && s.Wake != nil {
+		_, err = tx.ExecContext(ctx, `INSERT INTO device_command_wakes (command_uuid,next_attempt,expires_at)
+			VALUES (UUID_TO_BIN(?),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 2 MINUTE)`, uuid)
+	}
+	if err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.AppCommand{}, err
+	}
+	if s.Wake != nil {
+		select {
+		case s.Wake.kick <- struct{}{}:
+		default:
+		}
+	}
+	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: cmdType, Status: "pending"}, nil
+}
+
+type resolvedRemoteCmd struct {
+	cmdType string
+	result  commandResult
+}
+
 func (s Service) commandResults(ctx context.Context, req commandResultsRequest) error {
 	if !validDeviceCredential(req.deviceCredential) || s.DB == nil || s.Verify == nil {
 		return contracts.ErrDenied
@@ -348,6 +422,7 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 		return err
 	}
 	var resolvedProfiles []commandResult
+	var resolvedRemotes []resolvedRemoteCmd
 	for _, result := range req.Results {
 		var cmdType string
 		err := tx.QueryRowContext(ctx, `SELECT command_type FROM device_commands WHERE command_uuid=UUID_TO_BIN(?)
@@ -366,9 +441,11 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 		if err != nil {
 			return err
 		}
-		if cmdType == "apply_profile" {
-			if affected, _ := res.RowsAffected(); affected > 0 {
+		if affected, _ := res.RowsAffected(); affected > 0 {
+			if cmdType == "apply_profile" {
 				resolvedProfiles = append(resolvedProfiles, result)
+			} else if cmdType == "start_remote_session" || cmdType == "stop_remote_session" {
+				resolvedRemotes = append(resolvedRemotes, resolvedRemoteCmd{cmdType: cmdType, result: result})
 			}
 		}
 	}
@@ -378,6 +455,11 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 	if s.OnProfileResult != nil {
 		for _, r := range resolvedProfiles {
 			s.OnProfileResult(ctx, op, host, r.UUID, r.Status, r.Code, r.Message, r.PolicyVerification)
+		}
+	}
+	if s.OnRemoteCommandResult != nil {
+		for _, r := range resolvedRemotes {
+			s.OnRemoteCommandResult(ctx, host, r.result.UUID, r.cmdType, r.result.Status, r.result.Code, r.result.Message)
 		}
 	}
 	return nil
