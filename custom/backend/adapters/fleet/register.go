@@ -320,7 +320,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 					r.team_id,r.generation,e.assignment_to,e.management_mode
 					FROM reservations r JOIN enrollment e USING(operation_id)
 					WHERE r.state='active' AND r.host_id IS NOT NULL AND NOT e.released
-					ORDER BY r.host_id ASC LIMIT 500`)
+					ORDER BY r.host_id ASC LIMIT 2000`)
 				if qErr != nil {
 					http.Error(w, "internal error", http.StatusInternalServerError)
 					return

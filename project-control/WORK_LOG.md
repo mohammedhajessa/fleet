@@ -754,8 +754,20 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
 - **One-command VM runner (`scripts/run-d053-loadtest.sh`):**
   - Runs `--scale 50|200|600|progressive` in `--mode quick` (2m Wake + 2m Poll) or `--mode full` (15m Wake + 15m Poll), samples `/proc/stat`, `/proc/meminfo`, `docker stats`, and MySQL `Threads_connected` every 5s into private files outside Git, and stops isolated containers cleanly without ever running `down -v`.
 - **Verified offline:** `chmod +x scripts/run-d053-loadtest.sh`, `bash -n scripts/docker-test-lab.sh scripts/run-d053-loadtest.sh`, `python3 -m py_compile tests/integration/prepare.py`, `go vet` + `go test -v -count=1 ./...` in `tests/loadtest` (all 3 test groups passed) and all 7 `custom/backend` packages, and `python3 scripts/check-boundaries.py`.
+- **Live VM progressive verification (`c2ea341`, `--scale progressive --mode quick`, isolated `fleet-loadtest-*` stack, Host #5 lab untouched):**
+  - All 3 tiers (**50 → 200 → 600 devices**) passed every D-053 gate with zero protocol errors and zero lost commands.
+  - **600-device tier (`report-600-20261223-065924.json`, `399.8 s`):**
+    - Keystore RFC 9421 enrollment: `600/600` in `19.2 s` (`p99 = 40.1 ms`, zero static secrets).
+    - Global D-061 profile push: `600/600` acked & verified in `6.8 s` (`summary: verified=600, failed=0`).
+    - Anti-storm steady heartbeat rate: `9.32 req/s` (expected `9.09 req/s`).
+    - Heartbeat latency `p99`: `125.7 ms` (`p50 = 12.2 ms`, `p95 = 21.0 ms`, `n = 2874`; limit `<= 1000 ms`).
+    - Wake delivery `p95`: `45.4 ms` (`n = 32`; limit `<= 5000 ms`); post-recovery Wake `p95 = 25.0 ms`.
+    - Gateway-stopped polling fallback `p95`: `60.6 s` (`n = 12`; limit `<= 75000 ms`); `0/48` lost commands.
+    - 600-device WSS reconnect burst after Gateway restart: `28.2 s`.
+    - Resources: Host CPU `p95 = 47.8%` (`9–13%` steady, `63.6%` ramp peak; limit `<= 70%`), Host RAM peak `40.2%` (limit `<= 75%`), MySQL `19` steady / `27` peak threads; peak container RAM `fleet=153 MiB`, `remote-gateway=13.2 MiB`, `mysql=664.6 MiB`, `redis=3.6 MiB`.
+  - Raised `listDPCHosts` query limit in `custom/backend/adapters/fleet/register.go` from `500` to `2000` so 600-device target pickers display all enrolled DPC hosts.
 - **Production touched:** No.
-- **Next exact action:** Run progressive 50 → 200 → 600 baseline test on the operator's VM, inspect real measured metrics and bottlenecks, tune if needed, and verify 600-device D-053 pass before merging PR #6.
+- **Closure:** Merging PR #6 into `main` per owner authorization. Next: plan P4-06 (Remote File Management / Remote Control) or Phase 5 (Production Docker Runtime).
 
 
 
