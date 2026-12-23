@@ -57,11 +57,21 @@ class FramePump(
 
     /** Injectable so tests do not actually wait. */
     private val sleep: (Long) -> Unit = { ms -> Thread.sleep(ms) },
+
+    /**
+     * Backpressure gate checked before taking a frame from the slot. When false
+     * (e.g. OkHttp WebSocket queue already holds an unsent frame on a slow link),
+     * the pump idles while newer captures overwrite [frames] (latest-frame-wins).
+     */
+    private val canSend: () -> Boolean = { true },
+
+    /** Notifies adaptive bitrate control whenever a frame push is deferred by backpressure. */
+    private val onBackpressured: () -> Unit = {},
 ) {
 
     /** What one pass of the pump did. */
     enum class Outcome {
-        /** Nothing to send: disconnected, or the slot was empty. */
+        /** Nothing to send: disconnected, backpressured, or the slot was empty. */
         IDLE,
 
         /** A frame was written to the transport. */
@@ -81,6 +91,11 @@ class FramePump(
      */
     fun pumpOnce(): Outcome {
         if (!isConnected()) return Outcome.IDLE
+        if (!frames.isOccupied()) return Outcome.IDLE
+        if (!canSend()) {
+            onBackpressured()
+            return Outcome.IDLE
+        }
         // Atomic take: the slot is emptied before the send begins.
         val frame = frames.clear() ?: return Outcome.IDLE
         val written = try {

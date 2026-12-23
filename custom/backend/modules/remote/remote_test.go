@@ -19,19 +19,22 @@ import (
 
 func TestValidQualityAndGatewayURL(t *testing.T) {
 	for _, tc := range []struct {
-		in   string
-		want string
-		ok   bool
+		in       string
+		want     string
+		adaptive bool
+		ok       bool
 	}{
-		{"", QualityBalanced, true},
-		{"low", QualityLow, true},
-		{"BALANCED", QualityBalanced, true},
-		{"high", QualityHigh, true},
-		{"ultra", "", false},
+		{"", QualityBalanced, true, true},
+		{"auto", QualityBalanced, true, true},
+		{"AUTO", QualityBalanced, true, true},
+		{"low", QualityLow, false, true},
+		{"BALANCED", QualityBalanced, false, true},
+		{"high", QualityHigh, false, true},
+		{"ultra", "", false, false},
 	} {
-		got, err := validQuality(tc.in)
-		if (err == nil) != tc.ok || got != tc.want {
-			t.Fatalf("validQuality(%q) = (%q, %v), want (%q, ok=%v)", tc.in, got, err, tc.want, tc.ok)
+		got, adaptive, err := validQuality(tc.in)
+		if (err == nil) != tc.ok || got != tc.want || adaptive != tc.adaptive {
+			t.Fatalf("validQuality(%q) = (%q, %v, %v), want (%q, %v, ok=%v)", tc.in, got, adaptive, err, tc.want, tc.adaptive, tc.ok)
 		}
 	}
 

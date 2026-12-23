@@ -23,6 +23,9 @@ internal object RemoteSessionMessages {
         val inputEvents: Long,
         val maxInputMs: Long,
         val sumInputMs: Long,
+        val effectiveTier: String? = null,
+        val networkState: String? = null,
+        val queuedBytes: Long? = null,
     )
 
     fun metrics(value: Metrics): JSONObject = JSONObject().apply {
@@ -34,6 +37,9 @@ internal object RemoteSessionMessages {
         put("input_events", value.inputEvents)
         put("max_input_ms", value.maxInputMs)
         put("sum_input_ms", value.sumInputMs)
+        value.effectiveTier?.let { put("effective_tier", it) }
+        value.networkState?.let { put("network_state", it) }
+        value.queuedBytes?.let { put("queued_bytes", it) }
     }
 
     fun error(code: String, message: String): JSONObject = JSONObject().apply {

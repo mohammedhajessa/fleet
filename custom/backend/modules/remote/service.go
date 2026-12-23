@@ -22,6 +22,7 @@ const (
 	ViewerWSPath  = "/remote/ws/viewer"
 	ControlWSPath = "/remote/ws/control"
 
+	QualityAuto     = "auto"
 	QualityLow      = "low"
 	QualityBalanced = "balanced"
 	QualityHigh     = "high"
@@ -108,16 +109,16 @@ type Service struct {
 	LogError     func(context.Context, string, error)
 }
 
-func validQuality(q string) (string, error) {
+func validQuality(q string) (string, bool, error) {
 	q = strings.ToLower(strings.TrimSpace(q))
-	if q == "" {
-		return QualityBalanced, nil
+	if q == "" || q == QualityAuto {
+		return QualityBalanced, true, nil
 	}
 	switch q {
 	case QualityLow, QualityBalanced, QualityHigh:
-		return q, nil
+		return q, false, nil
 	default:
-		return "", ErrInvalid
+		return "", false, ErrInvalid
 	}
 }
 
@@ -225,7 +226,7 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 	if s.DB == nil || s.Relay == nil || s.ServerURL == nil || s.VerifyHost == nil || s.IssueCommand == nil {
 		return nil, ErrUnavailable
 	}
-	q, err := validQuality(quality)
+	q, adaptive, err := validQuality(quality)
 	if err != nil {
 		return nil, err
 	}
@@ -308,11 +309,12 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 		return nil, err
 	}
 
-	cmdPayload, err := json.Marshal(map[string]string{
+	cmdPayload, err := json.Marshal(map[string]any{
 		"session_uuid": sessionUUID,
 		"gateway_url":  gwURL,
 		"token":        deviceToken,
 		"quality":      q,
+		"adaptive":     adaptive,
 	})
 	if err != nil {
 		return nil, err
@@ -330,7 +332,11 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 	_, _ = s.DB.ExecContext(ctx, `UPDATE dpc_remote_sessions
 		SET start_command_uuid=UUID_TO_BIN(?),status='connecting'
 		WHERE session_uuid=UUID_TO_BIN(?)`, cmd.UUID, sessionUUID)
-	s.recordAudit(ctx, sessionUUID, host.ID, actorID, "session_started", "quality="+q)
+	auditDetail := "quality=" + q
+	if adaptive {
+		auditDetail = "quality=auto"
+	}
+	s.recordAudit(ctx, sessionUUID, host.ID, actorID, "session_started", auditDetail)
 
 	return &StartSessionResult{
 		Session: Session{

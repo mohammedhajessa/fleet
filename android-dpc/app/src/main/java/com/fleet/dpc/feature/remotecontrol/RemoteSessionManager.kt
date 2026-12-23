@@ -29,6 +29,7 @@ class RemoteSessionManager(
     context: Context,
     private val transport: RemoteTransport,
     private val captureProvider: CaptureProvider,
+    private val adaptiveController: AdaptiveStreamController = AdaptiveStreamController(),
 ) : RemoteTransport.Listener {
 
     companion object {
@@ -44,6 +45,7 @@ class RemoteSessionManager(
         private const val MSG_NAV = "nav"
         private const val MSG_PING = "ping"
         private const val MSG_STREAM = "stream"
+        private const val MSG_QUALITY = "quality"
 
         // Input kinds.
         private const val KIND_POINTER = "pointer"
@@ -51,24 +53,12 @@ class RemoteSessionManager(
         private const val KIND_KEY = "key"
 
         // Stale click rejection.
-        //
-        // Frames arrive at the capture rate (one per second at the lowest
-        // quality), and the viewer's stamp can legitimately lag the device's
-        // counter by more than a frame or two while a frame is uploading. A
-        // window of three frames rejected ordinary clicks as stale and made
-        // control feel broken. Thirty frames is still half a minute behind at
-        // one FPS, so a genuinely ancient click -- one aimed at a screen that
-        // has long since changed -- stays rejected, while a live operator's
-        // click takes a long time before it is dropped.
         const val ACCEPT_WINDOW_FRAMES = 30
 
         // Metrics report interval.
         const val METRICS_INTERVAL_MS = 1000L
 
-        // How long the frame pump waits before polling the slot again when it
-        // has nothing to send. Capture starts at one frame per second, so this
-        // is far below the production rate of the buffer; it only bounds how
-        // long a frame sits in the slot once it has been captured.
+        // Short poll delay when slot is empty or transport queue is draining.
         const val FRAME_IDLE_DELAY_MS = 20L
     }
 
@@ -76,32 +66,26 @@ class RemoteSessionManager(
     private val reconnectAttempts = AtomicInteger(0)
     private val lastSentFrameId = AtomicInteger(0)
 
-    // The two session loops. Both are started once by start() and stopped by
-    // stop(); they are never restarted, because a reconnect reuses the same
-    // running session.
     private var frameThread: Thread? = null
     private var metricsThread: Thread? = null
 
-    /**
-     * The device→gateway half of the video path.
-     *
-     * Constructed once so its lambdas pin down the wiring that used to be
-     * missing entirely: capture publishes into a slot, the pump takes it, and
-     * only a frame that was actually written advances [lastSentFrameId] -- the
-     * baseline for the stale-click window in [handleInput].
-     */
     private val framePump = FramePump(
         frames = captureProvider.outgoingFrames,
         isRunning = { running.get() },
         isConnected = { transport.state == RemoteTransport.State.CONNECTED },
         send = { bytes -> transport.sendBinary(bytes) },
-        onSent = { frameId -> lastSentFrameId.set(frameId) },
+        onSent = { frameId ->
+            lastSentFrameId.set(frameId)
+            adaptiveController.onFrameSent(transport.queuedBytes())
+        },
         onDropped = { frameId ->
             Log.w(TAG, "session $sessionUUID: frame $frameId dropped, send failed")
         },
         onError = { e ->
             Log.w(TAG, "session $sessionUUID: frame pump error: ${e.message}")
         },
+        canSend = { adaptiveController.canSendFrame(transport.queuedBytes()) },
+        onBackpressured = { adaptiveController.onBackpressured(transport.queuedBytes()) },
     )
 
     private var sessionUUID: String = ""
@@ -210,6 +194,7 @@ class RemoteSessionManager(
                 // A new viewer attached with an empty canvas. Send it the screen
                 // now, even though it has not changed.
                 MSG_STREAM -> captureProvider.resendCurrentScreen()
+                MSG_QUALITY -> handleQuality(json)
                 else -> Log.w(TAG, "unknown message type: ${json.optString("type")}")
             }
         } catch (e: Exception) {
@@ -232,34 +217,6 @@ class RemoteSessionManager(
         val frameId = json.optInt("frame_id", 0)
         val payload = json.optJSONObject("payload") ?: return
 
-        // Ordering: deliberately none.
-        //
-        // Three attempts at rejecting duplicates on `seq` were made and all three
-        // broke control, which is the signal that the check itself was wrong:
-        //
-        //   1. Strict monotonic. The viewer numbers its input from 1 and starts
-        //      over every time its component mounts, so every click after a tab
-        //      switch or a page reload was refused. Touch dead.
-        //   2. A replay window. A viewer that has sent a handful of events has a
-        //      small counter, so a restarted viewer sending 1, 2, 3 falls inside
-        //      any window wide enough to be useful and is refused anyway.
-        //   3. An explicit stream boundary. Correct in principle, and it still
-        //      did not hold, because the boundary depends on a message surviving
-        //      a relay path that can also drop it.
-        //
-        // The check protects against nothing real. The control channel is a
-        // WebSocket over a single TCP connection, relayed one-to-one by the
-        // gateway without reordering, so messages are delivered in order and
-        // exactly once by construction. Duplicates cannot arrive from the
-        // transport, so the only thing this ever did was refuse genuine input.
-        //
-        // The protection that does matter is the stale-frame check below: it is
-        // what stops a click being applied to a screen that has moved on, and it
-        // is keyed on the frame the operator actually saw.
-        //
-        // `seq` is still parsed and acknowledged, because the viewer uses it to
-        // correlate, but it no longer gates anything.
-
         // Stale click rejection.
         if (frameId < lastSentFrameId.get() - ACCEPT_WINDOW_FRAMES) {
             sendAck(seq, false, "stale_frame")
@@ -281,13 +238,6 @@ class RemoteSessionManager(
         sumInputMs += elapsed
         if (elapsed > maxInputMs) maxInputMs = elapsed
 
-        // Ask for a fresh screen now that the input has been dispatched, rather
-        // than waiting out the rest of the capture interval.
-        //
-        // This is what makes a tap feel answered: without it the operator waits
-        // for the next poll to notice a change that has already happened. The
-        // capture is deferred briefly so the gesture has been applied by the
-        // time the screen is sampled -- see CaptureProvider.requestCaptureAfterInput.
         captureProvider.requestCaptureAfterInput()
 
         sendAck(seq, true, null)
@@ -295,7 +245,17 @@ class RemoteSessionManager(
 
     private fun handlePing(json: JSONObject) {
         val t = json.optLong("t", 0)
+        val rttMs = json.optLong("rtt_ms", 0L)
+        if (rttMs > 0L) {
+            adaptiveController.onRttSample(rttMs)
+        }
         transport.sendText(RemoteSessionMessages.pong(t).toString())
+    }
+
+    private fun handleQuality(json: JSONObject) {
+        val requested = json.optString("quality", AdaptiveStreamController.MODE_AUTO)
+        adaptiveController.setMode(requested)
+        captureProvider.resendCurrentScreen()
     }
 
     // ////////////////////////////////////////////////////////////
@@ -310,14 +270,20 @@ class RemoteSessionManager(
     }
 
     private fun sendMetrics() {
+        val queued = transport.queuedBytes()
+        adaptiveController.tick(queued)
+        val snap = adaptiveController.snapshot()
         transport.sendText(RemoteSessionMessages.metrics(RemoteSessionMessages.Metrics(
-            captureProvider.captureFrames,
-            captureProvider.captureDropped,
-            captureProvider.maxFrameMs,
-            captureProvider.sumFrameMs,
-            inputEvents,
-            maxInputMs,
-            sumInputMs,
+            captureFrames = captureProvider.captureFrames,
+            captureDropped = captureProvider.captureDropped,
+            maxFrameMs = captureProvider.maxFrameMs,
+            sumFrameMs = captureProvider.sumFrameMs,
+            inputEvents = inputEvents,
+            maxInputMs = maxInputMs,
+            sumInputMs = sumInputMs,
+            effectiveTier = snap.spec.name,
+            networkState = snap.networkState,
+            queuedBytes = queued,
         )).toString())
     }
 

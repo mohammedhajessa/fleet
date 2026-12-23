@@ -36,20 +36,9 @@ export interface IDpcRemoteSession {
   updated_at: string;
 }
 
-export interface IDpcRemoteAuditEvent {
-  id: number;
-  session_uuid: string;
-  host_id: number;
-  actor_user_id: number;
-  event_type: string;
-  detail?: string;
-  created_at: string;
-}
-
 interface IHostRemoteSessionsResponse {
   active_session: IDpcRemoteSession | null;
   sessions: IDpcRemoteSession[];
-  audit: IDpcRemoteAuditEvent[];
 }
 
 interface IStartRemoteSessionResponse {
@@ -67,8 +56,18 @@ interface IDeviceMetrics {
   input_events: number;
   max_input_ms: number;
   sum_input_ms: number;
+  effective_tier?: string;
+  network_state?: string;
+  queued_bytes?: number;
 }
 
+interface ITapRipple {
+  id: number;
+  xPct: number;
+  yPct: number;
+}
+
+type QualityMode = "auto" | "low" | "balanced" | "high";
 type IndicatorTone = "success" | "warning" | "error" | "indeterminate";
 
 const PROTOCOL_VERSION = 0x01;
@@ -81,9 +80,10 @@ const DRAG_SLOP_PX = 8;
 const LONG_PRESS_MS = 550;
 
 const QUALITY_OPTIONS: { label: string; value: string }[] = [
-  { label: "Low (640px — bandwidth saver)", value: "low" },
-  { label: "Balanced (1080px — recommended)", value: "balanced" },
-  { label: "High (1440px — crisp detail)", value: "high" },
+  { label: "Auto (Adaptive)", value: "auto" },
+  { label: "Low (540px · Slow link)", value: "low" },
+  { label: "Balanced (1080px)", value: "balanced" },
+  { label: "High (1440px · Crisp)", value: "high" },
 ];
 
 const parseErrorMessage = (err: unknown, fallback: string): string => {
@@ -113,24 +113,32 @@ const sessionStatusMeta = (
   }
 };
 
-const formatAuditEvent = (eventType: string): string => {
-  switch (eventType) {
-    case "session_started":
-      return "Session started";
-    case "device_connected":
-      return "Device connected";
-    case "viewer_connected":
-      return "Viewer attached";
-    case "control_connected":
-      return "Control attached";
-    case "session_stopped":
-      return "Session ended";
-    case "session_expired":
-      return "Session expired";
-    case "session_failed":
-      return "Session failed";
+const formatDuration = (startIso?: string, endIso?: string): string => {
+  if (!startIso || !endIso) return "—";
+  const start = Date.parse(startIso);
+  const end = Date.parse(endIso);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return "—";
+  const secs = Math.max(1, Math.round((end - start) / 1000));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+};
+
+const formatEndReason = (reason?: string): string => {
+  switch (reason) {
+    case "operator_stopped":
+      return "Ended by operator";
+    case "replaced":
+      return "Replaced by newer session";
+    case "expired":
+      return "Session TTL expired";
+    case "device_error":
+      return "Device error";
+    case "command_failed":
+      return "Command delivery failed";
     default:
-      return eventType;
+      return reason || "—";
   }
 };
 
@@ -156,9 +164,7 @@ export const DpcRemoteControl = ({
   const isDpc = Boolean(host && isDpcHost(host));
   const hostId = host?.id;
 
-  const [quality, setQuality] = useState<"low" | "balanced" | "high">(
-    "balanced"
-  );
+  const [quality, setQuality] = useState<QualityMode>("auto");
   const [busyAction, setBusyAction] = useState<"start" | "stop" | null>(null);
   const [activeSessionUUID, setActiveSessionUUID] = useState<string | null>(
     null
@@ -177,13 +183,20 @@ export const DpcRemoteControl = ({
     null
   );
   const [textDraft, setTextDraft] = useState<string>("");
+  const [canvasFocused, setCanvasFocused] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [ripple, setRipple] = useState<ITapRipple | null>(null);
 
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewerWsRef = useRef<WebSocket | null>(null);
   const controlWsRef = useRef<WebSocket | null>(null);
   const pingTimerRef = useRef<number | null>(null);
+  const rippleTimerRef = useRef<number | null>(null);
   const seqRef = useRef<number>(0);
   const lastFrameIdRef = useRef<number>(0);
+  const lastRttRef = useRef<number>(0);
   const frameTimestampsRef = useRef<number[]>([]);
   const renderingRef = useRef<boolean>(false);
   const pendingFrameRef = useRef<{
@@ -205,11 +218,7 @@ export const DpcRemoteControl = ({
     lastMoveSentAt: number;
   } | null>(null);
 
-  const {
-    data,
-    isLoading,
-    refetch,
-  } = useQuery<IHostRemoteSessionsResponse>(
+  const { data, isLoading, refetch } = useQuery<IHostRemoteSessionsResponse>(
     ["dpc-remote-sessions", hostId],
     () =>
       sendRequest(
@@ -251,6 +260,7 @@ export const DpcRemoteControl = ({
     }
     pendingFrameRef.current = null;
     frameTimestampsRef.current = [];
+    lastRttRef.current = 0;
     setFps(0);
     setRttMs(null);
   }, []);
@@ -258,8 +268,19 @@ export const DpcRemoteControl = ({
   useEffect(() => {
     return () => {
       closeSockets();
+      if (rippleTimerRef.current !== null) {
+        window.clearTimeout(rippleTimerRef.current);
+      }
     };
   }, [closeSockets]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   // Surface immediate device errors (e.g. accessibility service disabled) reported via /results.
   useEffect(() => {
@@ -464,6 +485,18 @@ export const DpcRemoteControl = ({
                 input_events: Number(msg.input_events || 0),
                 max_input_ms: Number(msg.max_input_ms || 0),
                 sum_input_ms: Number(msg.sum_input_ms || 0),
+                effective_tier:
+                  typeof msg.effective_tier === "string"
+                    ? msg.effective_tier
+                    : undefined,
+                network_state:
+                  typeof msg.network_state === "string"
+                    ? msg.network_state
+                    : undefined,
+                queued_bytes:
+                  typeof msg.queued_bytes === "number"
+                    ? msg.queued_bytes
+                    : undefined,
               });
             } else if (msg.type === "error") {
               setStreamError(
@@ -489,16 +522,25 @@ export const DpcRemoteControl = ({
       const controlWs = new WebSocket(buildWsUrl(controlPath, viewerToken));
       controlWsRef.current = controlWs;
 
-      controlWs.onopen = () => {
-        pingTimerRef.current = window.setInterval(() => {
-          if (controlWs.readyState === WebSocket.OPEN) {
-            try {
-              controlWs.send(JSON.stringify({ type: "ping", t: Date.now() }));
-            } catch {
-              // Ignore ping failure.
-            }
+      const sendPing = () => {
+        if (controlWs.readyState === WebSocket.OPEN) {
+          try {
+            controlWs.send(
+              JSON.stringify({
+                type: "ping",
+                t: Date.now(),
+                rtt_ms: lastRttRef.current || 0,
+              })
+            );
+          } catch {
+            // Ignore ping failure.
           }
-        }, 10000);
+        }
+      };
+
+      controlWs.onopen = () => {
+        sendPing();
+        pingTimerRef.current = window.setInterval(sendPing, 5000);
       };
 
       controlWs.onmessage = (ev: MessageEvent) => {
@@ -506,7 +548,8 @@ export const DpcRemoteControl = ({
         try {
           const msg = JSON.parse(ev.data) as Record<string, unknown>;
           if (msg.type === "pong" && typeof msg.t === "number") {
-            const delta = Math.max(0, Date.now() - msg.t);
+            const delta = Math.max(1, Date.now() - msg.t);
+            lastRttRef.current = delta;
             setRttMs(delta);
           }
         } catch {
@@ -569,6 +612,50 @@ export const DpcRemoteControl = ({
     }
   };
 
+  const handleQualityChange = (nextMode: QualityMode) => {
+    setQuality(nextMode);
+    if (
+      canManage &&
+      (liveState === "live" || liveState === "protected" || liveState === "connecting")
+    ) {
+      if (sendControlJson({ type: "quality", quality: nextMode })) {
+        notify.success(
+          nextMode === "auto"
+            ? "Switched stream to Auto (Adaptive)."
+            : `Switched stream quality to ${nextMode}.`
+        );
+      }
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    const el = stageContainerRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // Ignore browser fullscreen rejection.
+    }
+  };
+
+  const triggerRipple = (clientX: number, clientY: number) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const xPct = ((clientX - rect.left) / rect.width) * 100;
+    const yPct = ((clientY - rect.top) / rect.height) * 100;
+    setRipple({ id: Date.now(), xPct, yPct });
+    if (rippleTimerRef.current !== null) {
+      window.clearTimeout(rippleTimerRef.current);
+    }
+    rippleTimerRef.current = window.setTimeout(() => setRipple(null), 380);
+  };
+
   const normalizedPoint = (
     clientX: number,
     clientY: number
@@ -588,6 +675,7 @@ export const DpcRemoteControl = ({
     if (!pt) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
+    triggerRipple(e.clientX, e.clientY);
     dragRef.current = {
       pointerId: e.pointerId,
       startClientX: e.clientX,
@@ -696,6 +784,28 @@ export const DpcRemoteControl = ({
     );
   }, [deviceMetrics]);
 
+  const networkBadge = useMemo(() => {
+    if (liveState !== "live" || !deviceMetrics?.network_state) return null;
+    const state = deviceMetrics.network_state;
+    const tier = deviceMetrics.effective_tier;
+    if (state === "congested") {
+      return {
+        label: tier ? `Slow link · ${tier}` : "Slow link",
+        tone: "congested",
+      };
+    }
+    if (state === "adapting") {
+      return {
+        label: tier ? `Adapting · ${tier}` : "Adapting",
+        tone: "adapting",
+      };
+    }
+    return {
+      label: tier ? `Link good · ${tier}` : "Link good",
+      tone: "good",
+    };
+  }, [deviceMetrics, liveState]);
+
   const accessibilityMissing = Boolean(
     streamError &&
       streamError.toLowerCase().includes("accessibility service is not enabled")
@@ -711,98 +821,71 @@ export const DpcRemoteControl = ({
 
   return (
     <div className={`dpc-remote-control ${className || ""}`.trim()}>
-      <Card paddingSize="xlarge" className="dpc-remote-control__card">
-        <div className="dpc-remote-control__header">
-          <CardHeader
-            header="Remote control"
-            subheader="Live screen viewing and touch/keyboard control over same-origin TLS WebSockets."
-          />
-          <div className="dpc-remote-control__status-cluster">
-            <StatusIndicator
-              value={
-                liveState === "protected"
-                  ? "Protected screen"
-                  : topStatus.label
-              }
-              customIndicatorType={topStatus.tone}
+      <Card paddingSize="xlarge" className="dpc-remote-control__console-card">
+        <div className="dpc-remote-control__top-bar">
+          <div className="dpc-remote-control__title-group">
+            <CardHeader
+              header="Remote control"
+              subheader="Live screen view and touch, navigation, and keyboard control."
             />
-            {liveState === "live" && (
-              <span className="dpc-remote-control__metric-pill">
-                {fps.toFixed(1)} fps
-              </span>
-            )}
-            {resolution && liveState === "live" && (
-              <span className="dpc-remote-control__metric-pill">
-                {resolution.width}×{resolution.height}
-              </span>
-            )}
-            {avgFrameMs !== null && liveState === "live" && (
-              <span className="dpc-remote-control__metric-pill">
-                {avgFrameMs} ms frame
-              </span>
-            )}
-            {rttMs !== null && liveState === "live" && (
-              <span className="dpc-remote-control__metric-pill">
-                {rttMs} ms RTT
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="dpc-remote-control__toolbar">
-          <div className="dpc-remote-control__quality-select">
-            <DropdownWrapper
-              name="dpc-remote-quality"
-              options={QUALITY_OPTIONS}
-              value={quality}
-              isDisabled={!canManage || hasActiveSession || busyAction !== null}
-              onChange={(opt) => {
-                if (opt) {
-                  setQuality(String(opt.value) as "low" | "balanced" | "high");
+            <div className="dpc-remote-control__status-badge">
+              <StatusIndicator
+                value={
+                  liveState === "protected"
+                    ? "Protected screen"
+                    : topStatus.label
                 }
-              }}
-            />
+                customIndicatorType={topStatus.tone}
+              />
+            </div>
           </div>
 
-          {canManage ? (
-            <div className="dpc-remote-control__actions">
-              {!hasActiveSession ? (
-                <Button
-                  variant="default"
-                  size="small"
-                  isLoading={busyAction === "start"}
-                  disabled={busyAction !== null}
-                  onClick={handleStartSession}
-                >
-                  Start remote session
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => sendControlJson({ type: "stream" })}
-                >
-                  Refresh frame
-                </Button>
-              )}
-              {canStopSession && (
-                <Button
-                  variant="alert"
-                  size="small"
-                  isLoading={busyAction === "stop"}
-                  disabled={busyAction !== null}
-                  onClick={() => handleStopSession()}
-                >
-                  End session
-                </Button>
-              )}
+          <div className="dpc-remote-control__top-controls">
+            <div className="dpc-remote-control__quality-select">
+              <DropdownWrapper
+                name="dpc-remote-quality"
+                options={QUALITY_OPTIONS}
+                value={quality}
+                isDisabled={!canManage || busyAction !== null}
+                onChange={(opt) => {
+                  if (opt) {
+                    handleQualityChange(String(opt.value) as QualityMode);
+                  }
+                }}
+              />
             </div>
-          ) : (
-            <span className="dpc-remote-control__readonly-note">
-              Admin or maintainer permission is required to start remote control
-              sessions.
-            </span>
-          )}
+
+            {canManage ? (
+              <div className="dpc-remote-control__actions">
+                {!hasActiveSession && (
+                  <Button
+                    variant="default"
+                    size="small"
+                    isLoading={busyAction === "start"}
+                    disabled={busyAction !== null}
+                    onClick={handleStartSession}
+                  >
+                    Start remote session
+                  </Button>
+                )}
+                {canStopSession && (
+                  <Button
+                    variant="alert"
+                    size="small"
+                    isLoading={busyAction === "stop"}
+                    disabled={busyAction !== null}
+                    onClick={() => handleStopSession()}
+                  >
+                    End session
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <span className="dpc-remote-control__readonly-note">
+                Admin or maintainer role required to control this device.
+              </span>
+            )}
+          </div>
         </div>
 
         {streamError && (
@@ -824,28 +907,107 @@ export const DpcRemoteControl = ({
         {!hasActiveSession && activeServerSession && (
           <div className="dpc-remote-control__banner">
             <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
-              An active remote session ({activeServerSession.status},{" "}
-              {activeServerSession.quality}) exists on this host from another
-              tab or operator. Starting a new session will replace it, or click{" "}
-              <strong>End session</strong> to terminate it.
+              An active session ({activeServerSession.status},{" "}
+              {activeServerSession.quality}) is running from another browser tab
+              or operator. Starting a new session replaces it, or click{" "}
+              <strong>End session</strong>.
             </InfoBanner>
           </div>
         )}
 
-        <div className="dpc-remote-control__stage-wrapper">
-          <div className="dpc-remote-control__stage">
+        <div
+          ref={stageContainerRef}
+          className={`dpc-remote-control__workspace ${
+            isFullscreen ? "dpc-remote-control__workspace--fullscreen" : ""
+          }`}
+        >
+          <div className="dpc-remote-control__chrome-bar">
+            <div className="dpc-remote-control__telemetry">
+              {liveState === "live" ? (
+                <>
+                  <span className="dpc-remote-control__pill dpc-remote-control__pill--live">
+                    {fps.toFixed(1)} fps
+                  </span>
+                  {resolution && (
+                    <span className="dpc-remote-control__pill">
+                      {resolution.width}×{resolution.height}
+                    </span>
+                  )}
+                  {avgFrameMs !== null && (
+                    <span className="dpc-remote-control__pill">
+                      {avgFrameMs} ms capture
+                    </span>
+                  )}
+                  {rttMs !== null && (
+                    <span className="dpc-remote-control__pill">
+                      {rttMs} ms RTT
+                    </span>
+                  )}
+                  {networkBadge && (
+                    <span
+                      className={`dpc-remote-control__pill dpc-remote-control__pill--${networkBadge.tone}`}
+                    >
+                      {networkBadge.label}
+                    </span>
+                  )}
+                  {canvasFocused && (
+                    <span className="dpc-remote-control__pill dpc-remote-control__pill--focus">
+                      Keyboard active · Esc = Back
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="dpc-remote-control__chrome-hint">
+                  {liveState === "connecting"
+                    ? "Establishing encrypted stream via Remote Gateway..."
+                    : "Click on the screen once connected to tap, drag, scroll, or type."}
+                </span>
+              )}
+            </div>
+
+            <div className="dpc-remote-control__chrome-actions">
+              {hasActiveSession && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => sendControlJson({ type: "stream" })}
+                >
+                  Refresh frame
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={toggleFullscreen}
+              >
+                {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              </Button>
+            </div>
+          </div>
+
+          <div ref={stageRef} className="dpc-remote-control__stage">
             <canvas
               ref={canvasRef}
               tabIndex={0}
               className={`dpc-remote-control__canvas ${
                 liveState === "live" ? "dpc-remote-control__canvas--live" : ""
               }`}
+              onFocus={() => setCanvasFocused(true)}
+              onBlur={() => setCanvasFocused(false)}
               onPointerDown={onCanvasPointerDown}
               onPointerMove={onCanvasPointerMove}
               onPointerUp={onCanvasPointerUp}
               onWheel={onCanvasWheel}
               onKeyDown={onCanvasKeyDown}
             />
+
+            {ripple && (
+              <span
+                key={ripple.id}
+                className="dpc-remote-control__ripple"
+                style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
+              />
+            )}
 
             {liveState !== "live" && (
               <div className="dpc-remote-control__overlay">
@@ -856,20 +1018,20 @@ export const DpcRemoteControl = ({
                       Connecting to device screen…
                     </p>
                     <p className="dpc-remote-control__overlay-sub">
-                      Wake hint sent. Waiting for Android DPC to attach to
-                      Remote Gateway.
+                      Wake signal sent. Waiting for Android DPC to start
+                      streaming frames.
                     </p>
                   </>
                 )}
                 {liveState === "protected" && (
                   <>
                     <p className="dpc-remote-control__overlay-title">
-                      Screen unavailable (protected window)
+                      Protected screen active
                     </p>
                     <p className="dpc-remote-control__overlay-sub">
-                      The foreground Android window sets FLAG_SECURE (password,
-                      banking, or secure dialog). Streaming resumes
-                      automatically once closed.
+                      The foreground window sets Android FLAG_SECURE (password
+                      or secure dialog). Streaming resumes automatically when it
+                      closes.
                     </p>
                   </>
                 )}
@@ -882,27 +1044,40 @@ export const DpcRemoteControl = ({
                         ? "Remote session ended"
                         : liveState === "failed"
                         ? "Remote session failed"
-                        : "No active remote session"}
+                        : "Ready for remote control"}
                     </p>
                     <p className="dpc-remote-control__overlay-sub">
-                      Click <strong>Start remote session</strong> to view and
-                      control this Android device in real time.
+                      Start a live session to view this Android device and
+                      interact with touch, navigation keys, and keyboard input.
                     </p>
+                    {canManage && (
+                      <div className="dpc-remote-control__overlay-cta">
+                        <Button
+                          variant="default"
+                          size="small"
+                          isLoading={busyAction === "start"}
+                          disabled={busyAction !== null}
+                          onClick={handleStartSession}
+                        >
+                          Start remote session
+                        </Button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
             )}
           </div>
 
-          <div className="dpc-remote-control__input-bar">
-            <div className="dpc-remote-control__nav-buttons">
+          <div className="dpc-remote-control__dock">
+            <div className="dpc-remote-control__nav-group">
               <Button
                 variant="secondary"
                 size="small"
                 disabled={!canManage || liveState !== "live"}
                 onClick={() => sendNav("back")}
               >
-                Back
+                ◀ Back
               </Button>
               <Button
                 variant="secondary"
@@ -910,7 +1085,7 @@ export const DpcRemoteControl = ({
                 disabled={!canManage || liveState !== "live"}
                 onClick={() => sendNav("home")}
               >
-                Home
+                ● Home
               </Button>
               <Button
                 variant="secondary"
@@ -918,7 +1093,7 @@ export const DpcRemoteControl = ({
                 disabled={!canManage || liveState !== "live"}
                 onClick={() => sendNav("recents")}
               >
-                Recents
+                ▢ Recents
               </Button>
             </div>
 
@@ -934,7 +1109,7 @@ export const DpcRemoteControl = ({
             >
               <InputField
                 name="dpc-remote-text-input"
-                placeholder="Type text to send to focused Android input…"
+                placeholder="Send text to focused Android input…"
                 value={textDraft}
                 disabled={!canManage || liveState !== "live"}
                 onChange={(val: string) => setTextDraft(val)}
@@ -953,7 +1128,7 @@ export const DpcRemoteControl = ({
                 disabled={!canManage || liveState !== "live"}
                 onClick={() => sendKey("backspace")}
               >
-                Backspace
+                ⌫
               </Button>
               <Button
                 variant="secondary"
@@ -961,7 +1136,7 @@ export const DpcRemoteControl = ({
                 disabled={!canManage || liveState !== "live"}
                 onClick={() => sendKey("enter")}
               >
-                Enter
+                ↵
               </Button>
             </form>
           </div>
@@ -969,10 +1144,10 @@ export const DpcRemoteControl = ({
       </Card>
 
       <Card paddingSize="xlarge" className="dpc-remote-control__history-card">
-        <div className="dpc-remote-control__header">
+        <div className="dpc-remote-control__history-header">
           <CardHeader
-            header="Remote session audit"
-            subheader="Recorded start, connection, and stop events for this host."
+            header="Session history"
+            subheader="Recent remote control sessions on this device."
           />
           <Button
             variant="secondary"
@@ -991,19 +1166,20 @@ export const DpcRemoteControl = ({
             No remote sessions have been recorded for this host yet.
           </p>
         ) : (
-          <div className="dpc-remote-control__tables">
+          <div className="dpc-remote-control__table-wrap">
             <table className="dpc-remote-control__table">
               <thead>
                 <tr>
                   <th>Status</th>
-                  <th>Quality</th>
+                  <th>Preset</th>
                   <th>Started</th>
+                  <th>Duration</th>
                   <th>Ended</th>
-                  <th>Reason / Error</th>
+                  <th>Notes</th>
                 </tr>
               </thead>
               <tbody>
-                {data.sessions.slice(0, 10).map((s) => {
+                {data.sessions.slice(0, 8).map((s) => {
                   const meta = sessionStatusMeta(s.status);
                   return (
                     <tr key={s.session_uuid}>
@@ -1013,11 +1189,18 @@ export const DpcRemoteControl = ({
                           customIndicatorType={meta.tone}
                         />
                       </td>
-                      <td className="dpc-remote-control__mono">{s.quality}</td>
+                      <td>
+                        <span className="dpc-remote-control__preset-tag">
+                          {s.quality}
+                        </span>
+                      </td>
                       <td>
                         <HumanTimeDiffWithDateTip
                           timeString={s.started_at || s.created_at}
                         />
+                      </td>
+                      <td className="dpc-remote-control__mono">
+                        {formatDuration(s.started_at || s.created_at, s.ended_at)}
                       </td>
                       <td>
                         {s.ended_at ? (
@@ -1027,39 +1210,13 @@ export const DpcRemoteControl = ({
                         )}
                       </td>
                       <td className="dpc-remote-control__reason">
-                        {s.last_error || s.end_reason || "—"}
+                        {s.last_error || formatEndReason(s.end_reason)}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-
-            {data.audit && data.audit.length > 0 && (
-              <div className="dpc-remote-control__audit-list">
-                <h4 className="dpc-remote-control__audit-heading">
-                  Recent audit events
-                </h4>
-                <ul>
-                  {data.audit.slice(0, 12).map((ev) => (
-                    <li key={ev.id}>
-                      <span className="dpc-remote-control__audit-type">
-                        {formatAuditEvent(ev.event_type)}
-                      </span>
-                      {ev.detail && (
-                        <span className="dpc-remote-control__audit-detail">
-                          {" "}
-                          — {ev.detail}
-                        </span>
-                      )}
-                      <span className="dpc-remote-control__audit-time">
-                        <HumanTimeDiffWithDateTip timeString={ev.created_at} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </div>
         )}
       </Card>
