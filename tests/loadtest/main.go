@@ -201,7 +201,7 @@ func main() {
 	flag.StringVar(&cfg.OperatorToken, "operator-token", "", "Optional existing Fleet admin token (runs /api/v1/setup if empty)")
 	flag.IntVar(&cfg.Devices, "devices", 50, "Number of synthetic Keystore DPC devices (50, 200, or 600)")
 	flag.IntVar(&cfg.AppsPerDevice, "apps", 25, "Number of synthetic apps per device inventory")
-	flag.IntVar(&cfg.EnrollConcurrency, "enroll-concurrency", 16, "Concurrent Keystore enrollments during ramp-up")
+	flag.IntVar(&cfg.EnrollConcurrency, "enroll-concurrency", 4, "Concurrent Keystore enrollments during ramp-up")
 	flag.DurationVar(&cfg.Ramp, "ramp", 0, "Staggered device startup spread (0 = auto: 20s/35s/60s)")
 	flag.DurationVar(&cfg.HeartbeatInterval, "heartbeat-interval", 60*time.Second, "Normal device heartbeat interval")
 	flag.DurationVar(&cfg.HeartbeatJitter, "heartbeat-jitter", 12*time.Second, "Random per-heartbeat jitter")
@@ -559,17 +559,26 @@ func (h *harness) enrollDevices(ctx context.Context) ([]*simDevice, error) {
 				"assignment_to":     assignTo,
 				"management_mode":   "device_owner",
 				"public_key":        kp.publicB64,
-				"manufacturer":      "Synthetic",
-				"model":             "D053LoadTablet",
-				"android_version":   "16",
+				"hostname":          devID,
+				"dpc_version":       "1.0.0",
 			})
 			var enrollResp struct {
 				HostUUID string `json:"host_uuid"`
 				KeyID    string `json:"key_id"`
 				Secret   string `json:"secret"`
 			}
-			if err := h.deviceRequest(ctx, kp, http.MethodPost, dpcPrefix+"/enroll", "dpc_enroll", enrollBody, &enrollResp); err != nil {
-				errOnce.Do(func() { firstErr = fmt.Errorf("enroll dev %d: %w", idx+1, err) })
+			var enrollErr error
+			for attempt := 0; attempt < 4; attempt++ {
+				enrollErr = h.deviceRequest(ctx, kp, http.MethodPost, dpcPrefix+"/enroll", "dpc_enroll", enrollBody, &enrollResp)
+				if enrollErr == nil || !strings.Contains(enrollErr.Error(), "HTTP 503") {
+					break
+				}
+				if !sleepCtx(ctx, time.Duration(150*(attempt+1)+int(rand.Int64N(200)))*time.Millisecond) {
+					break
+				}
+			}
+			if enrollErr != nil {
+				errOnce.Do(func() { firstErr = fmt.Errorf("enroll dev %d: %w", idx+1, enrollErr) })
 				return
 			}
 			if enrollResp.Secret != "" {
