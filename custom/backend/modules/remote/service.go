@@ -394,13 +394,19 @@ func (s Service) StopSession(ctx context.Context, host contracts.Host, sessionUU
 
 func (s Service) getSession(ctx context.Context, hostID uint64, sessionUUID string) (*Session, error) {
 	var sess Session
-	var startedAt, endedAt sql.NullTime
+	var expiresUS, createdUS, updatedUS int64
+	var startedUS, endedUS sql.NullInt64
 	err := s.DB.QueryRowContext(ctx, `SELECT BIN_TO_UUID(session_uuid),host_id,actor_user_id,quality,status,
-		expires_at,started_at,ended_at,end_reason,last_error,created_at,updated_at
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',expires_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',started_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',ended_at),
+		end_reason,last_error,
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',created_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',updated_at)
 		FROM dpc_remote_sessions WHERE session_uuid=UUID_TO_BIN(?) AND host_id=?`,
 		sessionUUID, hostID).Scan(
 		&sess.SessionUUID, &sess.HostID, &sess.ActorUserID, &sess.Quality, &sess.Status,
-		&sess.ExpiresAt, &startedAt, &endedAt, &sess.EndReason, &sess.LastError, &sess.CreatedAt, &sess.UpdatedAt,
+		&expiresUS, &startedUS, &endedUS, &sess.EndReason, &sess.LastError, &createdUS, &updatedUS,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -408,12 +414,15 @@ func (s Service) getSession(ctx context.Context, hostID uint64, sessionUUID stri
 	if err != nil {
 		return nil, err
 	}
-	if startedAt.Valid {
-		t := startedAt.Time
+	sess.ExpiresAt = time.UnixMicro(expiresUS).UTC()
+	sess.CreatedAt = time.UnixMicro(createdUS).UTC()
+	sess.UpdatedAt = time.UnixMicro(updatedUS).UTC()
+	if startedUS.Valid {
+		t := time.UnixMicro(startedUS.Int64).UTC()
 		sess.StartedAt = &t
 	}
-	if endedAt.Valid {
-		t := endedAt.Time
+	if endedUS.Valid {
+		t := time.UnixMicro(endedUS.Int64).UTC()
 		sess.EndedAt = &t
 	}
 	return &sess, nil
@@ -427,7 +436,12 @@ func (s Service) ListHostSessions(ctx context.Context, host contracts.Host) (*Ho
 	s.expireStaleSessions(ctx)
 
 	rows, err := s.DB.QueryContext(ctx, `SELECT BIN_TO_UUID(session_uuid),host_id,actor_user_id,quality,status,
-		expires_at,started_at,ended_at,end_reason,last_error,created_at,updated_at
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',expires_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',started_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',ended_at),
+		end_reason,last_error,
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',created_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',updated_at)
 		FROM dpc_remote_sessions WHERE host_id=? ORDER BY created_at DESC LIMIT 20`, host.ID)
 	if err != nil {
 		return nil, err
@@ -440,19 +454,23 @@ func (s Service) ListHostSessions(ctx context.Context, host contracts.Host) (*Ho
 	}
 	for rows.Next() {
 		var sess Session
-		var startedAt, endedAt sql.NullTime
+		var expiresUS, createdUS, updatedUS int64
+		var startedUS, endedUS sql.NullInt64
 		if err := rows.Scan(
 			&sess.SessionUUID, &sess.HostID, &sess.ActorUserID, &sess.Quality, &sess.Status,
-			&sess.ExpiresAt, &startedAt, &endedAt, &sess.EndReason, &sess.LastError, &sess.CreatedAt, &sess.UpdatedAt,
+			&expiresUS, &startedUS, &endedUS, &sess.EndReason, &sess.LastError, &createdUS, &updatedUS,
 		); err != nil {
 			return nil, err
 		}
-		if startedAt.Valid {
-			t := startedAt.Time
+		sess.ExpiresAt = time.UnixMicro(expiresUS).UTC()
+		sess.CreatedAt = time.UnixMicro(createdUS).UTC()
+		sess.UpdatedAt = time.UnixMicro(updatedUS).UTC()
+		if startedUS.Valid {
+			t := time.UnixMicro(startedUS.Int64).UTC()
 			sess.StartedAt = &t
 		}
-		if endedAt.Valid {
-			t := endedAt.Time
+		if endedUS.Valid {
+			t := time.UnixMicro(endedUS.Int64).UTC()
 			sess.EndedAt = &t
 		}
 		resp.Sessions = append(resp.Sessions, sess)
@@ -465,13 +483,16 @@ func (s Service) ListHostSessions(ctx context.Context, host contracts.Host) (*Ho
 		return nil, err
 	}
 
-	aRows, err := s.DB.QueryContext(ctx, `SELECT id,BIN_TO_UUID(session_uuid),host_id,actor_user_id,event_type,detail,created_at
+	aRows, err := s.DB.QueryContext(ctx, `SELECT id,BIN_TO_UUID(session_uuid),host_id,actor_user_id,event_type,detail,
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',created_at)
 		FROM dpc_remote_session_audit WHERE host_id=? ORDER BY created_at DESC, id DESC LIMIT 40`, host.ID)
 	if err == nil {
 		defer aRows.Close()
 		for aRows.Next() {
 			var ev AuditEvent
-			if aRows.Scan(&ev.ID, &ev.SessionUUID, &ev.HostID, &ev.ActorUserID, &ev.EventType, &ev.Detail, &ev.CreatedAt) == nil {
+			var createdUS int64
+			if aRows.Scan(&ev.ID, &ev.SessionUUID, &ev.HostID, &ev.ActorUserID, &ev.EventType, &ev.Detail, &createdUS) == nil {
+				ev.CreatedAt = time.UnixMicro(createdUS).UTC()
 				resp.Audit = append(resp.Audit, ev)
 			}
 		}
@@ -500,9 +521,11 @@ func (s Service) AuthenticateWS(ctx context.Context, role, rawToken string) (*Se
 	}
 
 	var auth SessionAuth
+	var expiresUS int64
 	auth.Role = role
 	err := s.DB.QueryRowContext(ctx, `SELECT BIN_TO_UUID(s.session_uuid),s.operation_id,s.host_id,
-		BIN_TO_UUID(r.proposed_uuid),r.team_id,r.generation,s.actor_user_id,s.expires_at
+		BIN_TO_UUID(r.proposed_uuid),r.team_id,r.generation,s.actor_user_id,
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',s.expires_at)
 		FROM dpc_remote_sessions s
 		JOIN reservations r USING(operation_id)
 		JOIN enrollment e USING(operation_id)
@@ -511,7 +534,7 @@ func (s Service) AuthenticateWS(ctx context.Context, role, rawToken string) (*Se
 		AND r.state='active' AND NOT e.released AND r.generation=s.generation`,
 		tokenDigest(rawToken)).Scan(
 		&auth.SessionUUID, &auth.OperationID, &auth.Host.ID,
-		&auth.Host.UUID, &auth.Host.Team, &auth.Host.Generation, &auth.ActorUserID, &auth.ExpiresAt,
+		&auth.Host.UUID, &auth.Host.Team, &auth.Host.Generation, &auth.ActorUserID, &expiresUS,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, contracts.ErrDenied
@@ -519,6 +542,7 @@ func (s Service) AuthenticateWS(ctx context.Context, role, rawToken string) (*Se
 	if err != nil {
 		return nil, err
 	}
+	auth.ExpiresAt = time.UnixMicro(expiresUS).UTC()
 	if err := s.VerifyHost(ctx, auth.Host); err != nil {
 		return nil, contracts.ErrDenied
 	}

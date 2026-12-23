@@ -220,6 +220,9 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 	rawToken := extractWSToken(r)
 	auth, err := h.AuthenticateWS(r.Context(), role, rawToken)
 	if err != nil {
+		if !errors.Is(err, contracts.ErrDenied) && h.LogError != nil {
+			h.LogError(r.Context(), "WS "+r.URL.Path, err)
+		}
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
