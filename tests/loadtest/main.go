@@ -188,10 +188,6 @@ type harness struct {
 	problems      []string
 	steadyHBCount atomic.Int64
 	steadyActive  atomic.Bool
-
-	profileTargetChecksum string
-	profileAcked          atomic.Int64
-	profileAckMap         sync.Map // hostUUID -> bool
 }
 
 func main() {
@@ -864,6 +860,7 @@ func (h *harness) executeCommands(ctx context.Context, d *simDevice, cmds []wire
 			"status":       "acknowledged",
 		}
 
+		var appliedProfileChecksum string
 		switch cmd.Type {
 		case "inventory":
 			h.postInventory(ctx, d, true, 2)
@@ -873,10 +870,7 @@ func (h *harness) executeCommands(ctx context.Context, d *simDevice, cmds []wire
 			}
 			_ = json.Unmarshal(cmd.Payload, &profPayload)
 			if profPayload.Checksum != "" {
-				d.mu.Lock()
-				d.appliedChecksum = profPayload.Checksum
-				d.readBackCheck = profPayload.Checksum
-				d.mu.Unlock()
+				appliedProfileChecksum = profPayload.Checksum
 				resultEntry["policy_verification"] = map[string]any{
 					"checksum":      profPayload.Checksum,
 					"status":        "verified",
@@ -891,6 +885,10 @@ func (h *harness) executeCommands(ctx context.Context, d *simDevice, cmds []wire
 			ackTime := time.Now()
 			d.mu.Lock()
 			d.ackedCommands[cmd.UUID] = true
+			if appliedProfileChecksum != "" {
+				d.appliedChecksum = appliedProfileChecksum
+				d.readBackCheck = appliedProfileChecksum
+			}
 			d.mu.Unlock()
 
 			h.mu.Lock()
@@ -901,17 +899,6 @@ func (h *harness) executeCommands(ctx context.Context, d *simDevice, cmds []wire
 				}
 			}
 			h.mu.Unlock()
-
-			if cmd.Type == "apply_profile" {
-				d.mu.Lock()
-				cs := d.appliedChecksum
-				d.mu.Unlock()
-				if h.profileTargetChecksum != "" && cs == h.profileTargetChecksum {
-					if _, loaded := h.profileAckMap.LoadOrStore(d.hostUUID, true); !loaded {
-						h.profileAcked.Add(1)
-					}
-				}
-			}
 		}
 	}
 }
@@ -1022,13 +1009,24 @@ func (h *harness) runProfilePhase(ctx context.Context, devices []*simDevice) (*p
 	if err := h.operatorJSON(ctx, http.MethodPost, dpcPrefix+"/profiles", "profile_create_global", body, &createResp); err != nil {
 		return nil, fmt.Errorf("create global profile: %w", err)
 	}
-	h.profileTargetChecksum = createResp.Profile.Checksum
+	targetChecksum := createResp.Profile.Checksum
+	countApplied := func() int {
+		n := 0
+		for _, d := range devices {
+			d.mu.Lock()
+			if d.appliedChecksum == targetChecksum {
+				n++
+			}
+			d.mu.Unlock()
+		}
+		return n
+	}
 
 	// Wait for all N devices to apply & acknowledge the profile.
 	// Allow enough time for Wake outbox fan-out + fallback polling.
 	profileTimeout := max(90*time.Second, time.Duration(len(devices)/4)*time.Second+75*time.Second)
 	waitUntil(ctx, profileTimeout, func() bool {
-		return int(h.profileAcked.Load()) >= len(devices)
+		return countApplied() >= len(devices)
 	})
 	convSec := time.Since(start).Seconds()
 
@@ -1040,13 +1038,19 @@ func (h *harness) runProfilePhase(ctx context.Context, devices []*simDevice) (*p
 			Failed    int `json:"failed"`
 		} `json:"summary"`
 	}
-	_ = h.operatorJSON(ctx, http.MethodGet, dpcPrefix+"/profiles/summary", "profile_summary", nil, &sumResp)
+	// Give the server up to 5s to commit the final /results callbacks before reading /profiles/summary.
+	waitUntil(ctx, 5*time.Second, func() bool {
+		if err := h.operatorJSON(ctx, http.MethodGet, dpcPrefix+"/profiles/summary", "profile_summary", nil, &sumResp); err != nil {
+			return false
+		}
+		return (sumResp.Summary.Verified + sumResp.Summary.Verifying) >= len(devices)
+	})
 
 	rep := &profilePhaseReport{
 		ProfileID:          createResp.Profile.ID,
-		Checksum:           createResp.Profile.Checksum,
+		Checksum:           targetChecksum,
 		TargetDevices:      len(devices),
-		AckedDevices:       int(h.profileAcked.Load()),
+		AckedDevices:       countApplied(),
 		ConvergenceSeconds: convSec,
 		SummaryVerified:    sumResp.Summary.Verified,
 		SummaryVerifying:   sumResp.Summary.Verifying,
