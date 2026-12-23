@@ -18,7 +18,6 @@ import Spinner from "components/Spinner";
 import StatusIndicator from "components/StatusIndicator";
 import { notify } from "components/ToastNotification";
 import { isDpcHost } from "fleetcustom/DpcMonitoring";
-import { IDropdownOption } from "interfaces/dropdownOption";
 import { IHost } from "interfaces/host";
 import sendRequest from "services";
 
@@ -81,7 +80,7 @@ const FLAG_PLACEHOLDER = 0x01;
 const DRAG_SLOP_PX = 8;
 const LONG_PRESS_MS = 550;
 
-const QUALITY_OPTIONS: IDropdownOption[] = [
+const QUALITY_OPTIONS: { label: string; value: string }[] = [
   { label: "Low (640px — bandwidth saver)", value: "low" },
   { label: "Balanced (1080px — recommended)", value: "balanced" },
   { label: "High (1440px — crisp detail)", value: "high" },
@@ -154,7 +153,7 @@ export const DpcRemoteControl = ({
   canManage,
   className,
 }: IDpcRemoteControlProps): JSX.Element | null => {
-  const isDpc = isDpcHost(host);
+  const isDpc = Boolean(host && isDpcHost(host));
   const hostId = host?.id;
 
   const [quality, setQuality] = useState<"low" | "balanced" | "high">(

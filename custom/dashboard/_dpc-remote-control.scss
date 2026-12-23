@@ -81,7 +81,7 @@
     max-height: 74vh;
     background-color: #0e131f;
     border: 1px solid $ui-fleet-black-10;
-    border-radius: $border-radius-medium;
+    border-radius: $border-radius;
     overflow: hidden;
   }
 
@@ -112,14 +112,14 @@
     padding: $pad-xlarge;
     text-align: center;
     background: rgba(14, 19, 31, 0.82);
-    color: $core-white;
+    color: #ffffff;
   }
 
   &__overlay-title {
     margin: 0;
-    font-size: $medium;
+    font-size: 16px;
     font-weight: $bold;
-    color: $core-white;
+    color: #ffffff;
   }
 
   &__overlay-sub {
@@ -238,7 +238,7 @@
 
   &__audit-time {
     margin-left: auto;
-    color: $ui-fleet-black-50;
+    color: $ui-fleet-black-75;
   }
 }
 
