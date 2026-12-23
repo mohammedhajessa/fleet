@@ -740,7 +740,34 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Operator ran pinned Gradle `OwnerUserRestrictionsTest` + `assembleRelease` on the VM (`install_sdk.py` pinned SDK + `mirror.init.gradle`) producing signed `artifacts/android/156/fleet-dpc-156-test.apk` and upgraded physical Host #5 in-place to `com.fleet.dpc 1.0.0` (code `156`).
   - Confirmed live on Host #5 that profiles apply cleanly (`Verifying` / OS read-back), steady-state heartbeat storm is eliminated, and OnePlus OxygenOS's per-app `Mobile data & Wi-Fi` toggle remains editable even with both `DISALLOW_APPS_CONTROL` and `setUserControlDisabledPackages(["com.fleet.dpc"])` active (confirmed OEM Settings firmware limitation outside standard Android Device Owner APIs).
 - **Production touched:** No.
-- **Closure:** Merging PR #5 into `main` per owner authorization. Next: plan P4-05 Slice 3 (Remote File Management) or D-053 50/200/600-device scale verification.
+- **Closure:** Merged PR #5 into `main` at `789831b`.
+
+### 2026-12-22 — D-053 Progressive 50 / 200 / 600-Device Load & Scale Test Harness
+
+- **Decision & branch:** D-053 on `feature/d053-load-test` (branched from `main` `789831b`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Isolated lab project support (`tests/integration/prepare.py`, `scripts/docker-test-lab.sh`):**
+  - Added optional `--project` flag (defaulting to `fleet-platform-integration`) and `--custom-max-conns` plus v156 APK auto-detection so load tests run on a completely separate Compose project (`fleet-loadtest-*`, port `19194`) and never touch or pollute Host #5's `fleet-platform-integration` lab or volumes.
+- **Standalone Go load & scale harness (`tests/loadtest/`):**
+  - `go.mod` / `go.sum`: depends only on `github.com/gorilla/websocket v1.5.3` (already cached in the VM's Go module cache) with pure-Go ECDSA P-256 RFC 9421 `POST`/`GET` signing in `signer.go`.
+  - `main.go`: auto-bootstraps isolated Fleet lab (`/api/v1/setup`), enrolls 50/200/600 synthetic Keystore RFC 9421 devices (verifying zero static secrets), runs v156 split protocol (`/heartbeat` 60s + 12s jitter, `/inventory` with 25 apps, signed `GET /commands/pending`, `/results`) + WSS Wake (`ready`/`wake` + jittered reconnect), pushes a global D-061 profile and checks convergence + anti-storm heartbeat rate, runs Wake-available and Gateway-stopped HTTPS polling fallback + reconnect burst phases, parses continuous host/container/MySQL telemetry, and automatically enforces every D-053 limit (`heartbeat p99 <= 1s`, `wake p95 <= 5s`, `poll p95 <= 75s`, `0 lost commands`, `CPU <= 70%`, `RAM <= 75%`).
+  - `loadtest_test.go`: unit tests verifying canonical RFC 9421 POST & GET signatures against `device_signatures.go` rules, D-053 pass/fail gate logic, and JSONL resource stat aggregation.
+- **One-command VM runner (`scripts/run-d053-loadtest.sh`):**
+  - Runs `--scale 50|200|600|progressive` in `--mode quick` (2m Wake + 2m Poll) or `--mode full` (15m Wake + 15m Poll), samples `/proc/stat`, `/proc/meminfo`, `docker stats`, and MySQL `Threads_connected` every 5s into private files outside Git, and stops isolated containers cleanly without ever running `down -v`.
+- **Verified offline:** `chmod +x scripts/run-d053-loadtest.sh`, `bash -n scripts/docker-test-lab.sh scripts/run-d053-loadtest.sh`, `python3 -m py_compile tests/integration/prepare.py`, `go vet` + `go test -v -count=1 ./...` in `tests/loadtest` (all 3 test groups passed) and all 7 `custom/backend` packages, and `python3 scripts/check-boundaries.py`.
+- **Live VM progressive verification (`c2ea341`, `--scale progressive --mode quick`, isolated `fleet-loadtest-*` stack, Host #5 lab untouched):**
+  - All 3 tiers (**50 → 200 → 600 devices**) passed every D-053 gate with zero protocol errors and zero lost commands.
+  - **600-device tier (`report-600-20261223-065924.json`, `399.8 s`):**
+    - Keystore RFC 9421 enrollment: `600/600` in `19.2 s` (`p99 = 40.1 ms`, zero static secrets).
+    - Global D-061 profile push: `600/600` acked & verified in `6.8 s` (`summary: verified=600, failed=0`).
+    - Anti-storm steady heartbeat rate: `9.32 req/s` (expected `9.09 req/s`).
+    - Heartbeat latency `p99`: `125.7 ms` (`p50 = 12.2 ms`, `p95 = 21.0 ms`, `n = 2874`; limit `<= 1000 ms`).
+    - Wake delivery `p95`: `45.4 ms` (`n = 32`; limit `<= 5000 ms`); post-recovery Wake `p95 = 25.0 ms`.
+    - Gateway-stopped polling fallback `p95`: `60.6 s` (`n = 12`; limit `<= 75000 ms`); `0/48` lost commands.
+    - 600-device WSS reconnect burst after Gateway restart: `28.2 s`.
+    - Resources: Host CPU `p95 = 47.8%` (`9–13%` steady, `63.6%` ramp peak; limit `<= 70%`), Host RAM peak `40.2%` (limit `<= 75%`), MySQL `19` steady / `27` peak threads; peak container RAM `fleet=153 MiB`, `remote-gateway=13.2 MiB`, `mysql=664.6 MiB`, `redis=3.6 MiB`.
+  - Raised `listDPCHosts` query limit in `custom/backend/adapters/fleet/register.go` from `500` to `2000` so 600-device target pickers display all enrolled DPC hosts.
+- **Production touched:** No.
+- **Closure:** Merging PR #6 into `main` per owner authorization. Next: plan P4-06 (Remote File Management / Remote Control) or Phase 5 (Production Docker Runtime).
 
 
 
