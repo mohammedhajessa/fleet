@@ -6,26 +6,10 @@
   &__top-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: $pad-medium;
     margin-bottom: $pad-medium;
-  }
-
-  &__title-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: $pad-medium;
-  }
-
-  &__status-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid $ui-fleet-black-10;
-    background-color: $ui-off-white;
   }
 
   &__top-controls {
@@ -37,7 +21,7 @@
 
   &__quality-select {
     min-width: 215px;
-    max-width: 260px;
+    max-width: 250px;
   }
 
   &__actions {
@@ -65,10 +49,10 @@
     background-color: $ui-off-white;
 
     &--fullscreen {
-      background-color: #0b0f19;
       border: 0;
       border-radius: 0;
       height: 100vh;
+      background-color: $ui-off-white;
 
       .dpc-remote-control__stage {
         flex: 1 1 auto;
@@ -77,17 +61,7 @@
       }
 
       .dpc-remote-control__canvas {
-        max-height: calc(100vh - 118px);
-      }
-
-      .dpc-remote-control__chrome-bar,
-      .dpc-remote-control__dock {
-        background-color: #141a29;
-        border-color: rgba(255, 255, 255, 0.12);
-      }
-
-      .dpc-remote-control__chrome-hint {
-        color: rgba(255, 255, 255, 0.72);
+        max-height: calc(100vh - 124px);
       }
     }
   }
@@ -107,10 +81,18 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: $pad-xsmall;
+  }
+
+  &__divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background-color: $ui-fleet-black-10;
   }
 
   &__chrome-hint {
+    margin-left: $pad-xsmall;
     font-size: $xx-small;
     color: $ui-fleet-black-75;
   }
@@ -121,44 +103,34 @@
     gap: $pad-xsmall;
   }
 
-  &__pill {
+  &__chip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 8px;
+    padding: 2px 8px;
     border-radius: $border-radius;
     border: 1px solid $ui-fleet-black-10;
-    background-color: #ffffff;
+    background-color: $ui-fleet-black-5;
     color: $core-fleet-black;
     font-size: $xx-small;
     font-family: "SourceCodePro", monospace;
     white-space: nowrap;
 
-    &--live {
-      border-color: $core-fleet-green;
+    &--strong {
       font-weight: $bold;
     }
 
     &--good {
       border-color: $core-fleet-green;
-      color: $core-fleet-black;
     }
 
     &--adapting {
-      border-color: #d9822b;
-      color: #8a5200;
-      background-color: #fff8eb;
+      border-color: $ui-fleet-black-25;
+      color: $ui-fleet-black-75;
     }
 
     &--congested {
       border-color: $core-vibrant-red;
       color: $core-vibrant-red;
-      background-color: #fff2f4;
-    }
-
-    &--focus {
-      border-color: $core-vibrant-blue;
-      color: $core-vibrant-blue;
     }
   }
 
@@ -168,11 +140,11 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    min-height: 480px;
+    min-height: 460px;
     max-height: 74vh;
     padding: $pad-medium;
     box-sizing: border-box;
-    background: radial-gradient(circle at 50% 30%, #192236 0%, #0d111a 100%);
+    background-color: $ui-fleet-black-5;
     overflow: hidden;
   }
 
@@ -183,8 +155,8 @@
     width: auto;
     height: auto;
     object-fit: contain;
-    border-radius: 8px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    border: 1px solid $ui-fleet-black-25;
+    border-radius: $border-radius;
     outline: none;
     touch-action: none;
     user-select: none;
@@ -194,21 +166,20 @@
     }
 
     &:focus {
-      box-shadow: 0 0 0 2px $core-vibrant-blue, 0 12px 36px rgba(0, 0, 0, 0.45);
+      border-color: $core-vibrant-blue;
     }
   }
 
   &__ripple {
     position: absolute;
-    width: 28px;
-    height: 28px;
-    margin-left: -14px;
-    margin-top: -14px;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
     border-radius: 50%;
-    border: 2px solid rgba(106, 103, 254, 0.95);
-    background: rgba(106, 103, 254, 0.25);
+    border: 2px solid $core-vibrant-blue;
     pointer-events: none;
-    animation: dpc-remote-ripple 0.36s ease-out forwards;
+    animation: dpc-remote-ripple 0.34s ease-out forwards;
   }
 
   &__overlay {
@@ -221,22 +192,22 @@
     gap: $pad-small;
     padding: $pad-xlarge;
     text-align: center;
-    background: rgba(13, 17, 26, 0.84);
-    color: #ffffff;
+    background-color: $ui-off-white;
+    color: $core-fleet-black;
   }
 
   &__overlay-title {
     margin: 0;
-    font-size: 16px;
+    font-size: $x-small;
     font-weight: $bold;
-    color: #ffffff;
+    color: $core-fleet-black;
   }
 
   &__overlay-sub {
     margin: 0;
     max-width: 440px;
     font-size: $x-small;
-    color: rgba(255, 255, 255, 0.78);
+    color: $ui-fleet-black-75;
     line-height: 1.5;
   }
 
@@ -248,7 +219,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: $pad-medium;
     padding: $pad-small $pad-medium;
     border-top: 1px solid $ui-fleet-black-10;
@@ -259,25 +229,47 @@
     display: inline-flex;
     align-items: center;
     gap: $pad-xsmall;
+    flex-shrink: 0;
+  }
+
+  &__dock-divider {
+    width: 1px;
+    height: 24px;
+    background-color: $ui-fleet-black-10;
+    flex-shrink: 0;
   }
 
   &__text-form {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: $pad-xsmall;
     flex: 1 1 320px;
+    min-width: 0;
+  }
 
+  &__text-input {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    .form-field,
     .input-field {
-      flex: 1 1 200px;
       margin-bottom: 0;
+      width: 100%;
     }
+  }
+
+  &__text-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: $pad-xsmall;
+    flex-shrink: 0;
   }
 
   &__history-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: $pad-medium;
     margin-bottom: $pad-medium;
@@ -342,10 +334,10 @@
 @keyframes dpc-remote-ripple {
   0% {
     transform: scale(0.5);
-    opacity: 0.95;
+    opacity: 0.9;
   }
   100% {
-    transform: scale(1.7);
+    transform: scale(1.6);
     opacity: 0;
   }
 }
@@ -353,8 +345,12 @@
 @media (max-width: 768px) {
   .dpc-remote-control {
     &__stage {
-      min-height: 340px;
+      min-height: 320px;
       padding: $pad-small;
+    }
+
+    &__dock-divider {
+      display: none;
     }
 
     &__top-controls {

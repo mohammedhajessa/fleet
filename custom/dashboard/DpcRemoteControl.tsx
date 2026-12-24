@@ -823,22 +823,10 @@ export const DpcRemoteControl = ({
     <div className={`dpc-remote-control ${className || ""}`.trim()}>
       <Card paddingSize="xlarge" className="dpc-remote-control__console-card">
         <div className="dpc-remote-control__top-bar">
-          <div className="dpc-remote-control__title-group">
-            <CardHeader
-              header="Remote control"
-              subheader="Live screen view and touch, navigation, and keyboard control."
-            />
-            <div className="dpc-remote-control__status-badge">
-              <StatusIndicator
-                value={
-                  liveState === "protected"
-                    ? "Protected screen"
-                    : topStatus.label
-                }
-                customIndicatorType={topStatus.tone}
-              />
-            </div>
-          </div>
+          <CardHeader
+            header="Remote control"
+            subheader="View and interact with this Android device in real time."
+          />
 
           <div className="dpc-remote-control__top-controls">
             <div className="dpc-remote-control__quality-select">
@@ -923,35 +911,45 @@ export const DpcRemoteControl = ({
         >
           <div className="dpc-remote-control__chrome-bar">
             <div className="dpc-remote-control__telemetry">
+              <StatusIndicator
+                value={
+                  liveState === "protected"
+                    ? "Protected screen"
+                    : topStatus.label
+                }
+                indicator={topStatus.tone}
+              />
+
               {liveState === "live" ? (
                 <>
-                  <span className="dpc-remote-control__pill dpc-remote-control__pill--live">
+                  <span className="dpc-remote-control__divider" aria-hidden="true" />
+                  <span className="dpc-remote-control__chip dpc-remote-control__chip--strong">
                     {fps.toFixed(1)} fps
                   </span>
                   {resolution && (
-                    <span className="dpc-remote-control__pill">
+                    <span className="dpc-remote-control__chip">
                       {resolution.width}×{resolution.height}
                     </span>
                   )}
                   {avgFrameMs !== null && (
-                    <span className="dpc-remote-control__pill">
-                      {avgFrameMs} ms capture
+                    <span className="dpc-remote-control__chip">
+                      {avgFrameMs} ms
                     </span>
                   )}
                   {rttMs !== null && (
-                    <span className="dpc-remote-control__pill">
+                    <span className="dpc-remote-control__chip">
                       {rttMs} ms RTT
                     </span>
                   )}
                   {networkBadge && (
                     <span
-                      className={`dpc-remote-control__pill dpc-remote-control__pill--${networkBadge.tone}`}
+                      className={`dpc-remote-control__chip dpc-remote-control__chip--${networkBadge.tone}`}
                     >
                       {networkBadge.label}
                     </span>
                   )}
                   {canvasFocused && (
-                    <span className="dpc-remote-control__pill dpc-remote-control__pill--focus">
+                    <span className="dpc-remote-control__chrome-hint">
                       Keyboard active · Esc = Back
                     </span>
                   )}
@@ -959,8 +957,8 @@ export const DpcRemoteControl = ({
               ) : (
                 <span className="dpc-remote-control__chrome-hint">
                   {liveState === "connecting"
-                    ? "Establishing encrypted stream via Remote Gateway..."
-                    : "Click on the screen once connected to tap, drag, scroll, or type."}
+                    ? "Connecting via Remote Gateway…"
+                    : "Tap, drag, scroll, or type directly once connected."}
                 </span>
               )}
             </div>
@@ -1097,6 +1095,8 @@ export const DpcRemoteControl = ({
               </Button>
             </div>
 
+            <span className="dpc-remote-control__dock-divider" aria-hidden="true" />
+
             <form
               className="dpc-remote-control__text-form"
               onSubmit={(e) => {
@@ -1107,37 +1107,41 @@ export const DpcRemoteControl = ({
                 }
               }}
             >
-              <InputField
-                name="dpc-remote-text-input"
-                placeholder="Send text to focused Android input…"
-                value={textDraft}
-                disabled={!canManage || liveState !== "live"}
-                onChange={(val: string) => setTextDraft(val)}
-              />
-              <Button
-                type="submit"
-                variant="secondary"
-                size="small"
-                disabled={!canManage || liveState !== "live" || !textDraft}
-              >
-                Send
-              </Button>
-              <Button
-                variant="secondary"
-                size="small"
-                disabled={!canManage || liveState !== "live"}
-                onClick={() => sendKey("backspace")}
-              >
-                ⌫
-              </Button>
-              <Button
-                variant="secondary"
-                size="small"
-                disabled={!canManage || liveState !== "live"}
-                onClick={() => sendKey("enter")}
-              >
-                ↵
-              </Button>
+              <div className="dpc-remote-control__text-input">
+                <InputField
+                  name="dpc-remote-text-input"
+                  placeholder="Send text to focused Android input…"
+                  value={textDraft}
+                  disabled={!canManage || liveState !== "live"}
+                  onChange={(val: string) => setTextDraft(val)}
+                />
+              </div>
+              <div className="dpc-remote-control__text-actions">
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="small"
+                  disabled={!canManage || liveState !== "live" || !textDraft}
+                >
+                  Send
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={!canManage || liveState !== "live"}
+                  onClick={() => sendKey("backspace")}
+                >
+                  ⌫
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={!canManage || liveState !== "live"}
+                  onClick={() => sendKey("enter")}
+                >
+                  ↵
+                </Button>
+              </div>
             </form>
           </div>
         </div>
@@ -1186,7 +1190,7 @@ export const DpcRemoteControl = ({
                       <td>
                         <StatusIndicator
                           value={meta.label}
-                          customIndicatorType={meta.tone}
+                          indicator={meta.tone}
                         />
                       </td>
                       <td>
