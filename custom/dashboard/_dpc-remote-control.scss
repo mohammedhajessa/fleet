@@ -1,0 +1,366 @@
+.dpc-remote-control {
+  display: flex;
+  flex-direction: column;
+  gap: $pad-large;
+
+  &__top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    margin-bottom: $pad-medium;
+  }
+
+  &__top-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-small;
+  }
+
+  &__quality-select {
+    min-width: 215px;
+    max-width: 250px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-small;
+  }
+
+  &__readonly-note {
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__banner {
+    margin-bottom: $pad-medium;
+  }
+
+  &__workspace {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    overflow: hidden;
+    background-color: $ui-off-white;
+
+    &--fullscreen {
+      border: 0;
+      border-radius: 0;
+      height: 100vh;
+      background-color: $ui-off-white;
+
+      .dpc-remote-control__stage {
+        flex: 1 1 auto;
+        max-height: none;
+        min-height: 0;
+      }
+
+      .dpc-remote-control__canvas {
+        max-height: calc(100vh - 124px);
+      }
+    }
+  }
+
+  &__chrome-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-small;
+    padding: $pad-small $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+    background-color: $ui-off-white;
+  }
+
+  &__telemetry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background-color: $ui-fleet-black-10;
+  }
+
+  &__chrome-hint {
+    margin-left: $pad-xsmall;
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__chrome-actions {
+    display: flex;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: $border-radius;
+    border: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    color: $core-fleet-black;
+    font-size: $xx-small;
+    font-family: "SourceCodePro", monospace;
+    white-space: nowrap;
+
+    &--strong {
+      font-weight: $bold;
+    }
+
+    &--good {
+      border-color: $core-fleet-green;
+    }
+
+    &--adapting {
+      border-color: $ui-fleet-black-25;
+      color: $ui-fleet-black-75;
+    }
+
+    &--congested {
+      border-color: $core-vibrant-red;
+      color: $core-vibrant-red;
+    }
+  }
+
+  &__stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 460px;
+    max-height: 74vh;
+    padding: $pad-medium;
+    box-sizing: border-box;
+    background-color: $ui-fleet-black-5;
+    overflow: hidden;
+  }
+
+  &__canvas {
+    display: block;
+    max-width: 100%;
+    max-height: calc(74vh - 32px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border: 1px solid $ui-fleet-black-25;
+    border-radius: $border-radius;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+
+    &--live {
+      cursor: pointer;
+    }
+
+    &:focus {
+      border-color: $core-vibrant-blue;
+    }
+  }
+
+  &__ripple {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
+    border-radius: 50%;
+    border: 2px solid $core-vibrant-blue;
+    pointer-events: none;
+    animation: dpc-remote-ripple 0.34s ease-out forwards;
+  }
+
+  &__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $pad-small;
+    padding: $pad-xlarge;
+    text-align: center;
+    background-color: $ui-off-white;
+    color: $core-fleet-black;
+  }
+
+  &__overlay-title {
+    margin: 0;
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+  }
+
+  &__overlay-sub {
+    margin: 0;
+    max-width: 440px;
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+    line-height: 1.5;
+  }
+
+  &__overlay-cta {
+    margin-top: $pad-small;
+  }
+
+  &__dock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-medium;
+    padding: $pad-small $pad-medium;
+    border-top: 1px solid $ui-fleet-black-10;
+    background-color: $ui-off-white;
+  }
+
+  &__nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: $pad-xsmall;
+    flex-shrink: 0;
+  }
+
+  &__dock-divider {
+    width: 1px;
+    height: 24px;
+    background-color: $ui-fleet-black-10;
+    flex-shrink: 0;
+  }
+
+  &__text-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: $pad-xsmall;
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  &__text-input {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    .form-field,
+    .input-field {
+      margin-bottom: 0;
+      width: 100%;
+    }
+  }
+
+  &__text-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: $pad-xsmall;
+    flex-shrink: 0;
+  }
+
+  &__history-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    margin-bottom: $pad-medium;
+  }
+
+  &__empty {
+    margin: 0;
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__table-wrap {
+    overflow-x: auto;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: $x-small;
+
+    th,
+    td {
+      text-align: left;
+      padding: $pad-small $pad-medium;
+      border-bottom: 1px solid $ui-fleet-black-10;
+      vertical-align: middle;
+    }
+
+    th {
+      font-weight: $bold;
+      color: $ui-fleet-black-75;
+      white-space: nowrap;
+    }
+  }
+
+  &__preset-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: $border-radius;
+    border: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    color: $core-fleet-black;
+    font-family: "SourceCodePro", monospace;
+    font-size: $xx-small;
+    text-transform: lowercase;
+  }
+
+  &__mono {
+    font-family: "SourceCodePro", monospace;
+    color: $ui-fleet-black-75;
+    white-space: nowrap;
+  }
+
+  &__reason {
+    max-width: 340px;
+    word-break: break-word;
+    color: $ui-fleet-black-75;
+  }
+}
+
+@keyframes dpc-remote-ripple {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .dpc-remote-control {
+    &__stage {
+      min-height: 320px;
+      padding: $pad-small;
+    }
+
+    &__dock-divider {
+      display: none;
+    }
+
+    &__top-controls {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    &__quality-select {
+      flex: 1 1 180px;
+      max-width: none;
+    }
+  }
+}

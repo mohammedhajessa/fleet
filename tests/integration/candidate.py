@@ -406,12 +406,14 @@ def install_dpc_apps_dashboard(source, dashboard):
     shutil.copyfile(dashboard / "_dpc-device-controls.scss", source / "frontend/fleetcustom/_dpc-device-controls.scss")
     shutil.copyfile(dashboard / "DpcProfiles.tsx", source / "frontend/fleetcustom/DpcProfiles.tsx")
     shutil.copyfile(dashboard / "_dpc-profiles.scss", source / "frontend/fleetcustom/_dpc-profiles.scss")
+    shutil.copyfile(dashboard / "DpcRemoteControl.tsx", source / "frontend/fleetcustom/DpcRemoteControl.tsx")
+    shutil.copyfile(dashboard / "_dpc-remote-control.scss", source / "frontend/fleetcustom/_dpc-remote-control.scss")
 
     index_scss = source / "frontend/index.scss"
     index_scss.write_bytes(replace_once(
         index_scss.read_bytes(),
         b'@import "pages/**/**/*.scss";\n',
-        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n@import "fleetcustom/_dpc-profiles.scss";\n',
+        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n@import "fleetcustom/_dpc-profiles.scss";\n@import "fleetcustom/_dpc-remote-control.scss";\n',
     ))
 
     paths = source / "frontend/router/paths.ts"
@@ -420,6 +422,18 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n',
         b'  SOFTWARE_VULNERABILITIES: `${URL_PREFIX}/software/vulnerabilities`,\n'
         b'  SOFTWARE_DPC_APPS: `${URL_PREFIX}/software/dpc-apps`,\n',
+    )
+    text = replace_once(
+        text,
+        b'  HOST_CONTROLS: (id: number): string => {\n'
+        b'    return `${URL_PREFIX}/hosts/${id}/controls`;\n'
+        b'  },\n',
+        b'  HOST_CONTROLS: (id: number): string => {\n'
+        b'    return `${URL_PREFIX}/hosts/${id}/controls`;\n'
+        b'  },\n'
+        b'  HOST_REMOTE: (id: number): string => {\n'
+        b'    return `${URL_PREFIX}/hosts/${id}/remote`;\n'
+        b'  },\n',
     )
     text = replace_once(
         text,
@@ -608,6 +622,12 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'                <Route path="package" component={LazySoftwareCustomPackage} />\n'
         b'                <Route path="android-dpc" component={SoftwareAndroidDpcApk} />\n',
     )
+    text = replace_once(
+        text,
+        b'              <Route path="policies" component={LazyHostDetailsPage} />\n',
+        b'              <Route path="policies" component={LazyHostDetailsPage} />\n'
+        b'              <Route path="remote" component={LazyHostDetailsPage} />\n',
+    )
     router.write_bytes(replace_once(
         text,
         b'              <Route path="library" component={LazySoftwareLibrary} />\n',
@@ -659,6 +679,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'import { DpcDeviceApps, DpcHostControls } from "fleetcustom/DpcDeviceControls";\n'
         b'import { isDpcHost } from "fleetcustom/DpcMonitoring";\n'
         b'import { DpcHostProfileStatus } from "fleetcustom/DpcProfiles";\n'
+        b'import { DpcRemoteControl } from "fleetcustom/DpcRemoteControl";\n'
         b'import HostSummaryCard from "../cards/HostSummary";',
     )
     text = replace_once(
@@ -667,6 +688,40 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'        <DpcHostApps host={host} canManageApps={isAdminOrMaintainer} />\n'
         b'        <DpcDeviceApps host={host} canManageApps={isAdminOrMaintainer} />\n'
         b'      </div>\n    );\n  };\n\n  const renderContent = (mainContentConfig: IMainContentConfig) => {',
+    )
+    text = replace_once(
+        text,
+        b'    ...(showPoliciesTab\n'
+        b'      ? [\n'
+        b'          {\n'
+        b'            name: "Policies",\n'
+        b'            title: "policies",\n'
+        b'            pathname: PATHS.HOST_POLICIES(hostIdFromURL),\n'
+        b'            count: failingPoliciesCount,\n'
+        b'          },\n'
+        b'        ]\n'
+        b'      : []),\n'
+        b'  ];\n',
+        b'    ...(showPoliciesTab\n'
+        b'      ? [\n'
+        b'          {\n'
+        b'            name: "Policies",\n'
+        b'            title: "policies",\n'
+        b'            pathname: PATHS.HOST_POLICIES(hostIdFromURL),\n'
+        b'            count: failingPoliciesCount,\n'
+        b'          },\n'
+        b'        ]\n'
+        b'      : []),\n'
+        b'    ...(isDpcHost(host)\n'
+        b'      ? [\n'
+        b'          {\n'
+        b'            name: "Remote",\n'
+        b'            title: "remote",\n'
+        b'            pathname: PATHS.HOST_REMOTE(hostIdFromURL),\n'
+        b'          },\n'
+        b'        ]\n'
+        b'      : []),\n'
+        b'  ];\n',
     )
     text = replace_once(
         text,
@@ -691,6 +746,25 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'                  )}\n'
         b'                </TabPanel>\n'
         b'              )}\n',
+    )
+    text = replace_once(
+        text,
+        b'                </TabPanel>\n'
+        b'              )}\n'
+        b'            </Tabs>\n'
+        b'          </TabNav>\n',
+        b'                </TabPanel>\n'
+        b'              )}\n'
+        b'              {isDpcHost(host) && (\n'
+        b'                <TabPanel>\n'
+        b'                  <DpcRemoteControl\n'
+        b'                    host={host}\n'
+        b'                    canManage={isAdminOrMaintainer}\n'
+        b'                  />\n'
+        b'                </TabPanel>\n'
+        b'              )}\n'
+        b'            </Tabs>\n'
+        b'          </TabNav>\n',
     )
     details.write_bytes(replace_once(
         text,

@@ -121,6 +121,11 @@ class FleetAccessibilityService : AccessibilityService() {
         fun isEnabled(): Boolean = activeService.get() != null
     }
 
+    private val screenshotExecutor: java.util.concurrent.ExecutorService =
+        java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "fleet-a11y-screenshot").apply { isDaemon = true }
+        }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService.set(this)
@@ -129,6 +134,7 @@ class FleetAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         activeService.set(null)
+        screenshotExecutor.shutdownNow()
         Log.w(TAG, "accessibility service disconnected")
         super.onDestroy()
     }
@@ -202,7 +208,7 @@ class FleetAccessibilityService : AccessibilityService() {
         try {
             takeScreenshot(
                 android.view.Display.DEFAULT_DISPLAY,
-                mainExecutor,
+                screenshotExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshotResult: AccessibilityService.ScreenshotResult) {
                         var wrapped: Bitmap? = null

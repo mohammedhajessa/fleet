@@ -54,6 +54,7 @@ import com.fleet.dpc.feature.heartbeat.HeartbeatAlarmReceiver
 import com.fleet.dpc.feature.heartbeat.HeartbeatScheduler
 import com.fleet.dpc.feature.notifications.NotificationDismissOutcome
 import com.fleet.dpc.feature.notifications.NotificationMonitor
+import com.fleet.dpc.feature.remotecontrol.AdaptiveStreamController
 import com.fleet.dpc.feature.remotecontrol.CaptureProvider
 import com.fleet.dpc.feature.remotecontrol.FleetAccessibilityService
 import com.fleet.dpc.feature.remotecontrol.KeyguardDismissActivity
@@ -278,6 +279,7 @@ object CommandExecutor {
         val gatewayURL = payload.optString("gateway_url")
         val token = payload.optString("token")
         val qualityName = payload.optString("quality", "balanced")
+        val adaptiveRequested = payload.optBoolean("adaptive", qualityName.equals("auto", ignoreCase = true))
 
         if (sessionUUID.isBlank() || gatewayURL.isBlank() || token.isBlank()) {
             error("start_remote_session: missing session_uuid, gateway_url, or token")
@@ -287,14 +289,16 @@ object CommandExecutor {
         stopRemoteSession(context, JSONObject())
 
         val quality = RemoteSessionQuality.fromName(qualityName)
+        val adaptiveMode = if (adaptiveRequested) AdaptiveStreamController.MODE_AUTO else qualityName
+        val adaptiveController = AdaptiveStreamController(adaptiveMode)
         val service = FleetAccessibilityService.activeService.get()
         if (service == null) {
             error("accessibility service is not enabled")
         }
 
-        val captureProvider = CaptureProvider(service, quality)
+        val captureProvider = CaptureProvider(service, quality, adaptiveController)
         val transport = WsClient()
-        val manager = RemoteSessionManager(context, transport, captureProvider)
+        val manager = RemoteSessionManager(context, transport, captureProvider, adaptiveController)
 
         activeRemoteSession = manager
         manager.start(sessionUUID, gatewayURL, token, quality)

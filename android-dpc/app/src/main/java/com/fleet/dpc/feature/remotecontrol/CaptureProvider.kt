@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
 class CaptureProvider(
     private val service: FleetAccessibilityService,
     private val quality: RemoteSessionQuality,
+    private val adaptiveController: AdaptiveStreamController = AdaptiveStreamController(quality.name),
 ) {
     companion object {
         private const val TAG = "CaptureProvider"
@@ -48,21 +49,14 @@ class CaptureProvider(
         // How long to wait between capture attempts.
         //
         // This is the largest single term in end-to-end latency, so the numbers
-        // matter more than they look. The capture is a poll: after every attempt
-        // the loop sleeps, and the sleep is added on top of the capture and
-        // encode time, so the real period is always longer than this. At the
-        // old 1000 ms an operator's tap was followed by up to a second of
-        // unchanged screen before the device reacted, which reads as lag the
-        // whole time.
+        // matter more than they look. The capture loop now uses deadline pacing
+        // (`remaining = targetInterval - elapsed`) rather than sleeping the full
+        // interval after encoding, so capture+encode work no longer drags FPS
+        // below the platform ceiling.
         //
-        // These must not go below the platform's own screenshot rate limit,
-        // which is undocumented and differs by release and OEM build. Asking
-        // faster is not "no frames": the platform answers with
-        // ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT, the capture comes back empty,
-        // and the viewer is told the device cannot capture its screen at all.
-        // That is exactly what a floor of 100 ms produced. [adaptiveIntervalFloor]
-        // now raises the interval at runtime if a build needs more, so the
-        // default can stay responsive without assuming a limit it cannot know.
+        // [adaptiveFloorMs] steps gently up via AdaptiveStreamController's floor
+        // ladder (250 -> 340 -> 420 -> 550...) instead of doubling straight to
+        // 500 ms on an Android 12-16 333 ms limit.
         const val INITIAL_INTERVAL_MS = 250L
         const val MIN_INTERVAL_MS = 250L
         const val MAX_INTERVAL_MS = 5000L
@@ -70,31 +64,14 @@ class CaptureProvider(
         /**
          * How many consecutive "asked too soon" rejections before the interval is
          * treated as genuinely too fast.
-         *
-         * A single one is not proof of anything -- it can be a transient race
-         * with another screen reader. Two in a row means the interval is really
-         * under the platform's floor, so the floor is raised rather than the
-         * session being told capture is impossible.
          */
         const val INTERVAL_REJECTIONS_TO_RAISE_FLOOR = 2
 
-        /**
-         * How much the interval grows each time the platform rejects the rate.
-         *
-         * Multiplicative because the limit is unknown and multiplicative: a
-         * device needing 1 s to accept a screenshot should not need thirty
-         * separate failures to get there.
-         */
+        /** Retained for compatibility with rate-limit characterization tests. */
         const val INTERVAL_RAISE_FACTOR = 2L
 
         /**
          * The platform's "you asked too soon" code.
-         *
-         * `AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT`. Named
-         * here so the capture loop reads as prose, and given a value that matches
-         * the platform rather than being taken on trust: the accessibility
-         * screenshot error codes are -1 INTERNAL_ERROR, -2 SECURE_WINDOW and -3
-         * INTERVAL_TIME_SHORT.
          */
         const val ACCESSIBILITY_ERROR_INTERVAL_TOO_SHORT =
             FleetAccessibilityService.SCREENSHOT_ERROR_INTERVAL_TOO_SHORT
@@ -103,26 +80,18 @@ class CaptureProvider(
         private const val INTERVAL_REJECTIONS_TO_HALVE_LABEL = "twice in a row"
 
         /**
-         * Consecutive unchanged captures before the rate is halved.
-         *
-         * Lower than it was, because this counter is the only thing standing
-         * between a still screen and an idle device hammering a screenshot API
-         * four times a second forever. Four is enough to be sure the screen is
-         * genuinely static, and it gets back to the fast rate in about a second
-         * rather than half a minute -- which is what made the old value so
-         * noticeable: after touching anything, the rate crawled back up for
-         * 30 captures before it was responsive again.
+         * Consecutive clean captures before halving back toward the floor.
          */
         const val CLEAN_FRAMES_TO_HALVE = 4
 
         /**
+         * Consecutive successful captures before gently probing one step lower
+         * on the platform floor ladder in case an earlier rejection was transient.
+         */
+        const val SUCCESSES_TO_PROBE_FLOOR = 40
+
+        /**
          * How long after dispatching an input event to look for its effect.
-         *
-         * Longer than the click gesture's own duration (100 ms) so the tap has
-         * actually been applied when the screen is sampled. Sampling sooner is
-         * what made the original version of this feature see nothing: it
-         * captured the pre-click screen, the fingerprint matched, and the frame
-         * was discarded as unchanged.
          */
         const val INPUT_SETTLE_MS = 160L
 
@@ -134,18 +103,14 @@ class CaptureProvider(
 
     /**
      * The fastest interval this device will actually accept.
-     *
-     * The platform's screenshot rate limit is undocumented and varies by release
-     * and OEM build, so it cannot be hardcoded from outside. This starts at
-     * [MIN_INTERVAL_MS] and is raised, at runtime, if the platform answers with
-     * ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT. That is what makes an
-     * aggressive default safe: a build that needs more space finds out and
-     * settles at its own rate instead of failing every capture forever.
      */
     private val adaptiveFloorMs = AtomicLong(MIN_INTERVAL_MS)
 
     /** Consecutive "asked too soon" rejections, reset by any successful capture. */
     @Volatile private var intervalRejections = 0
+
+    /** Consecutive successful screenshots since last rate rejection. */
+    @Volatile private var consecutiveSuccesses = 0
 
     /** Whether the "this OS cannot capture" line has already been written. */
     @Volatile private var unsupportedLogged = false
@@ -154,6 +119,12 @@ class CaptureProvider(
     private val frameId = AtomicInteger(0)
     private val intervalMs = AtomicLong(INITIAL_INTERVAL_MS.toLong())
     private val cleanFrames = AtomicInteger(0)
+
+    /** Reusable scaled bitmap & output buffer (capture thread only) to avoid per-frame GC spikes. */
+    private var reusableScratch: Bitmap? = null
+    private var reusableCanvas: Canvas? = null
+    private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val encodeBuffer = ByteArrayOutputStream(64 * 1024)
 
     /** Whether the last pass ran while the keyguard was up.
      *  Null means the screen state has not been sampled yet this session. */
@@ -174,16 +145,12 @@ class CaptureProvider(
 
     /**
      * Starts the capture loop on a background thread.
-     *
-     * The loop runs at the current interval, taking a screenshot, checking
-     * the fingerprint, encoding if changed, and storing in slot B.
      */
     fun start() {
         if (running.getAndSet(true)) return
         cleanFrames.set(0)
+        consecutiveSuccesses = 0
         frameGate.reset()
-        // A wake-up left over from before the loop restarted would shorten the
-        // first interval for no reason.
         captureWake.reset()
         captureThread = Thread({ captureLoop() }, "remote-capture").apply {
             isDaemon = true
@@ -199,10 +166,11 @@ class CaptureProvider(
         running.set(false)
         captureThread?.interrupt()
         captureThread = null
-        // Timers must not outlive the loop: a wake scheduled just before stop()
-        // would otherwise wake a loop that is no longer there.
         wakeScheduler.shutdownNow()
         slotB.clear()
+        reusableScratch?.recycle()
+        reusableScratch = null
+        reusableCanvas = null
         Log.w(TAG, "capture stopped")
     }
 
@@ -221,51 +189,24 @@ class CaptureProvider(
         }
     }
 
-    /**
-     * The encoded-frame slot that [FramePump] drains.
-     *
-     * Exposed as the slot itself rather than as a take/clear method pair. The
-     * old pair was a peek to read the frame and a separate clear to run after
-     * the send -- a window in which a frame arriving from the capture loop was
-     * cleared without ever being sent -- and neither method was called from
-     * production code, so the encoded frames never left the device at all.
-     * Handing the slot over makes the pump's take-then-send the one code path,
-     * and its atomic `clear()` is what the pump's tests exercise.
-     */
     internal val outgoingFrames: FrameSlot<EncodedFrame>
         get() = slotB
 
     /**
      * The capture loop. Runs until [stop] is called.
      *
-     * Each iteration: take screenshot → fingerprint → encode → sleep.
-     * The interval adapts based on errors and clean frames.
+     * Each iteration: take screenshot → fingerprint → encode → deadline-paced wait.
      */
     private fun captureLoop() {
         while (running.get()) {
             val startTime = System.currentTimeMillis()
             try {
                 if (isKeyguardLocked()) {
-                    // The keyguard is up. This used to refuse to capture at all
-                    // and send "screen unavailable", which made a locked device
-                    // look identical to a broken one and left an operator with
-                    // nothing to look at and no way to tell why.
-                    //
-                    // The platform can capture the lock screen, so capture is
-                    // attempted: an operator watching a locked device can see
-                    // that it is locked and unlock it through the session, which
-                    // is the whole point of the feature. If the build refuses,
-                    // takeScreenshotOutcome reports why and the placeholder
-                    // below says so honestly.
                     if (keyguardUp != true) {
                         Log.w(TAG, "keyguard present, capturing lock screen")
                     }
                     keyguardUp = true
                 } else if (keyguardUp == true) {
-                    // Just unlocked. The backoff accumulated while the screen was
-                    // away would otherwise delay the first fresh frame for
-                    // minutes; resume at the starting rate. The stale fingerprint
-                    // is cleared so the first unlocked screen is sent.
                     keyguardUp = false
                     intervalMs.set(INITIAL_INTERVAL_MS.coerceAtLeast(adaptiveFloorMs.get()))
                     frameGate.reset()
@@ -278,189 +219,140 @@ class CaptureProvider(
                     is FleetAccessibilityService.ScreenshotOutcome.Captured -> outcome.bitmap
 
                     is FleetAccessibilityService.ScreenshotOutcome.Failed -> {
-                        // "Asked too soon" is not a capture failure. It is the
-                        // platform telling us the interval is under its floor,
-                        // and treating it as one is what produced the bug this
-                        // fixes: every rejected capture published a placeholder,
-                        // the viewer replaced a perfectly good screen with "the
-                        // device cannot capture its screen", and the operator was
-                        // told the device was broken while the only real problem
-                        // was the rate.
-                        //
-                        // So no placeholder goes out, nothing is reported as
-                        // uncapturable, and the interval is raised instead.
                         if (outcome.errorCode == ACCESSIBILITY_ERROR_INTERVAL_TOO_SHORT) {
                             intervalRejections++
+                            consecutiveSuccesses = 0
                             if (intervalRejections >= INTERVAL_REJECTIONS_TO_RAISE_FLOOR) {
                                 intervalRejections = 0
-                                val floor = (adaptiveFloorMs.get() * INTERVAL_RAISE_FACTOR)
-                                    .coerceAtMost(MAX_INTERVAL_MS.toLong())
-                                if (floor != adaptiveFloorMs.get()) {
-                                    adaptiveFloorMs.set(floor)
-                                    intervalMs.set(intervalMs.get().coerceAtLeast(floor))
+                                val currentFloor = adaptiveFloorMs.get()
+                                val nextFloor = AdaptiveStreamController.nextPlatformFloorMs(currentFloor)
+                                    .coerceAtMost(MAX_INTERVAL_MS)
+                                if (nextFloor != currentFloor) {
+                                    adaptiveFloorMs.set(nextFloor)
+                                    intervalMs.set(intervalMs.get().coerceAtLeast(nextFloor))
                                     Log.w(
                                         TAG,
                                         "platform rejected the capture rate ${INTERVAL_REJECTIONS_TO_HALVE_LABEL}; " +
-                                            "raising the floor to ${floor}ms",
+                                            "stepping floor to ${nextFloor}ms",
                                     )
                                 }
                             }
                             cleanFrames.set(0)
-                            sleepInterval()
+                            sleepRemaining(startTime)
                             continue
                         }
 
-                        // A genuine capture failure: a secure window, an
-                        // invalid display, the compositor being busy, or a
-                        // callback that never arrived. A placeholder does go
-                        // out, because silence here is what made a broken
-                        // capture look like a healthy session with a blank
-                        // canvas.
                         publishPlaceholder()
                         val current = intervalMs.get()
-                        val newInterval = (current * 2).coerceAtMost(MAX_INTERVAL_MS.toLong())
+                        val newInterval = (current * 2).coerceAtMost(MAX_INTERVAL_MS)
                         intervalMs.set(newInterval)
                         cleanFrames.set(0)
+                        consecutiveSuccesses = 0
                         Log.w(TAG, "capture failed with error ${outcome.errorCode}, interval → ${newInterval}ms")
-                        sleepInterval()
+                        sleepRemaining(startTime)
                         continue
                     }
 
                     FleetAccessibilityService.ScreenshotOutcome.Unsupported -> {
-                        // The OS cannot do accessibility screenshots at all. No
-                        // amount of retrying will change that, so say so once
-                        // and stop asking rather than logging it every second.
                         if (!unsupportedLogged) {
                             unsupportedLogged = true
                             Log.w(TAG, "this Android version cannot capture the screen; not retrying")
                         }
                         publishPlaceholder()
-                        sleepInterval()
+                        sleepRemaining(startTime)
                         continue
                     }
                 }
 
-                // A capture that worked resets the rate-limit evidence: whatever
-                // was rejected before is not happening now.
                 intervalRejections = 0
+                consecutiveSuccesses++
+                if (consecutiveSuccesses >= SUCCESSES_TO_PROBE_FLOOR) {
+                    consecutiveSuccesses = 0
+                    val currentFloor = adaptiveFloorMs.get()
+                    if (currentFloor > MIN_INTERVAL_MS) {
+                        val lowerFloor = AdaptiveStreamController.previousPlatformFloorMs(currentFloor)
+                            .coerceAtLeast(MIN_INTERVAL_MS)
+                        adaptiveFloorMs.set(lowerFloor)
+                        if (intervalMs.get() > lowerFloor) {
+                            intervalMs.set(lowerFloor)
+                        }
+                    }
+                }
 
-                // Should this screen be sent at all?
-                //
-                // Checked before encoding, but recorded only after -- see
-                // FrameChangeGate. Recording first and encoding second is what
-                // made a session show "no screen from the device" on a healthy,
-                // unlocked device until something was pressed: a failed encode
-                // still marked the screen as sent, so every later capture of the
-                // same unchanged screen was dropped as a duplicate and nothing
-                // was ever emitted.
                 val fingerprint = FrameFingerprint.compute(bitmap)
                 if (!frameGate.shouldSend(fingerprint)) {
-                    // Unchanged screen — drop the frame.
                     bitmap.recycle()
                     captureDropped++
-                    sleepInterval()
+                    sleepRemaining(startTime)
                     continue
                 }
 
-                // Scale and encode.
-                val encoded = encodeBitmap(bitmap)
+                val spec = adaptiveController.snapshot().spec
+                val encoded = encodeBitmap(bitmap, spec)
                 bitmap.recycle()
                 if (encoded == null) {
-                    // Deliberately NOT recorded as sent: the frame never left the
-                    // device, so the next capture of this same screen must try
-                    // again rather than treating it as a duplicate.
                     Log.w(TAG, "encoding failed; will retry this screen")
                     publishPlaceholder()
-                    sleepInterval()
+                    sleepRemaining(startTime)
                     continue
                 }
 
-                // Encoded and on its way out, so it counts as sent.
                 frameGate.markSent(fingerprint)
+                slotB.swap(encoded)
 
-                // Store in slot B (replacing any unsent frame).
-                val old = slotB.swap(encoded)
-                old?.let { /* old frame is replaced, no need to recycle bytes */ }
-
-                // Update metrics.
                 val elapsed = System.currentTimeMillis() - startTime
                 captureFrames++
                 sumFrameMs += elapsed
                 if (elapsed > maxFrameMs) maxFrameMs = elapsed
 
-                // After a few unchanged captures, halve the interval.
-                //
-                // The floor is the adaptive one, not the constant: halving down
-                // to a rate the platform has already rejected would undo the
-                // discovery that raised it and put the session back to failing
-                // every capture.
                 if (cleanFrames.incrementAndGet() >= CLEAN_FRAMES_TO_HALVE) {
                     val floor = adaptiveFloorMs.get()
                     val current = intervalMs.get()
                     val newInterval = (current / 2).coerceAtLeast(floor)
                     intervalMs.set(newInterval)
                     cleanFrames.set(0)
-                    Log.w(TAG, "$CLEAN_FRAMES_TO_HALVE clean frames, interval → ${newInterval}ms")
                 }
             } catch (e: InterruptedException) {
                 break
             } catch (e: Exception) {
                 Log.w(TAG, "capture error: ${e.message}")
-                // An unexpected exception is not a statement about whether the
-                // screen can be captured -- it is this build failing at
-                // something. Publishing a placeholder here on every pass is what
-                // turned a transient fault into a session that permanently said
-                // "cannot capture": the viewer saw a stream of "screen
-                // unavailable" frames for a device that was fine. So back off and
-                // let the next successful capture speak, rather than replacing a
-                // working picture with an error message.
                 val current = intervalMs.get()
-                val newInterval = (current * 2).coerceAtMost(MAX_INTERVAL_MS.toLong())
+                val newInterval = (current * 2).coerceAtMost(MAX_INTERVAL_MS)
                 intervalMs.set(newInterval)
                 cleanFrames.set(0)
+                consecutiveSuccesses = 0
             }
-            sleepInterval()
+            sleepRemaining(startTime)
         }
     }
 
-    /**
-     * Publishes a placeholder frame carrying no image data.
-     *
-     * Re-published on every failed capture rather than once, because the viewer
-     * replaces frames in place: a single placeholder would be consumed and then
-     * never replaced, leaving a viewer that joined later with no idea the screen
-     * was unavailable. Re-sending is cheap -- it is a 16-byte header -- and it
-     * keeps the reason in front of whoever is watching.
-     *
-     * Does not touch [captureFrames], which counts real screen content. A
-     * placeholder is the absence of a frame, and counting it as a capture would
-     * report a healthy frame rate for a session showing nothing.
-     */
     private fun publishPlaceholder() {
         val placeholder = SessionProtocol.createPlaceholderFrame(frameId.incrementAndGet())
         slotB.swap(placeholder)
     }
 
     /**
-     * Encodes a bitmap into the configured quality preset.
+     * Encodes a bitmap using the active adaptive [AdaptiveStreamController.StreamSpec].
      *
-     * Returns null when encoding fails.
+     * Scales by true longest edge `max(width, height)` without upscaling and reuses
+     * the scratch bitmap & output buffer to minimize GC churn.
      */
-    private fun encodeBitmap(bitmap: Bitmap): EncodedFrame? {
-        val targetWidth = quality.longestEdge
-        val scale = targetWidth.toFloat() / bitmap.width
+    private fun encodeBitmap(bitmap: Bitmap, spec: AdaptiveStreamController.StreamSpec): EncodedFrame? {
+        val longest = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val scale = (spec.longestEdge.toFloat() / longest).coerceAtMost(1.0f)
         val scaledWidth = (bitmap.width * scale).toInt().coerceAtLeast(1)
         val scaledHeight = (bitmap.height * scale).toInt().coerceAtLeast(1)
 
-        // Scale into a reused scratch bitmap.
-        val scratch = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(scratch)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(bitmap, null, Rect(0, 0, scaledWidth, scaledHeight), paint)
+        var scratch = reusableScratch
+        if (scratch == null || scratch.isRecycled || scratch.width != scaledWidth || scratch.height != scaledHeight) {
+            scratch?.recycle()
+            scratch = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888)
+            reusableScratch = scratch
+            reusableCanvas = Canvas(scratch)
+        }
+        reusableCanvas?.drawBitmap(bitmap, null, Rect(0, 0, scaledWidth, scaledHeight), scalePaint)
 
-        // Encode as WebP (preferred) or JPEG (fallback).
-        val encoded = encodeWebP(scratch) ?: encodeJPEG(scratch)
-        scratch.recycle()
+        val encoded = encodeWebP(scratch, spec.webpQuality) ?: encodeJPEG(scratch, spec.webpQuality)
 
         return encoded?.let {
             EncodedFrame(
@@ -475,34 +367,42 @@ class CaptureProvider(
         }
     }
 
-    private fun encodeWebP(bitmap: Bitmap): EncodedResult? {
+    @Suppress("DEPRECATION")
+    private fun encodeWebP(bitmap: Bitmap, webpQuality: Int): EncodedResult? {
         return try {
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.WEBP, quality.quality, out)
-            EncodedResult(out.toByteArray(), isWebP = true)
+            encodeBuffer.reset()
+            val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                Bitmap.CompressFormat.WEBP
+            }
+            bitmap.compress(format, webpQuality, encodeBuffer)
+            EncodedResult(encodeBuffer.toByteArray(), isWebP = true)
         } catch (e: Exception) {
             Log.w(TAG, "WebP encoding failed: ${e.message}")
             null
         }
     }
 
-    private fun encodeJPEG(bitmap: Bitmap): EncodedResult? {
+    private fun encodeJPEG(bitmap: Bitmap, jpegQuality: Int): EncodedResult? {
         return try {
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality.quality, out)
-            EncodedResult(out.toByteArray(), isWebP = false)
+            encodeBuffer.reset()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, encodeBuffer)
+            EncodedResult(encodeBuffer.toByteArray(), isWebP = false)
         } catch (e: Exception) {
             Log.w(TAG, "JPEG encoding failed: ${e.message}")
             null
         }
     }
 
-    private fun sleepInterval() {
-        // Waits on the wake signal rather than sleeping outright, so an input
-        // event can cut the remainder of this interval short. A returned true
-        // means something asked for an earlier capture and the loop should not
-        // wait again before the next attempt.
-        captureWake.await(intervalMs.get())
+    private fun sleepRemaining(iterationStartMs: Long) {
+        val adaptiveTarget = adaptiveController.snapshot().spec.minIntervalMs
+        val targetInterval = maxOf(intervalMs.get(), adaptiveTarget)
+        val elapsed = System.currentTimeMillis() - iterationStartMs
+        val waitMs = AdaptiveStreamController.computeSleepMs(targetInterval, elapsed)
+        if (waitMs > 0L) {
+            captureWake.await(waitMs)
+        }
     }
 
     /**
