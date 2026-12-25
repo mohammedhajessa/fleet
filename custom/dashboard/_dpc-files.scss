@@ -1,0 +1,347 @@
+.dpc-files {
+  display: flex;
+  flex-direction: column;
+  gap: $pad-large;
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    margin-bottom: $pad-medium;
+  }
+
+  &__header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-medium;
+  }
+
+  &__hint {
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__banner {
+    margin-bottom: $pad-medium;
+  }
+
+  &__empty-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: $pad-small;
+    min-height: 260px;
+    padding: $pad-xlarge;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    background-color: $ui-fleet-black-5;
+  }
+
+  &__empty-title {
+    margin: 0;
+    font-size: $x-small;
+    font-weight: $bold;
+    color: $core-fleet-black;
+  }
+
+  &__empty-sub {
+    margin: 0;
+    max-width: 460px;
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+    line-height: 1.5;
+  }
+
+  &__empty-cta {
+    margin-top: $pad-small;
+  }
+
+  &__workspace {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    overflow: hidden;
+    background-color: $ui-off-white;
+  }
+
+  &__top-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    padding: $pad-small $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+    background-color: $ui-off-white;
+  }
+
+  &__root-picker {
+    min-width: 240px;
+    max-width: 320px;
+    flex: 1 1 240px;
+  }
+
+  &__storage-meta {
+    font-size: $xx-small;
+    font-family: "SourceCodePro", monospace;
+    color: $ui-fleet-black-75;
+  }
+
+  &__top-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__transfer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-medium;
+    padding: $pad-small $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    font-size: $x-small;
+    color: $core-fleet-black;
+  }
+
+  &__transfer-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__progress-track {
+    flex: 1 1 180px;
+    height: 6px;
+    border-radius: $border-radius;
+    background-color: $ui-fleet-black-10;
+    overflow: hidden;
+  }
+
+  &__progress-fill {
+    height: 100%;
+    background-color: $core-vibrant-blue;
+    transition: width 0.15s ease;
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-medium;
+    padding: $pad-small $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+  }
+
+  &__breadcrumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    font-size: $x-small;
+  }
+
+  &__crumb {
+    border: 0;
+    background: transparent;
+    padding: 2px 4px;
+    border-radius: $border-radius;
+    color: $core-vibrant-blue;
+    font-size: $x-small;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &--current {
+      color: $core-fleet-black;
+      font-weight: $bold;
+      cursor: default;
+
+      &:hover {
+        text-decoration: none;
+      }
+    }
+  }
+
+  &__crumb-sep {
+    color: $ui-fleet-black-75;
+  }
+
+  &__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__search {
+    min-width: 180px;
+    max-width: 240px;
+
+    .form-field,
+    .input-field {
+      margin-bottom: 0;
+      width: 100%;
+    }
+  }
+
+  &__select {
+    width: 165px;
+  }
+
+  &__bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $pad-small;
+    padding: $pad-xsmall $pad-medium;
+    border-bottom: 1px solid $ui-fleet-black-10;
+    background-color: $ui-fleet-black-5;
+    font-size: $x-small;
+    color: $core-fleet-black;
+  }
+
+  &__bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
+  &__table-wrap {
+    overflow-x: auto;
+  }
+
+  &__loading {
+    display: flex;
+    justify-content: center;
+    padding: $pad-xlarge;
+  }
+
+  &__empty-list {
+    margin: 0;
+    padding: $pad-xlarge;
+    text-align: center;
+    font-size: $x-small;
+    color: $ui-fleet-black-75;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: $x-small;
+
+    th,
+    td {
+      text-align: left;
+      padding: $pad-small $pad-medium;
+      border-bottom: 1px solid $ui-fleet-black-10;
+      vertical-align: middle;
+    }
+
+    th {
+      font-weight: $bold;
+      color: $ui-fleet-black-75;
+      white-space: nowrap;
+    }
+  }
+
+  &__col-check {
+    width: 32px;
+  }
+
+  &__col-actions {
+    text-align: right;
+  }
+
+  &__folder-link {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: $core-vibrant-blue;
+    font-weight: $bold;
+    font-size: $x-small;
+    cursor: pointer;
+    text-align: left;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__file-name {
+    color: $core-fleet-black;
+    word-break: break-word;
+  }
+
+  &__mono {
+    font-family: "SourceCodePro", monospace;
+    color: $ui-fleet-black-75;
+    white-space: nowrap;
+  }
+
+  &__muted {
+    color: $ui-fleet-black-75;
+    white-space: nowrap;
+  }
+
+  &__row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: $pad-xsmall;
+  }
+
+  &__load-more {
+    display: flex;
+    justify-content: center;
+    padding: $pad-medium;
+  }
+}
+
+.dpc-files-modal {
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $pad-medium;
+  }
+
+  &__preview {
+    max-width: 100%;
+    max-height: 60vh;
+    object-fit: contain;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: $pad-small;
+    margin-top: $pad-small;
+  }
+}
+
+@media (max-width: 768px) {
+  .dpc-files {
+    &__select,
+    &__search,
+    &__root-picker {
+      width: 100%;
+      max-width: none;
+    }
+  }
+}

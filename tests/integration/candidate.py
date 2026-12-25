@@ -408,12 +408,14 @@ def install_dpc_apps_dashboard(source, dashboard):
     shutil.copyfile(dashboard / "_dpc-profiles.scss", source / "frontend/fleetcustom/_dpc-profiles.scss")
     shutil.copyfile(dashboard / "DpcRemoteControl.tsx", source / "frontend/fleetcustom/DpcRemoteControl.tsx")
     shutil.copyfile(dashboard / "_dpc-remote-control.scss", source / "frontend/fleetcustom/_dpc-remote-control.scss")
+    shutil.copyfile(dashboard / "DpcFiles.tsx", source / "frontend/fleetcustom/DpcFiles.tsx")
+    shutil.copyfile(dashboard / "_dpc-files.scss", source / "frontend/fleetcustom/_dpc-files.scss")
 
     index_scss = source / "frontend/index.scss"
     index_scss.write_bytes(replace_once(
         index_scss.read_bytes(),
         b'@import "pages/**/**/*.scss";\n',
-        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n@import "fleetcustom/_dpc-profiles.scss";\n@import "fleetcustom/_dpc-remote-control.scss";\n',
+        b'@import "pages/**/**/*.scss";\n@import "fleetcustom/_dpc-apps.scss";\n@import "fleetcustom/_dpc-device-controls.scss";\n@import "fleetcustom/_dpc-profiles.scss";\n@import "fleetcustom/_dpc-remote-control.scss";\n@import "fleetcustom/_dpc-files.scss";\n',
     ))
 
     paths = source / "frontend/router/paths.ts"
@@ -433,6 +435,9 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  },\n'
         b'  HOST_REMOTE: (id: number): string => {\n'
         b'    return `${URL_PREFIX}/hosts/${id}/remote`;\n'
+        b'  },\n'
+        b'  HOST_FILES: (id: number): string => {\n'
+        b'    return `${URL_PREFIX}/hosts/${id}/files`;\n'
         b'  },\n',
     )
     text = replace_once(
@@ -626,7 +631,8 @@ def install_dpc_apps_dashboard(source, dashboard):
         text,
         b'              <Route path="policies" component={LazyHostDetailsPage} />\n',
         b'              <Route path="policies" component={LazyHostDetailsPage} />\n'
-        b'              <Route path="remote" component={LazyHostDetailsPage} />\n',
+        b'              <Route path="remote" component={LazyHostDetailsPage} />\n'
+        b'              <Route path="files" component={LazyHostDetailsPage} />\n',
     )
     router.write_bytes(replace_once(
         text,
@@ -677,6 +683,7 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'import HostSummaryCard from "../cards/HostSummary";',
         b'import { DpcHostApps } from "fleetcustom/DpcApps";\n'
         b'import { DpcDeviceApps, DpcHostControls } from "fleetcustom/DpcDeviceControls";\n'
+        b'import { DpcFiles } from "fleetcustom/DpcFiles";\n'
         b'import { isDpcHost } from "fleetcustom/DpcMonitoring";\n'
         b'import { DpcHostProfileStatus } from "fleetcustom/DpcProfiles";\n'
         b'import { DpcRemoteControl } from "fleetcustom/DpcRemoteControl";\n'
@@ -719,6 +726,11 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'            title: "remote",\n'
         b'            pathname: PATHS.HOST_REMOTE(hostIdFromURL),\n'
         b'          },\n'
+        b'          {\n'
+        b'            name: "Files",\n'
+        b'            title: "files",\n'
+        b'            pathname: PATHS.HOST_FILES(hostIdFromURL),\n'
+        b'          },\n'
         b'        ]\n'
         b'      : []),\n'
         b'  ];\n',
@@ -758,6 +770,14 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'              {isDpcHost(host) && (\n'
         b'                <TabPanel>\n'
         b'                  <DpcRemoteControl\n'
+        b'                    host={host}\n'
+        b'                    canManage={isAdminOrMaintainer}\n'
+        b'                  />\n'
+        b'                </TabPanel>\n'
+        b'              )}\n'
+        b'              {isDpcHost(host) && (\n'
+        b'                <TabPanel>\n'
+        b'                  <DpcFiles\n'
         b'                    host={host}\n'
         b'                    canManage={isAdminOrMaintainer}\n'
         b'                  />\n'

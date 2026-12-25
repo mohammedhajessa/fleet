@@ -26,7 +26,7 @@ while packages.strip():
         allowed.add("github.com/remitly-oss/httpsig-go")
         # RFC 6455 upgrade and framing use Fleet's existing pinned library.
         allowed.add("github.com/gorilla/websocket")
-    if name == "modules/remote":
+    if name in ("modules/remote", "modules/filemanagement"):
         # RFC 6455 upgrade and framing use Fleet's existing pinned library.
         allowed.add("github.com/gorilla/websocket")
     for key in ["Imports", "TestImports", "XTestImports"]:

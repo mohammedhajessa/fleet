@@ -30,6 +30,7 @@ import (
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
 	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
 	apkmgmt "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/apkmanagement"
+	filemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/filemanagement"
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/modules/policies"
 	remotemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/remote"
 	"github.com/fleetdm/fleet/v4/server/platform/endpointer"
@@ -242,6 +243,27 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			AuthorizeHostRead:  handler.AuthorizeRead,
 			AuthorizeHostWrite: authorizeHostWrite,
 		}
+		fileRelay, fileRelayErr := configuredFileRelay()
+		if fileRelayErr != nil {
+			logger.Warn("Custom DPC Remote File Management disabled by invalid private Gateway configuration")
+		}
+		fileLogErr := func(ctx context.Context, op string, err error) {
+			if logger != nil {
+				logger.ErrorContext(ctx, "Custom DPC file management handler error", "op", op, "err", err)
+			}
+		}
+		fileHandler := filemod.Handler{
+			Service: filemod.Service{
+				DB:           customDB,
+				Relay:        fileRelay,
+				ServerURL:    serverURL,
+				VerifyHost:   a.Verify,
+				IssueCommand: handler.Service.IssueRemoteCommand,
+				LogError:     fileLogErr,
+			},
+			AuthorizeHostRead:  handler.AuthorizeRead,
+			AuthorizeHostWrite: authorizeHostWrite,
+		}
 		if apkHandler.Valid() == nil {
 			handler.Service.OnDeviceSynced = apkHandler.Service.ReconcileDevicePolicies
 		}
@@ -251,6 +273,9 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 		}
 		if remoteHandler.Valid() == nil {
 			handler.Service.OnRemoteCommandResult = remoteHandler.Service.HandleCommandResult
+		}
+		if fileHandler.Valid() == nil {
+			handler.Service.OnFileCommandResult = fileHandler.Service.HandleCommandResult
 		}
 
 		base := strings.TrimRight(cfg.Server.URLPrefix, "/") + custom.Path
@@ -423,6 +448,14 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			r.HandleFunc(prefix+remotemod.DeviceWSPath, remoteHandler.DeviceWSHTTP).Methods(http.MethodGet)
 			r.HandleFunc(prefix+remotemod.ViewerWSPath, remoteHandler.ViewerWSHTTP).Methods(http.MethodGet)
 			r.HandleFunc(prefix+remotemod.ControlWSPath, remoteHandler.ControlWSHTTP).Methods(http.MethodGet)
+		}
+		if fileHandler.Valid() == nil {
+			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.ListHostSessionsHTTP)).Methods(http.MethodGet)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.StartSessionHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/stop", authed(fileHandler.StopSessionHTTP)).Methods(http.MethodPost)
+			r.HandleFunc(prefix+filemod.DeviceWSPath, fileHandler.DeviceWSHTTP).Methods(http.MethodGet)
+			r.HandleFunc(prefix+filemod.ClientWSPath, fileHandler.ClientWSHTTP).Methods(http.MethodGet)
 		}
 		go a.reconcile(ctx, handler.Service, logger)
 	}

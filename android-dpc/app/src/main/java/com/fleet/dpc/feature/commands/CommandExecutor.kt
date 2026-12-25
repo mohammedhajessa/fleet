@@ -253,6 +253,10 @@ object CommandExecutor {
 
             "stop_remote_session" -> stopRemoteSession(context, payload)
 
+            "start_file_session" -> startFileSession(context, payload)
+
+            "stop_file_session" -> stopFileSession(context, payload)
+
             "config_update" -> ConfigApplier.applyCommand(context, commandUuid, payload) { applied ->
                 applied.gatewayUrl?.let { ensureFileChannel(context, it) }
             }
@@ -352,7 +356,26 @@ object CommandExecutor {
         return QueuedFileRequestBatch.execute(requests, runner::executeFileRequest)
     }
 
-    /** Stops the file channel. Only used when the agent itself is shutting down. */
+    /** Starts an on-demand scoped file management session (Keystore-safe, zero static secret). */
+    private fun startFileSession(context: Context, payload: JSONObject) {
+        val sessionUUID = payload.optString("session_uuid")
+        val gatewayURL = payload.optString("gateway_url")
+        val token = payload.optString("token")
+        if (sessionUUID.isBlank() || gatewayURL.isBlank() || token.isBlank()) {
+            error("start_file_session: missing session_uuid, gateway_url, or token")
+        }
+        activeFileSession?.stop()
+        val manager = FileSessionManager(context.applicationContext, WsClient())
+        activeFileSession = manager
+        manager.startScoped(sessionUUID, gatewayURL, token)
+    }
+
+    /** Stops the active on-demand file management session. */
+    private fun stopFileSession(context: Context, payload: JSONObject) {
+        stopFileChannel()
+    }
+
+    /** Stops the file channel. Only used when the agent itself is shutting down or session stops. */
     fun stopFileChannel() {
         activeFileSession?.stop()
         activeFileSession = null

@@ -323,11 +323,12 @@ func (s Service) IssueProfileCommand(ctx context.Context, host contracts.Host, p
 	return contracts.AppCommand{UUID: uuid, Host: host.UUID, Type: "apply_profile", Status: "pending"}, nil
 }
 
-// IssueRemoteCommand queues a durable start_remote_session or stop_remote_session
-// command for an active DPC host and immediately kicks the Wake outbox.
+// IssueRemoteCommand queues a durable start_remote_session, stop_remote_session,
+// start_file_session, or stop_file_session command for an active DPC host and kicks Wake.
 func (s Service) IssueRemoteCommand(ctx context.Context, host contracts.Host, cmdType string, payload json.RawMessage) (contracts.AppCommand, error) {
 	if s.DB == nil || s.Verify == nil || host.ID == 0 || len(payload) == 0 ||
-		(cmdType != "start_remote_session" && cmdType != "stop_remote_session") {
+		(cmdType != "start_remote_session" && cmdType != "stop_remote_session" &&
+			cmdType != "start_file_session" && cmdType != "stop_file_session") {
 		return contracts.AppCommand{}, ErrInvalid
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -423,6 +424,7 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 	}
 	var resolvedProfiles []commandResult
 	var resolvedRemotes []resolvedRemoteCmd
+	var resolvedFiles []resolvedRemoteCmd
 	for _, result := range req.Results {
 		var cmdType string
 		err := tx.QueryRowContext(ctx, `SELECT command_type FROM device_commands WHERE command_uuid=UUID_TO_BIN(?)
@@ -446,6 +448,8 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 				resolvedProfiles = append(resolvedProfiles, result)
 			} else if cmdType == "start_remote_session" || cmdType == "stop_remote_session" {
 				resolvedRemotes = append(resolvedRemotes, resolvedRemoteCmd{cmdType: cmdType, result: result})
+			} else if cmdType == "start_file_session" || cmdType == "stop_file_session" {
+				resolvedFiles = append(resolvedFiles, resolvedRemoteCmd{cmdType: cmdType, result: result})
 			}
 		}
 	}
@@ -460,6 +464,11 @@ func (s Service) commandResults(ctx context.Context, req commandResultsRequest) 
 	if s.OnRemoteCommandResult != nil {
 		for _, r := range resolvedRemotes {
 			s.OnRemoteCommandResult(ctx, host, r.result.UUID, r.cmdType, r.result.Status, r.result.Code, r.result.Message)
+		}
+	}
+	if s.OnFileCommandResult != nil {
+		for _, r := range resolvedFiles {
+			s.OnFileCommandResult(ctx, host, r.result.UUID, r.cmdType, r.result.Status, r.result.Code, r.result.Message)
 		}
 	}
 	return nil

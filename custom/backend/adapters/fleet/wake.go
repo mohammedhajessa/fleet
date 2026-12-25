@@ -11,12 +11,13 @@ import (
 	"strings"
 
 	custom "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/android"
+	filemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/filemanagement"
 	remotemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/remote"
 )
 
-// MountDPCWake sends the custom non-API WebSocket paths (Wake + Remote Control)
-// through Fleet's setup-gated API handler. The outer Fleet mux strips its URL
-// prefix before calling root.
+// MountDPCWake sends the custom non-API WebSocket paths (Wake + Remote Control +
+// Remote File Management) through Fleet's setup-gated API handler. The outer
+// Fleet mux strips its URL prefix before calling root.
 func MountDPCWake(root *http.ServeMux, api http.Handler, prefix string) {
 	api = restoreDPCPathPrefix(api, prefix)
 	root.Handle(custom.WakeRegisterPath, api)
@@ -24,6 +25,8 @@ func MountDPCWake(root *http.ServeMux, api http.Handler, prefix string) {
 	root.Handle(remotemod.DeviceWSPath, api)
 	root.Handle(remotemod.ViewerWSPath, api)
 	root.Handle(remotemod.ControlWSPath, api)
+	root.Handle(filemod.DeviceWSPath, api)
+	root.Handle(filemod.ClientWSPath, api)
 }
 
 func restoreDPCPathPrefix(next http.Handler, prefix string) http.Handler {
@@ -78,4 +81,16 @@ func configuredRemoteRelay() (*remotemod.RelayClient, error) {
 		return nil, err
 	}
 	return remotemod.NewRelayClient(address, os.Getenv("FLEET_WAKE_GATEWAY_TOKEN"), transport)
+}
+
+func configuredFileRelay() (*filemod.RelayClient, error) {
+	address := os.Getenv("FLEET_WAKE_GATEWAY_URL")
+	if address == "" {
+		return nil, nil
+	}
+	transport, err := gatewayTransport()
+	if err != nil {
+		return nil, err
+	}
+	return filemod.NewRelayClient(address, os.Getenv("FLEET_WAKE_GATEWAY_TOKEN"), transport)
 }
