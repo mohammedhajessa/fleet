@@ -241,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         mf.ensure_outside_repo(env_abs, "--env-file")
         state_dir = mf.ensure_outside_repo(Path(args.state_dir) if args.state_dir else env_abs.parent, "--state-dir")
         if override_abs is not None:
-            allowed_repo_override = (mf.REPO_ROOT / "deployment/compose.test-dev-license.yaml").resolve()
+            allowed_repo_override = (mf.REPO_ROOT / "deployment/compose-dev-license.yaml").resolve()
             if override_abs != allowed_repo_override:
                 mf.ensure_outside_repo(override_abs, "--compose-override")
     except ValueError as exc:

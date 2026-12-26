@@ -8,7 +8,7 @@
 #
 # Usage on a test VM:
 #   ./deploy.sh --release <manifest> --env-file /etc/fleet-platform/.env \
-#     --approve-deploy <REF> --compose-override deployment/compose.test-dev-license.yaml ...
+#     --approve-deploy <REF> --compose-override deployment/compose-dev-license.yaml ...
 
 services:
   fleet:
