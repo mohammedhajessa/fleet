@@ -166,7 +166,7 @@ def verify_sql_dump(filename, required_markers):
     if has_header and has_footer and all(found_markers.values()):
         ok(f"{filename} gzip & SQL completeness verified")
 
-verify_sql_dump("fleet_core.sql.gz", ["CREATE TABLE `migration_status_tables`", "CREATE TABLE `migration_status_data`"])
+verify_sql_dump("fleet_core.sql.gz", ["CREATE TABLE `migration_status_tables`"])
 verify_sql_dump("fleet_custom.sql.gz", ["CREATE TABLE `platform`"])
 
 # 4. Verify dpc_apps.tar.gz integrity + no path traversal

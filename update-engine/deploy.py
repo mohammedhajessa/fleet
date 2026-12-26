@@ -73,7 +73,10 @@ def query_live_schema(env_abs: Path, cfg: dict[str, str]) -> dict:
     import hashlib
     core_tables = int(q("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='fleet_core' AND TABLE_TYPE='BASE TABLE';"))
     core_mig_tables = int(q("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_tables;", "fleet_core"))
-    core_mig_data = int(q("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_data;", "fleet_core"))
+    has_mig_data = q(
+        "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='fleet_core' AND TABLE_NAME='migration_status_data';"
+    ) == "1"
+    core_mig_data = int(q("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_data;", "fleet_core")) if has_mig_data else 0
     custom_ver = int(q("SELECT COALESCE(MAX(`VERSION`), 0) FROM platform;", "fleet_custom"))
     journal_rows = q("SELECT CONCAT(`VERSION`, ':', digest) FROM platform ORDER BY `VERSION`;", "fleet_custom")
     journal_sha = hashlib.sha256((journal_rows + "\n").encode()).hexdigest()

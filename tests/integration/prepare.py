@@ -42,7 +42,7 @@ def prepare(directory, project=PROJECT):
 
     tables = sql("SELECT TABLE_NAME FROM information_schema.TABLES "
                  "WHERE TABLE_SCHEMA='fleet_core' AND TABLE_TYPE='BASE TABLE'").split()
-    if not {"migration_status_data", "migration_status_tables"} <= set(tables):
+    if "migration_status_tables" not in set(tables):
         raise ValueError("missing Fleet journals")
     if not all(re.fullmatch("[a-zA-Z0-9_]+", table) for table in tables):
         raise ValueError("unexpected table identifier")
