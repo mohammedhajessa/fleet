@@ -248,6 +248,7 @@ class MainActivity : Activity() {
                 val code = intent?.getIntExtra(HeartbeatService.EXTRA_HTTP_CODE, 0) ?: 0
                 Log.w(TAG, "unenrolled broadcast received (HTTP $code); returning to enrollment")
                 runOnUiThread {
+                    clearEnrollmentInputs()
                     refreshUi(unenrolledStatus = code)
                     updateButtonLabels()
                 }
@@ -580,12 +581,18 @@ class MainActivity : Activity() {
      * deliberate decisions. What it does is stop claiming a connection that is not
      * demonstrably there, so the enrollment form is reachable again.
      */
+    private fun clearEnrollmentInputs() {
+        tokenEdit.setText("")
+        assignmentEdit.setText("")
+    }
+
     private fun resetEnrollment() {
         val server = DpcConfig.serverUrl(this)
         val deviceId = DpcConfig.deviceIdentifier(this)
         val wasEnrolled = DpcConfig.isEnrolled(this)
         DpcConfig.clearEnrollment(this)
         lastKnownServerUrl = server
+        clearEnrollmentInputs()
         HeartbeatScheduler.dispose(this)
         CommandExecutor.stopFileChannel()
         Log.w(
@@ -1385,6 +1392,7 @@ class MainActivity : Activity() {
         EnrollmentWorker.enroll(this, server, token, assignmentTo, mode) { success, detail ->
             runOnUiThread {
                 if (success) {
+                    clearEnrollmentInputs()
                     refreshUi()
                     HeartbeatScheduler.startReporting(this)
                     Toast.makeText(this, R.string.enrollment_complete, Toast.LENGTH_SHORT).show()

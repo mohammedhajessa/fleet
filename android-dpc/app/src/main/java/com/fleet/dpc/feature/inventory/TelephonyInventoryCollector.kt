@@ -3,6 +3,7 @@ package com.fleet.dpc.feature.inventory
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import org.json.JSONObject
@@ -16,7 +17,10 @@ internal interface TelephonyInventorySource {
     fun iccid(): String?
 }
 
-private class AndroidTelephonyInventorySource(private val tm: TelephonyManager) : TelephonyInventorySource {
+private class AndroidTelephonyInventorySource(
+    private val context: Context,
+    private val tm: TelephonyManager,
+) : TelephonyInventorySource {
     // IMEI: older Android accepts READ_PHONE_STATE; Android 10+ also allows
     // eligible managed callers without the signature/privileged grant. Defer
     // to the platform; the collector isolates denials and keeps its fallback.
@@ -30,12 +34,25 @@ private class AndroidTelephonyInventorySource(private val tm: TelephonyManager) 
 
     override fun carrierName(): String? = tm.networkOperatorName
 
-    override fun phoneNumber(): String? = try {
-        tm.line1Number
-    } catch (e: SecurityException) {
-        // Applicable privileges vary by Android version and subscription.
-        Log.w("FleetDpc", "could not read line1Number", e)
-        null
+    @SuppressLint("MissingPermission")
+    override fun phoneNumber(): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                val subNum = sm?.getPhoneNumber(SubscriptionManager.DEFAULT_SUBSCRIPTION_ID)
+                if (!subNum.isNullOrBlank()) return subNum
+            } catch (e: SecurityException) {
+                Log.w("FleetDpc", "could not read SubscriptionManager phone number", e)
+            }
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            tm.line1Number
+        } catch (e: SecurityException) {
+            // Applicable privileges vary by Android version and subscription.
+            Log.w("FleetDpc", "could not read line1Number", e)
+            null
+        }
     }
 
     // ICCID: use the same SIM accessor for authorized management callers.
@@ -52,7 +69,7 @@ internal fun collectTelephonyInfo(
 ): JSONObject {
     val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
     if (tm == null) return JSONObject()
-    return TelephonyInventoryCollector(AndroidTelephonyInventorySource(tm), getSystemProperty, firstNonUnknown).collect()
+    return TelephonyInventoryCollector(AndroidTelephonyInventorySource(context, tm), getSystemProperty, firstNonUnknown).collect()
 }
 
 internal class TelephonyInventoryCollector(

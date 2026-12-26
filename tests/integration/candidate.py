@@ -381,6 +381,80 @@ def install_dpc_monitoring_dashboard(source, dashboard):
                 )
           }
 """)
+    text = replace_once(text,
+        b"""    accessor: "primary_mac",
+    id: "primary_mac",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      // TODO(android): is iOS/iPadOS supported?
+      if (isAndroid(cellProps.row.original.platform)) {
+        return NotSupported;
+      }
+      return <TextCell value={cellProps.cell.value} />;
+    },""",
+        b"""    accessor: "primary_mac",
+    id: "primary_mac",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      // TODO(android): is iOS/iPadOS supported?
+      if (isAndroid(cellProps.row.original.platform) && !isDpcHost(cellProps.row.original)) {
+        return NotSupported;
+      }
+      return <TextCell value={cellProps.cell.value} />;
+    },""")
+    text = replace_once(text,
+        b"""    accessor: "primary_ip",
+    id: "primary_ip",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      if (isMobilePlatform(cellProps.row.original.platform)) {
+        return NotSupported;
+      }
+      return <TextCell value={cellProps.cell.value} />;
+    },""",
+        b"""    accessor: "primary_ip",
+    id: "primary_ip",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      if (isMobilePlatform(cellProps.row.original.platform) && !isDpcHost(cellProps.row.original)) {
+        return NotSupported;
+      }
+      return <TextCell value={cellProps.cell.value} />;
+    },""")
+    text = replace_once(text,
+        b"""    accessor: "public_ip",
+    id: "public_ip",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      if (isMobilePlatform(cellProps.row.original.platform)) {
+        return NotSupported;
+      }
+      return (
+        <TextCell value={cellProps.cell.value ?? DEFAULT_EMPTY_CELL_VALUE} />
+      );
+    },""",
+        b"""    accessor: "public_ip",
+    id: "public_ip",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      if (isMobilePlatform(cellProps.row.original.platform) && !isDpcHost(cellProps.row.original)) {
+        return NotSupported;
+      }
+      return (
+        <TextCell value={cellProps.cell.value ?? DEFAULT_EMPTY_CELL_VALUE} />
+      );
+    },""")
+    text = replace_once(text,
+        b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if (isMobilePlatform(platform) || platform === "chrome") {
+        return NotSupported;
+      }""",
+        b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if ((isMobilePlatform(platform) && !isDpcHost(cellProps.row.original)) || platform === "chrome") {
+        return NotSupported;
+      }""")
     table.write_bytes(replace_once(text, b"  // Fleet\n", b"""  {
     title: "Assignment-To",
     Header: () => <HeaderCell value="Assignment-To" />,
@@ -392,6 +466,17 @@ def install_dpc_monitoring_dashboard(source, dashboard):
   },
   // Fleet
 """))
+    vitals = source / "frontend/pages/hosts/details/cards/Vitals/Vitals.tsx"
+    vtext = replace_once(vitals.read_bytes(),
+        b"  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isChromeHost = isChrome(vitalsData.platform);\n",
+        b'  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isDpcAndroidHost = isAndroidHost && mdm?.android_provider === "fleet_dpc";\n  const isChromeHost = isChrome(vitalsData.platform);\n')
+    vtext = replace_once(vtext,
+        b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost && !isChromeHost) {\n",
+        b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost) && !isChromeHost) {\n")
+    vtext = replace_once(vtext,
+        b"  // IP addresses\n  if (!isIosOrIpadosHost && !isAndroidHost) {\n",
+        b"  // IP addresses\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost)) {\n")
+    vitals.write_bytes(vtext)
     details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"
     text = replace_once(details.read_bytes(), b'import HostSummaryCard from "../cards/HostSummary";',
         b'import { DpcMonitoring } from "fleetcustom/DpcMonitoring";\nimport HostSummaryCard from "../cards/HostSummary";')

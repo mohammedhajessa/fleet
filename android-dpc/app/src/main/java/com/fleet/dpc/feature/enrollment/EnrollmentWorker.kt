@@ -1,7 +1,9 @@
 package com.fleet.dpc.feature.enrollment
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
+import android.app.admin.SystemUpdateInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -9,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.fleet.dpc.BuildConfig
@@ -369,7 +372,17 @@ object EnrollmentWorker {
 
     fun buildHardwareInfo(context: Context): JSONObject {
         return collectHardwareInfo {
-            firstNonUnknown(Build.SERIAL, getSystemProperty("ro.serialno"))
+            firstNonUnknown(readDeviceSerial(), Build.SERIAL, getSystemProperty("ro.serialno"))
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readDeviceSerial(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        return try {
+            Build.getSerial()
+        } catch (_: SecurityException) {
+            null
         }
     }
 
@@ -505,12 +518,27 @@ object EnrollmentWorker {
         val telephony = collectTelephonyInfo(context, ::getSystemProperty) { first, second ->
             firstNonUnknown(first, second)
         }
+        val systemUpdateStatus = collectSystemUpdateStatus(context, dpm)
+        val bootTimeEpochSec = stableBootTimeEpochSec()
         return JSONObject().apply {
             collectOsVersionFields(this)
             put("build_fingerprint", Build.FINGERPRINT)
-            put("bootloader_version", firstNonUnknown(Build.BOOTLOADER, getSystemProperty("ro.boot.bootloader")))
+            put(
+                "bootloader_version",
+                firstNonUnknown(
+                    Build.BOOTLOADER,
+                    getSystemProperty("ro.boot.bootloader"),
+                    getSystemProperty("ro.bootloader"),
+                ),
+            )
             put("device_kernel_version", safeGet(System.getProperty("os.version")))
             put("encryption_status", encryptionStatus)
+            if (systemUpdateStatus.isNotEmpty()) {
+                put("system_update_status", systemUpdateStatus)
+            }
+            if (bootTimeEpochSec > 0L) {
+                put("boot_time_epoch_sec", bootTimeEpochSec)
+            }
             put("ram", memoryInfo.ram())
             put("total_storage", storage.totalStorage())
             put("remaining_storage", storage.remainingStorage())
@@ -520,12 +548,51 @@ object EnrollmentWorker {
             put("security_posture", buildSecurityPosture(context, secure, adbEnabled))
             if (telephony.length() > 0) {
                 put("telephony_infos", JSONArray().put(telephony))
+                val imei = telephony.optString("imei", "").trim()
+                if (imei.isNotEmpty() && !imei.equals("unknown", ignoreCase = true)) {
+                    put("imei", imei)
+                }
             }
             put("battery", collectBatteryInfo(context))
             put("network", collectNetworkInfo(context))
             val identity = com.fleet.dpc.feature.inventory.collectNetworkIdentity(context, dpm, adminComponent(context))
             identity.keys().forEach { key -> put(key, identity.get(key)) }
         }
+    }
+
+    /**
+     * Queries DevicePolicyManager.getPendingSystemUpdate (Device Owner, API 26+)
+     * and maps the result to Fleet's AMAPI-compatible SystemUpdateStatus enum.
+     */
+    private fun collectSystemUpdateStatus(context: Context, dpm: DevicePolicyManager): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return ""
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return ""
+        return try {
+            val pending = dpm.getPendingSystemUpdate(adminComponent(context))
+            when {
+                pending == null -> "UP_TO_DATE"
+                pending.securityPatchState == SystemUpdateInfo.SECURITY_PATCH_STATE_TRUE -> "SECURITY_UPDATE_AVAILABLE"
+                pending.securityPatchState == SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE -> "OS_UPDATE_AVAILABLE"
+                else -> "UNKNOWN_UPDATE_AVAILABLE"
+            }
+        } catch (_: SecurityException) {
+            ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Computes the device boot timestamp rounded to the nearest minute so minor
+     * NTP jitter never churns inventory delta hashes between actual reboots.
+     */
+    private fun stableBootTimeEpochSec(): Long {
+        val elapsedMs = SystemClock.elapsedRealtime()
+        if (elapsedMs <= 0L) return 0L
+        val bootMs = System.currentTimeMillis() - elapsedMs
+        // Sanity floor: 2020-01-01T00:00:00Z
+        if (bootMs < 1_577_836_800_000L) return 0L
+        return ((bootMs + 30_000L) / 60_000L) * 60L
     }
 
     /**

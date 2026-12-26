@@ -338,7 +338,8 @@ android {
         // 158/1.0.0: On-demand Keystore-safe scoped file sessions (start_file_session/stop_file_session).
         // 159/1.0.0: Auto-unenroll on signed 401 host_revoked; 5-tap Admin tools dialog.
         // 160/1.0.0: Offload WakeConnection & channel socket close off Android Main Thread.
-        versionCode = 160
+        // 161/1.0.0: Clear enrollment inputs on unenroll; Device Owner Build.getSerial(), system_update_status, top-level IMEI, boot time.
+        versionCode = 161
         versionName = "1.0.0"
     }
 

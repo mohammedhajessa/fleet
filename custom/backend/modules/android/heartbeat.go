@@ -442,11 +442,14 @@ func (s Service) reportInventory(ctx context.Context, req inventoryRequest) (*in
 		if err != nil {
 			return nil, err
 		}
+		// Do not advance last_seen_at on split inventory updates: heartbeat is the
+		// liveness & owner-observation signal, and advancing last_seen_at past
+		// owner_observed_at would invalidate the current heartbeat's owner proof.
 		if _, err := tx2.ExecContext(ctx, `INSERT INTO device_reports
 			(operation_id,last_seen_at,inventory_at,dpc_version,hardware_info,os_info,app_inventory,
 			hardware_digest,os_digest,app_digest)
 			VALUES (?,?,?,'',?,?,?,?,?,?) AS incoming
-			ON DUPLICATE KEY UPDATE last_seen_at=GREATEST(device_reports.last_seen_at,incoming.last_seen_at),
+			ON DUPLICATE KEY UPDATE
 			inventory_at=incoming.inventory_at,
 			hardware_info=COALESCE(incoming.hardware_info,device_reports.hardware_info),
 			os_info=COALESCE(incoming.os_info,device_reports.os_info),
