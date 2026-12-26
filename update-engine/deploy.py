@@ -187,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dir", help="Directory outside Git to record deployment receipts (default: dirname of .env)")
     parser.add_argument("--ca-cert", help="CA certificate for post-deploy HTTPS /healthz verification")
     parser.add_argument("--compose-override", help="Optional local Compose override YAML outside Git (test/non-production use only)")
+    parser.add_argument("--set-env-images", action="store_true", help="Automatically update FLEET_IMAGE and GATEWAY_IMAGE in --env-file to match the approved manifest")
     parser.add_argument("--check-only", action="store_true", help="Validate approvals, manifest, schema safety, and preflight without mutating services")
     parser.add_argument("--simulate-live-schema-json", help=argparse.SUPPRESS)
     parser.add_argument("--skip-docker-inspect", action="store_true", help=argparse.SUPPRESS)
@@ -251,13 +252,42 @@ def main(argv: list[str] | None = None) -> int:
     cfg = parse_env_file(env_abs)
     project = cfg.get("COMPOSE_PROJECT_NAME", "fleet-platform")
 
-    # 4. Verify exact image tags & local immutable image IDs match manifest
-    img_errs = verify_images_and_env(rel, cfg, skip_docker_inspect=args.skip_docker_inspect)
+    # 4. Verify exact local immutable image IDs (and .env tags unless --set-env-images is requested)
+    if args.set_env_images and not args.check_only:
+        preview_cfg = dict(cfg)
+        preview_cfg["FLEET_IMAGE"] = rel["images"]["fleet"]["tag"]
+        preview_cfg["GATEWAY_IMAGE"] = rel["images"]["remote_gateway"]["tag"]
+        img_errs = verify_images_and_env(rel, preview_cfg, skip_docker_inspect=args.skip_docker_inspect)
+    else:
+        img_errs = verify_images_and_env(rel, cfg, skip_docker_inspect=args.skip_docker_inspect)
     if img_errs:
         print("ERROR: Image or .env verification failed:", file=sys.stderr)
         for e in img_errs:
             print(f"  - {e}", file=sys.stderr)
         return 1
+
+    if args.set_env_images and not args.check_only:
+        fleet_tag = rel["images"]["fleet"]["tag"]
+        gw_tag = rel["images"]["remote_gateway"]["tag"]
+        new_lines = []
+        seen_f = seen_g = False
+        for raw in env_abs.read_text().splitlines():
+            if raw.startswith("FLEET_IMAGE="):
+                new_lines.append(f"FLEET_IMAGE={fleet_tag}")
+                seen_f = True
+            elif raw.startswith("GATEWAY_IMAGE="):
+                new_lines.append(f"GATEWAY_IMAGE={gw_tag}")
+                seen_g = True
+            else:
+                new_lines.append(raw)
+        if not seen_f:
+            new_lines.append(f"FLEET_IMAGE={fleet_tag}")
+        if not seen_g:
+            new_lines.append(f"GATEWAY_IMAGE={gw_tag}")
+        env_abs.write_text("\n".join(new_lines) + "\n")
+        os.chmod(env_abs, 0o600)
+        cfg = parse_env_file(env_abs)
+        print(f"  [PASS] Updated FLEET_IMAGE and GATEWAY_IMAGE in {env_abs} to approved release '{rel['release_id']}'")
 
     compose_file = mf.REPO_ROOT / "deployment/compose.yaml"
     compose = ["docker", "compose", "--env-file", str(env_abs), "-f", str(compose_file)]

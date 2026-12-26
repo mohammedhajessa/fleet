@@ -9,7 +9,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0"
+_COMPOSITION = json.loads((ROOT / "tooling/composition.json").read_text())
+PIN = _COMPOSITION["commit"]
+DEFAULT_VERSION = _COMPOSITION["tag"].removeprefix("fleet-v").removeprefix("v")
 TARGET = Path("server/fleetcustom")
 MDM = Path("frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/AndroidMdmPage.tsx")
 MDM_SUMMARY = MDM.parents[1] / "components/MdmSettingsSection/MdmSettingsSection.tsx"
@@ -1019,7 +1021,7 @@ DPC_REVOCATION_STARTUP = ("\t\tif dpcErr := embedded.CheckDPCRevocationStartup(c
                           "\t\t\tinitFatal(dpcErr, \"protected DPC revocation startup\")\n\t\t}\n")
 
 
-def build(source, apk, binary, go_bin, cache, dashboard):
+def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_VERSION, fleet_commit=PIN):
     serve = source / "cmd/fleet/serve.go"
     original = serve.read_bytes()
     if b'"database/sql"' not in original:
@@ -1078,8 +1080,9 @@ def build(source, apk, binary, go_bin, cache, dashboard):
         raise ValueError("cached Dashboard dependencies must match the pinned yarn.lock")
 
     version = "github.com/fleetdm/fleet/v4/server/version"
-    flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=4.96.0 -X "
-             + version + ".revision=" + PIN + " -X " + version + ".goVersion=go1.27.3")
+    clean_ver = fleet_version.lstrip("fleet-").lstrip("v")
+    flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=" + clean_ver + " -X "
+             + version + ".revision=" + fleet_commit + " -X " + version + ".goVersion=go1.27.3")
     # Build inside the verified offline toolchain image (provides gcc for CGO).
     command = ("set -e; export CGO_ENABLED=1 GOTOOLCHAIN=local GOPROXY=off GOWORK=off NODE_ENV=production; "
                "yarn --offline generate:osquery-sql-parser; "
@@ -1106,7 +1109,7 @@ def build(source, apk, binary, go_bin, cache, dashboard):
                     "-e", "PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin",
                     "-w", "/src", "node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623",
                     "bash", "-ec", command], check=True)
-    return {"fleet_source": PIN, "fleet_serve_sha256": sha(serve),
+    return {"fleet_source": fleet_commit, "fleet_version": clean_ver, "fleet_serve_sha256": sha(serve),
             "fleet_frontend_sha256": sha(frontend),
             "dashboard_sha256": dashboard_digest(source), "binary_sha256": sha(binary), "apk_sha256": sha(apk)}
 
@@ -1116,6 +1119,8 @@ def main():
     parser.add_argument("directory", type=Path, help="new private Linux directory")
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--fleet-source", type=Path, default=ROOT / "upstream/fleet")
+    parser.add_argument("--fleet-version", default=DEFAULT_VERSION, help="Official Fleet version string (e.g. 4.96.1)")
+    parser.add_argument("--fleet-commit", default=PIN, help="Exact official Fleet Git commit SHA to archive")
     parser.add_argument("--dashboard", type=Path, required=True, help="Gate 3 export with frozen Dashboard dependencies")
     parser.add_argument("--go", type=Path, default=Path.home() / "foundation-lab/go/bin/go")
     parser.add_argument("--cache", type=Path, default=Path.home() / "foundation-lab/cache")
@@ -1126,12 +1131,15 @@ def main():
     source = args.directory / "source"
     source.mkdir()
     archive = args.directory / "fleet-source.tar"
-    subprocess.run(["git", "-C", args.fleet_source, "archive", "-o", archive, PIN], check=True)
+    subprocess.run(["git", "-C", args.fleet_source, "archive", "-o", archive, args.fleet_commit], check=True)
     subprocess.run(["tar", "xf", archive, "-C", source], check=True)
     archive.unlink()
     dst = source / TARGET
     shutil.copytree(ROOT / "custom/backend", dst, ignore=shutil.ignore_patterns("go.mod"))
-    receipt = build(source, args.apk, args.directory / "fleet", args.go, args.cache, args.dashboard.resolve())
+    receipt = build(
+        source, args.apk, args.directory / "fleet", args.go, args.cache,
+        args.dashboard.resolve(), fleet_version=args.fleet_version, fleet_commit=args.fleet_commit,
+    )
     (args.directory / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
 

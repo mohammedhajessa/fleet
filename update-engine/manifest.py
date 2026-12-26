@@ -8,12 +8,13 @@ import re
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+_COMPOSITION = json.loads((REPO_ROOT / "tooling/composition.json").read_text())
 
-OFFICIAL_REPO_URL = "https://github.com/fleetdm/fleet.git"
-PINNED_FLEET_VERSION = "v4.96.0"
-PINNED_FLEET_TAG = "fleet-v4.96.0"
-PINNED_FLEET_COMMIT = "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0"
-PINNED_FLEET_TREE = "0eaee3e0aad2b1bb0749015d01bb8c738f58275b"
+OFFICIAL_REPO_URL = _COMPOSITION["url"]
+PINNED_FLEET_TAG = _COMPOSITION["tag"]
+PINNED_FLEET_VERSION = PINNED_FLEET_TAG.removeprefix("fleet-")
+PINNED_FLEET_COMMIT = _COMPOSITION["commit"]
+PINNED_FLEET_TREE = _COMPOSITION["tree"]
 
 PINNED_MYSQL_IMAGE = "mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00"
 PINNED_REDIS_IMAGE = "redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"

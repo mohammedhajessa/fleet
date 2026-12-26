@@ -319,30 +319,61 @@ def main(argv: list[str] | None = None) -> int:
             blockers.append("Dry-run mode (--dry-run): Docker images were not built.")
         elif not blockers:
             build_out_dir = release_dir / "build"
-            build_cmd = [
-                str(mf.REPO_ROOT / "deployment/scripts/build-images.sh"),
-                "--release", release_id,
-                "--out", str(build_out_dir),
-                "--go", args.go_bin,
-            ]
-            if args.fleet_binary:
-                build_cmd += ["--fleet-binary", args.fleet_binary]
-            else:
-                if args.apk:
-                    build_cmd += ["--apk", args.apk]
-                if args.dashboard:
-                    build_cmd += ["--dashboard", args.dashboard]
-                if args.go_cache:
-                    build_cmd += ["--go-cache", args.go_cache]
+            effective_dashboard = args.dashboard
+            if not args.fleet_binary and args.dashboard and source_path is not None:
+                src_lock = source_path / "yarn.lock"
+                dash_path = Path(args.dashboard).resolve()
+                dash_lock = dash_path / "yarn.lock"
+                if src_lock.is_file() and (not dash_lock.is_file() or mf.sha256_file(src_lock) != mf.sha256_file(dash_lock)):
+                    cache_dir = out_root / f".dashboard-cache-{version}"
+                    cache_lock = cache_dir / "yarn.lock"
+                    if not (cache_lock.is_file() and mf.sha256_file(cache_lock) == mf.sha256_file(src_lock) and (cache_dir / "node_modules").is_dir()):
+                        print(f"==> Target {version} updated yarn.lock; refreshing isolated Dashboard cache at {cache_dir}...")
+                        cache_dir.mkdir(parents=True, exist_ok=True)
+                        if not (cache_dir / "node_modules").is_dir() and (dash_path / "node_modules").is_dir():
+                            shutil.copytree(dash_path / "node_modules", cache_dir / "node_modules", symlinks=True)
+                        shutil.copy2(source_path / "package.json", cache_dir / "package.json")
+                        shutil.copy2(src_lock, cache_lock)
+                        y_ok, y_out = run_cmd([
+                            "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+                            "-v", f"{cache_dir}:/work:rw", "-w", "/work",
+                            "node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623",
+                            "yarn", "install", "--frozen-lockfile", "--ignore-scripts",
+                        ])
+                        if not y_ok:
+                            blockers.append(f"Automatic yarn.lock cache refresh failed for {version}")
+                            build_log = y_out
+                    effective_dashboard = str(cache_dir)
 
-            print("==> Building immutable production Docker images via deployment/scripts/build-images.sh...")
-            img_ok, build_log = run_cmd(build_cmd)
-            if not img_ok:
-                blockers.append("deployment/scripts/build-images.sh failed")
-            else:
-                img_json = json.loads((build_out_dir / "release-images.json").read_text())
-                images_section["fleet"] = img_json["fleet_image"]
-                images_section["remote_gateway"] = img_json["gateway_image"]
+            if not blockers:
+                build_cmd = [
+                    str(mf.REPO_ROOT / "deployment/scripts/build-images.sh"),
+                    "--release", release_id,
+                    "--out", str(build_out_dir),
+                    "--go", args.go_bin,
+                    "--fleet-version", version,
+                    "--fleet-commit", fleet_info["commit"],
+                ]
+                if source_path is not None:
+                    build_cmd += ["--fleet-source", str(source_path)]
+                if args.fleet_binary:
+                    build_cmd += ["--fleet-binary", args.fleet_binary]
+                else:
+                    if args.apk:
+                        build_cmd += ["--apk", args.apk]
+                    if effective_dashboard:
+                        build_cmd += ["--dashboard", effective_dashboard]
+                    if args.go_cache:
+                        build_cmd += ["--go-cache", args.go_cache]
+
+                print(f"==> Building immutable production Docker images for official Fleet {version} via deployment/scripts/build-images.sh...")
+                img_ok, build_log = run_cmd(build_cmd)
+                if not img_ok:
+                    blockers.append("deployment/scripts/build-images.sh failed")
+                else:
+                    img_json = json.loads((build_out_dir / "release-images.json").read_text())
+                    images_section["fleet"] = img_json["fleet_image"]
+                    images_section["remote_gateway"] = img_json["gateway_image"]
 
     dpc_info = mf.android_dpc_info()
     apk_sha = mf.sha256_file(Path(args.apk)) if args.apk and Path(args.apk).is_file() else ""
