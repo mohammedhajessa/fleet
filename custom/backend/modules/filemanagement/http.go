@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/fleetdm/fleet/v4/server/fleetcustom/contracts"
@@ -16,7 +17,7 @@ import (
 
 const (
 	wsHandshakeTimeout   = 5 * time.Second
-	wsWriteTimeout       = 15 * time.Second
+	wsWriteTimeout       = 30 * time.Second
 	wsPingInterval       = 20 * time.Second
 	wsReadPongTimeout    = 60 * time.Second
 	wsLivenessInterval   = 30 * time.Second
@@ -152,6 +153,35 @@ func (h Handler) StopSessionHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"session": sess})
 }
 
+// ReattachSessionHTTP serves POST /api/v1/fleet/android_dpc/hosts/{host_id}/files/sessions/{session_uuid}/reattach
+func (h Handler) ReattachSessionHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.AuthorizeHostWrite == nil {
+		h.writeError(w, r, contracts.ErrDenied)
+		return
+	}
+	hostID, err := parseHostID(r.PathValue("host_id"))
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	sessionUUID := strings.TrimSpace(r.PathValue("session_uuid"))
+	if !validUUID(sessionUUID) {
+		h.writeError(w, r, ErrInvalid)
+		return
+	}
+	host, actorID, err := h.AuthorizeHostWrite(r, hostID)
+	if err != nil || host.ID != hostID {
+		h.writeError(w, r, contracts.ErrDenied)
+		return
+	}
+	res, err := h.ReattachSession(r.Context(), host, sessionUUID, actorID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func sameOriginAllowed(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
@@ -266,7 +296,7 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), remaining)
+	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
 	admission := time.AfterFunc(wsHandshakeTimeout, cancel)
@@ -293,6 +323,16 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 	}
 	defer conn.Close()
 
+	if role == "client" {
+		h.NoteClientConnected(auth.SessionUUID)
+		defer func() {
+			bgCtx, bgCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer bgCancel()
+			stillAlive := h.SessionAlive(bgCtx, auth)
+			h.NoteClientDisconnected(auth.SessionUUID, auth.Host, stillAlive)
+		}()
+	}
+
 	conn.SetReadLimit(maxRelayBinaryFrame)
 	_ = conn.SetReadDeadline(time.Now().Add(wsReadPongTimeout))
 	conn.SetPongHandler(func(string) error {
@@ -306,7 +346,9 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 	outCh := make(chan outbound, 32)
 	localErrCh := make(chan []byte, 8)
 	activityCh := make(chan struct{}, 1)
+	var hadTraffic atomic.Bool
 	touchActivity := func() {
+		hadTraffic.Store(true)
 		select {
 		case activityCh <- struct{}{}:
 		default:
@@ -392,6 +434,21 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 	defer pingTicker.Stop()
 	livenessTicker := time.NewTicker(wsLivenessInterval)
 	defer livenessTicker.Stop()
+	expiresTimer := time.NewTimer(remaining)
+	defer expiresTimer.Stop()
+	resetExpires := func(next time.Time) {
+		d := time.Until(next)
+		if d <= 0 {
+			d = time.Millisecond
+		}
+		if !expiresTimer.Stop() {
+			select {
+			case <-expiresTimer.C:
+			default:
+			}
+		}
+		expiresTimer.Reset(d)
+	}
 
 	var idleTimer *time.Timer
 	var idleC <-chan time.Time
@@ -420,6 +477,11 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 				websocket.FormatCloseMessage(websocket.CloseNormalClosure, "session ended"),
 				time.Now().Add(time.Second))
 			return
+		case <-expiresTimer.C:
+			_ = conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseNormalClosure, "session expired"),
+				time.Now().Add(time.Second))
+			return
 		case <-idleC:
 			_ = conn.WriteControl(websocket.CloseMessage,
 				websocket.FormatCloseMessage(websocket.CloseNormalClosure, "idle timeout"),
@@ -432,6 +494,11 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 				return
 			}
 		case <-livenessTicker.C:
+			if hadTraffic.Swap(false) {
+				if nextExp, extended := h.ExtendSessionLease(ctx, auth.SessionUUID); extended {
+					resetExpires(nextExp)
+				}
+			}
 			if !h.SessionAlive(ctx, auth) {
 				return
 			}
@@ -444,6 +511,7 @@ func (h Handler) serveWS(w http.ResponseWriter, r *http.Request, role string, re
 			if !open {
 				return
 			}
+			hadTraffic.Store(true)
 			resetIdle()
 			_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 			if err := conn.WriteMessage(msg.msgType, msg.data); err != nil {

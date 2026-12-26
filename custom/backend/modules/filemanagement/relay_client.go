@@ -19,7 +19,7 @@ const (
 
 	maxRelayTextFrame   = 512 << 10
 	maxRelayBinaryFrame = 512 << 10
-	relayPublishTimeout = 15 * time.Second
+	relayPublishTimeout = 35 * time.Second
 	relayCloseTimeout   = 5 * time.Second
 )
 

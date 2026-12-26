@@ -23,9 +23,9 @@ const (
 	maxFileTextBytes    = 512 << 10 // 512 KiB (250-entry list JSON or 96 KiB base64 thumbnail)
 	maxFileBinaryBytes  = 512 << 10 // 512 KiB (256 KiB chunk + envelope header)
 	fileQueueSize       = 32
-	fileBackpressureTTL = 10 * time.Second
-	fileStreamTTL       = 20 * time.Minute
-	fileWriteTimeout    = 10 * time.Second
+	fileBackpressureTTL = 30 * time.Second
+	fileStreamTTL       = 65 * time.Minute
+	fileWriteTimeout    = 25 * time.Second
 	fileKeepalive       = 20 * time.Second
 )
 

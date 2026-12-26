@@ -119,6 +119,25 @@
     gap: $pad-xsmall;
   }
 
+  &__transfer-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border: 1px solid $ui-fleet-black-10;
+    border-radius: $border-radius;
+    background-color: $ui-off-white;
+    font-size: $xx-small;
+    color: $ui-fleet-black-75;
+    white-space: nowrap;
+  }
+
+  &__transfer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $pad-xsmall;
+  }
+
   &__progress-track {
     flex: 1 1 180px;
     height: 6px;
@@ -131,6 +150,10 @@
     height: 100%;
     background-color: $core-vibrant-blue;
     transition: width 0.15s ease;
+
+    &--paused {
+      background-color: $ui-fleet-black-75;
+    }
   }
 
   &__toolbar {

@@ -69,12 +69,60 @@ interface IActiveTransfer {
   name: string;
   transferred: number;
   total: number;
+  itemIndex?: number;
+  itemCount?: number;
+  currentFile?: string;
+  status?: "active" | "preparing" | "paused" | "reconnecting" | "slow";
+  speedBps?: number;
+  diskStream?: boolean;
+}
+
+interface IDownloadItem {
+  devicePath: string;
+  relativePath: string;
+  name: string;
+  size: number;
+  modified: number;
+}
+
+interface ISavedNavState {
+  sessionUUID: string;
+  currentRoot: string;
+  currentPath: string;
+}
+
+interface IFileSystemWritable {
+  write: (data: ArrayBuffer) => Promise<void>;
+  close: () => Promise<void>;
+  abort?: () => Promise<void>;
+}
+
+interface IFileSystemFileHandle {
+  createWritable: () => Promise<IFileSystemWritable>;
+}
+
+interface ISavePickerWindow {
+  showSaveFilePicker?: (opts: {
+    suggestedName: string;
+  }) => Promise<IFileSystemFileHandle>;
+}
+
+interface IDownloadSink {
+  isDiskStream: boolean;
+  write: (chunk: Uint8Array) => Promise<void>;
+  close: () => Promise<void>;
+  abort: () => Promise<void>;
 }
 
 type IndicatorTone = "success" | "warning" | "error" | "indeterminate";
 
 const CHUNK_SIZE = 256 * 1024;
 const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
+const DISK_STREAM_THRESHOLD = 16 * 1024 * 1024; // 16 MiB: stream straight to disk when supported
+const MAX_BLOB_FALLBACK_BYTES = 512 * 1024 * 1024; // 512 MiB safe browser RAM cap
+const MAX_ARCHIVE_FILES = 2000;
+const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB (standard 32-bit ZIP compatibility)
+const RECONNECT_BACKOFF_MS = [2000, 4000, 8000, 12000, 15000];
 
 const FILTER_OPTIONS: { label: string; value: string }[] = [
   { label: "All types", value: "all" },
@@ -131,6 +179,12 @@ const buildWsUrl = (path: string, token: string): string => {
   )}`;
 };
 
+const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return copy;
+};
+
 const encodeBinaryEnvelope = (
   headerObj: Record<string, unknown>,
   payload: Uint8Array
@@ -175,7 +229,7 @@ const sha256Hex = async (data: ArrayBuffer | Uint8Array): Promise<string> => {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const digest = await window.crypto.subtle.digest(
     "SHA-256",
-    bytes as unknown as BufferSource
+    toArrayBuffer(bytes)
   );
   return toHex(digest);
 };
@@ -189,6 +243,337 @@ const parentPath = (path: string): string => {
   const idx = path.lastIndexOf("/");
   return idx > 0 ? path.slice(0, idx) : "/";
 };
+
+const navStorageKey = (hostId: number): string =>
+  `fleet-dpc-files-nav:${hostId}`;
+
+const loadSavedNav = (hostId: number): ISavedNavState | null => {
+  try {
+    const raw = window.sessionStorage.getItem(navStorageKey(hostId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ISavedNavState>;
+    if (!parsed || typeof parsed.sessionUUID !== "string" || !parsed.sessionUUID) {
+      return null;
+    }
+    return {
+      sessionUUID: parsed.sessionUUID,
+      currentRoot: typeof parsed.currentRoot === "string" ? parsed.currentRoot : "",
+      currentPath: typeof parsed.currentPath === "string" ? parsed.currentPath : "",
+    };
+  } catch {
+    return null;
+  }
+};
+
+const saveNav = (hostId: number, state: ISavedNavState): void => {
+  try {
+    window.sessionStorage.setItem(navStorageKey(hostId), JSON.stringify(state));
+  } catch {
+    // Ignore private-browsing storage restrictions.
+  }
+};
+
+const clearSavedNav = (hostId: number): void => {
+  try {
+    window.sessionStorage.removeItem(navStorageKey(hostId));
+  } catch {
+    // Ignore storage errors.
+  }
+};
+
+// Precomputed IEEE 802.3 CRC-32 table for streaming store-only ZIP archives.
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+const updateCrc32 = (crc: number, data: Uint8Array): number => {
+  let c = crc >>> 0;
+  for (let i = 0; i < data.length; i++) {
+    c = CRC32_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+  }
+  return c >>> 0;
+};
+
+const toDosDateTime = (ms: number): { dosTime: number; dosDate: number } => {
+  const d = ms > 0 ? new Date(ms) : new Date();
+  const year = Math.max(1980, Math.min(2107, d.getFullYear()));
+  const dosTime =
+    ((d.getHours() & 0x1f) << 11) |
+    ((d.getMinutes() & 0x3f) << 5) |
+    ((d.getSeconds() >> 1) & 0x1f);
+  const dosDate =
+    (((year - 1980) & 0x7f) << 9) |
+    (((d.getMonth() + 1) & 0x0f) << 5) |
+    (d.getDate() & 0x1f);
+  return { dosTime, dosDate };
+};
+
+const sanitizeZipPath = (raw: string): string => {
+  const parts = raw
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((p) => p && p !== "." && p !== "..");
+  return parts.join("/") || "file";
+};
+
+interface IZipCentralRecord {
+  nameBytes: Uint8Array;
+  crc32: number;
+  size: number;
+  offset: number;
+  dosTime: number;
+  dosDate: number;
+}
+
+/**
+ * Zero-dependency streaming PKZIP 2.0 store-only writer (UTF-8 + Bit 3 data
+ * descriptors). Streams incoming chunks straight to an IDownloadSink so multi-
+ * file and folder downloads never buffer the whole archive in browser RAM or
+ * create temporary zip files on the Android tablet.
+ */
+class StreamingZipWriter {
+  private readonly sink: IDownloadSink;
+
+  private readonly encoder = new TextEncoder();
+
+  private readonly records: IZipCentralRecord[] = [];
+
+  private bytesWritten = 0;
+
+  private currentEntry: {
+    nameBytes: Uint8Array;
+    offset: number;
+    dosTime: number;
+    dosDate: number;
+    crc: number;
+    size: number;
+  } | null = null;
+
+  constructor(sink: IDownloadSink) {
+    this.sink = sink;
+  }
+
+  private async emit(bytes: Uint8Array): Promise<void> {
+    if (bytes.byteLength === 0) return;
+    await this.sink.write(bytes);
+    this.bytesWritten += bytes.byteLength;
+  }
+
+  async beginEntry(relativePath: string, modMs: number): Promise<void> {
+    const clean = sanitizeZipPath(relativePath);
+    const nameBytes = this.encoder.encode(clean);
+    const { dosTime, dosDate } = toDosDateTime(modMs);
+    const offset = this.bytesWritten;
+
+    const header = new Uint8Array(30 + nameBytes.length);
+    const view = new DataView(header.buffer);
+    view.setUint32(0, 0x04034b50, true); // Local file header signature
+    view.setUint16(4, 20, true); // Version needed (2.0)
+    view.setUint16(6, 0x0808, true); // Bit 3 (data descriptor) + Bit 11 (UTF-8)
+    view.setUint16(8, 0, true); // Compression method 0 (Store)
+    view.setUint16(10, dosTime, true);
+    view.setUint16(12, dosDate, true);
+    view.setUint32(14, 0, true); // CRC-32 written in data descriptor
+    view.setUint32(18, 0, true); // Compressed size in data descriptor
+    view.setUint32(22, 0, true); // Uncompressed size in data descriptor
+    view.setUint16(26, nameBytes.length, true);
+    view.setUint16(28, 0, true); // Extra field length
+    header.set(nameBytes, 30);
+
+    await this.emit(header);
+    this.currentEntry = {
+      nameBytes,
+      offset,
+      dosTime,
+      dosDate,
+      crc: 0xffffffff,
+      size: 0,
+    };
+  }
+
+  async writeChunk(data: Uint8Array): Promise<void> {
+    if (!this.currentEntry || data.byteLength === 0) return;
+    this.currentEntry.crc = updateCrc32(this.currentEntry.crc, data);
+    this.currentEntry.size += data.byteLength;
+    await this.emit(data);
+  }
+
+  async endEntry(): Promise<void> {
+    const entry = this.currentEntry;
+    if (!entry) return;
+    this.currentEntry = null;
+    const finalCrc = (entry.crc ^ 0xffffffff) >>> 0;
+
+    const desc = new Uint8Array(16);
+    const view = new DataView(desc.buffer);
+    view.setUint32(0, 0x08074b50, true); // Data descriptor signature
+    view.setUint32(4, finalCrc, true);
+    view.setUint32(8, entry.size >>> 0, true);
+    view.setUint32(12, entry.size >>> 0, true);
+    await this.emit(desc);
+
+    this.records.push({
+      nameBytes: entry.nameBytes,
+      crc32: finalCrc,
+      size: entry.size,
+      offset: entry.offset,
+      dosTime: entry.dosTime,
+      dosDate: entry.dosDate,
+    });
+  }
+
+  async finish(): Promise<void> {
+    const cdOffset = this.bytesWritten;
+    let cdSize = 0;
+
+    for (const rec of this.records) {
+      const cd = new Uint8Array(46 + rec.nameBytes.length);
+      const view = new DataView(cd.buffer);
+      view.setUint32(0, 0x02014b50, true); // Central directory signature
+      view.setUint16(4, 20, true); // Version made by
+      view.setUint16(6, 20, true); // Version needed
+      view.setUint16(8, 0x0808, true); // Flags (data descriptor + UTF-8)
+      view.setUint16(10, 0, true); // Method (Store)
+      view.setUint16(12, rec.dosTime, true);
+      view.setUint16(14, rec.dosDate, true);
+      view.setUint32(16, rec.crc32 >>> 0, true);
+      view.setUint32(20, rec.size >>> 0, true);
+      view.setUint32(24, rec.size >>> 0, true);
+      view.setUint16(28, rec.nameBytes.length, true);
+      view.setUint16(30, 0, true); // Extra length
+      view.setUint16(32, 0, true); // Comment length
+      view.setUint16(34, 0, true); // Disk number
+      view.setUint16(36, 0, true); // Internal attrs
+      view.setUint32(38, 0, true); // External attrs
+      view.setUint32(42, rec.offset >>> 0, true);
+      cd.set(rec.nameBytes, 46);
+      await this.emit(cd);
+      cdSize += cd.byteLength;
+    }
+
+    const eocd = new Uint8Array(22);
+    const view = new DataView(eocd.buffer);
+    view.setUint32(0, 0x06054b50, true); // End of central directory signature
+    view.setUint16(4, 0, true);
+    view.setUint16(6, 0, true);
+    view.setUint16(8, this.records.length, true);
+    view.setUint16(10, this.records.length, true);
+    view.setUint32(12, cdSize >>> 0, true);
+    view.setUint32(16, cdOffset >>> 0, true);
+    view.setUint16(20, 0, true);
+    await this.emit(eocd);
+  }
+}
+
+const openDownloadSink = async (
+  suggestedName: string,
+  preferDiskStream: boolean
+): Promise<IDownloadSink | "cancelled"> => {
+  const pickerWin = window as unknown as ISavePickerWindow;
+  if (preferDiskStream && typeof pickerWin.showSaveFilePicker === "function") {
+    try {
+      const handle = await pickerWin.showSaveFilePicker({ suggestedName });
+      const writable = await handle.createWritable();
+      let closed = false;
+      return {
+        isDiskStream: true,
+        write: async (chunk: Uint8Array) => {
+          if (closed || chunk.byteLength === 0) return;
+          await writable.write(toArrayBuffer(chunk));
+        },
+        close: async () => {
+          if (closed) return;
+          closed = true;
+          await writable.close();
+        },
+        abort: async () => {
+          if (closed) return;
+          closed = true;
+          if (typeof writable.abort === "function") {
+            await writable.abort().catch(() => undefined);
+          } else {
+            await writable.close().catch(() => undefined);
+          }
+        },
+      };
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: string }).name)
+          : "";
+      if (name === "AbortError") {
+        return "cancelled";
+      }
+      // Fall through to Blob sink if picker is blocked/unavailable.
+    }
+  }
+
+  const parts: ArrayBuffer[] = [];
+  let total = 0;
+  let closed = false;
+  return {
+    isDiskStream: false,
+    write: async (chunk: Uint8Array) => {
+      if (closed || chunk.byteLength === 0) return;
+      total += chunk.byteLength;
+      if (total > MAX_BLOB_FALLBACK_BYTES) {
+        throw new Error(
+          "Download exceeds browser in-memory limit (512 MiB). Use Chrome or Edge to stream large downloads directly to disk."
+        );
+      }
+      parts.push(toArrayBuffer(chunk));
+    },
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      const blob = new Blob(parts, { type: "application/octet-stream" });
+      parts.length = 0;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = suggestedName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    },
+    abort: async () => {
+      closed = true;
+      parts.length = 0;
+    },
+  };
+};
+
+interface IDownloadJob {
+  mode: "single" | "zip";
+  archiveName: string;
+  items: IDownloadItem[];
+  itemIndex: number;
+  itemReceived: number;
+  completedBytes: number;
+  totalBytes: number;
+  transferId: string;
+  sink: IDownloadSink;
+  zip: StreamingZipWriter | null;
+  entryStarted: boolean;
+  writeChain: Promise<void>;
+  paused: boolean;
+  manualPaused: boolean;
+  reconnecting: boolean;
+  cancelled: boolean;
+  lastChunkAt: number;
+  speedSampleAt: number;
+  speedSampleBytes: number;
+  speedBps: number;
+}
 
 export interface IDpcFilesProps {
   host?: IHost | null;
@@ -210,6 +595,7 @@ export const DpcFiles = ({
   >("idle");
   const [busyConnect, setBusyConnect] = useState<boolean>(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [graceNotice, setGraceNotice] = useState<string | null>(null);
 
   const [allFilesAccess, setAllFilesAccess] = useState<boolean | null>(null);
   const [roots, setRoots] = useState<IFileRoot[]>([]);
@@ -257,6 +643,14 @@ export const DpcFiles = ({
   const wsRef = useRef<WebSocket | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const reqSeqRef = useRef<number>(0);
+  const sessionUUIDRef = useRef<string | null>(null);
+  const manualDisconnectRef = useRef<boolean>(false);
+  const autoReattachTriedRef = useRef<boolean>(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef<number>(0);
+  const restoreNavRef = useRef<{ root: string; path: string } | null>(null);
+  const explorerBootstrappedRef = useRef<boolean>(false);
+
   const pendingRef = useRef<
     Map<
       string,
@@ -268,18 +662,25 @@ export const DpcFiles = ({
     >
   >(new Map());
 
-  const downloadRef = useRef<{
-    transferId: string;
-    name: string;
-    size: number;
-    received: number;
-    chunks: Uint8Array[];
-    cancelled: boolean;
-  } | null>(null);
-
+  const downloadJobRef = useRef<IDownloadJob | null>(null);
   const uploadCancelRef = useRef<{ transferId: string; cancelled: boolean } | null>(
     null
   );
+
+  useEffect(() => {
+    sessionUUIDRef.current = sessionUUID;
+  }, [sessionUUID]);
+
+  // Persist non-sensitive UI navigation state so returning within the 60s grace
+  // window restores the exact folder path (tokens are NEVER persisted).
+  useEffect(() => {
+    if (!hostId || !sessionUUID || connState !== "connected") return;
+    saveNav(hostId, {
+      sessionUUID,
+      currentRoot,
+      currentPath,
+    });
+  }, [connState, currentPath, currentRoot, hostId, sessionUUID]);
 
   const { data: sessionsData, refetch: refetchSessions } =
     useQuery<IHostFileSessionsResponse>(
@@ -299,6 +700,13 @@ export const DpcFiles = ({
       }
     );
 
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
   const clearPending = useCallback((reason: string) => {
     pendingRef.current.forEach((p) => {
       window.clearTimeout(p.timer);
@@ -307,31 +715,90 @@ export const DpcFiles = ({
     pendingRef.current.clear();
   }, []);
 
-  const closeSocket = useCallback(() => {
-    clearPending("file session closed");
-    if (wsRef.current) {
-      try {
-        wsRef.current.onclose = null;
-        wsRef.current.onerror = null;
-        wsRef.current.close(1000, "client closed");
-      } catch {
-        // Ignore close error.
-      }
-      wsRef.current = null;
-    }
-    downloadRef.current = null;
-    if (uploadCancelRef.current) {
-      uploadCancelRef.current.cancelled = true;
-      uploadCancelRef.current = null;
-    }
-    setTransfer(null);
-  }, [clearPending]);
+  const updateTransferSnapshot = useCallback(
+    (job: IDownloadJob, overrideStatus?: IActiveTransfer["status"]) => {
+      const currentItem = job.items[job.itemIndex];
+      const status: IActiveTransfer["status"] =
+        overrideStatus ||
+        (job.reconnecting
+          ? "reconnecting"
+          : job.paused
+          ? "paused"
+          : "active");
+      setTransfer({
+        transferId: job.transferId,
+        direction: "download",
+        name: job.archiveName,
+        transferred: job.completedBytes + job.itemReceived,
+        total: job.totalBytes,
+        itemIndex: job.mode === "zip" ? Math.min(job.itemIndex + 1, job.items.length) : undefined,
+        itemCount: job.mode === "zip" ? job.items.length : undefined,
+        currentFile: job.mode === "zip" && currentItem ? currentItem.name : undefined,
+        status,
+        speedBps: job.speedBps,
+        diskStream: job.sink.isDiskStream,
+      });
+    },
+    []
+  );
 
+  const abortDownloadJob = useCallback((job: IDownloadJob | null) => {
+    if (!job) return;
+    job.cancelled = true;
+    if (downloadJobRef.current === job) {
+      downloadJobRef.current = null;
+    }
+    void job.writeChain.finally(() => job.sink.abort());
+    setTransfer(null);
+  }, []);
+
+  const closeSocket = useCallback(
+    (abortTransfers = true) => {
+      clearReconnectTimer();
+      clearPending("file session closed");
+      if (wsRef.current) {
+        try {
+          wsRef.current.onclose = null;
+          wsRef.current.onerror = null;
+          wsRef.current.close(1000, "client closed");
+        } catch {
+          // Ignore close error.
+        }
+        wsRef.current = null;
+      }
+      if (abortTransfers) {
+        abortDownloadJob(downloadJobRef.current);
+        if (uploadCancelRef.current) {
+          uploadCancelRef.current.cancelled = true;
+          uploadCancelRef.current = null;
+        }
+        setTransfer(null);
+      }
+    },
+    [abortDownloadJob, clearPending, clearReconnectTimer]
+  );
+
+  // Leaving the Files tab closes the browser WebSocket cleanly WITHOUT calling
+  // /stop, engaging the backend's 60-second grace period so quick returns
+  // reattach instantly without losing the device connection.
   useEffect(() => {
     return () => {
-      closeSocket();
+      closeSocket(true);
     };
   }, [closeSocket]);
+
+  // Monitor slow downloads so slow cellular/Wi-Fi links show a calm status hint
+  // instead of aborting the transfer.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const job = downloadJobRef.current;
+      if (!job || job.cancelled || job.paused || job.reconnecting) return;
+      if (Date.now() - job.lastChunkAt > 15000) {
+        updateTransferSnapshot(job, "slow");
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [updateTransferSnapshot]);
 
   // Surface immediate start_file_session failures (e.g., older DPC APK < v158).
   useEffect(() => {
@@ -345,17 +812,24 @@ export const DpcFiles = ({
       setBannerError(
         match.last_error || "Device could not start file management session."
       );
-      closeSocket();
+      if (hostId) clearSavedNav(hostId);
+      closeSocket(true);
     } else if (match.status === "ended" && connState !== "idle") {
       setConnState("idle");
-      closeSocket();
+      if (match.end_reason === "client_idle_timeout") {
+        setGraceNotice(
+          "Previous file session closed automatically after 60 seconds of inactivity. Click Connect to start a new session."
+        );
+      }
+      if (hostId) clearSavedNav(hostId);
+      closeSocket(true);
     }
-  }, [closeSocket, connState, sessionUUID, sessionsData?.sessions]);
+  }, [closeSocket, connState, hostId, sessionUUID, sessionsData?.sessions]);
 
   const sendRequestWS = useCallback(
     (
       payload: Record<string, unknown>,
-      timeoutMs = 20000
+      timeoutMs = 25000
     ): Promise<Record<string, unknown>> => {
       return new Promise((resolve, reject) => {
         const ws = wsRef.current;
@@ -386,37 +860,29 @@ export const DpcFiles = ({
       targetPath: string,
       opts?: {
         append?: boolean;
-        cursor?: string | null;
+        cursor?: string;
         query?: string;
         filter?: string;
         sort?: string;
       }
     ) => {
-      if (!targetPath) return;
       setLoadingDir(true);
       setBannerError(null);
-      const q = opts?.query !== undefined ? opts.query : searchQuery;
-      const f = opts?.filter !== undefined ? opts.filter : filterType;
-      const s = opts?.sort !== undefined ? opts.sort : sortSpec;
-      const [sortField, direction] = s.split(":");
       try {
         const res = await sendRequestWS({
           type: "files.list",
           path: targetPath,
-          limit: 100,
-          sort: sortField || "name",
-          direction: direction || "asc",
-          query: q,
-          filter: f,
+          query: opts?.query !== undefined ? opts.query : searchQuery,
+          filter: opts?.filter !== undefined ? opts.filter : filterType,
+          sort: opts?.sort !== undefined ? opts.sort : sortSpec,
+          limit: 200,
           cursor: opts?.cursor || "",
         });
-        const nextEntries = Array.isArray(res.entries)
+        const items = Array.isArray(res.entries)
           ? (res.entries as IFileEntry[])
           : [];
         setCurrentPath(String(res.path || targetPath));
-        setEntries((prev) =>
-          opts?.append ? [...prev, ...nextEntries] : nextEntries
-        );
+        setEntries((prev) => (opts?.append ? [...prev, ...items] : items));
         setHasMore(Boolean(res.has_more));
         setNextCursor(
           typeof res.next_cursor === "string" && res.next_cursor
@@ -449,17 +915,31 @@ export const DpcFiles = ({
         : [];
       setRoots(rootList);
       if (rootList.length > 0) {
-        const first = rootList[0];
-        setCurrentRoot(first.path);
-        setCurrentPath(first.path);
-        setFreeBytes(first.free_bytes || 0);
-        setTotalBytes(first.total_bytes || 0);
-        await loadDirectory(first.path, {
+        const saved = restoreNavRef.current;
+        restoreNavRef.current = null;
+        const matchedRoot =
+          saved?.root && rootList.find((r) => r.path === saved.root)
+            ? rootList.find((r) => r.path === saved.root)!
+            : rootList[0];
+        const targetPath =
+          saved?.path &&
+          (saved.path === matchedRoot.path ||
+            saved.path.startsWith(`${matchedRoot.path}/`))
+            ? saved.path
+            : matchedRoot.path;
+
+        setCurrentRoot(matchedRoot.path);
+        setCurrentPath(targetPath);
+        setFreeBytes(matchedRoot.free_bytes || 0);
+        setTotalBytes(matchedRoot.total_bytes || 0);
+        explorerBootstrappedRef.current = true;
+        await loadDirectory(targetPath, {
           query: "",
           filter: "all",
           sort: "name:asc",
         });
       } else {
+        explorerBootstrappedRef.current = true;
         setEntries([]);
         setCurrentPath("");
       }
@@ -470,33 +950,162 @@ export const DpcFiles = ({
     }
   }, [loadDirectory, sendRequestWS]);
 
-  const finishDownloadBlob = useCallback(() => {
-    const dl = downloadRef.current;
-    if (!dl || dl.cancelled) return;
-    downloadRef.current = null;
-    setTransfer(null);
-    const blob = new Blob(dl.chunks as unknown as BlobPart[], {
-      type: "application/octet-stream",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = dl.name;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    notify.success(`Downloaded ${dl.name}.`);
-  }, []);
+  const startOrResumeCurrentDownloadItem = useCallback(
+    async (job: IDownloadJob) => {
+      if (job.cancelled || job.manualPaused || downloadJobRef.current !== job) {
+        return;
+      }
+      const item = job.items[job.itemIndex];
+      if (!item) return;
+
+      // Open the ZIP entry header once per item (byte-exact resume writes the
+      // continuation bytes into the same already-opened ZIP entry!).
+      if (job.zip && !job.entryStarted) {
+        job.entryStarted = true;
+        const zipWriter = job.zip;
+        job.writeChain = job.writeChain.then(() =>
+          zipWriter.beginEntry(item.relativePath, item.modified)
+        );
+      }
+
+      const transferId = `dl-${Date.now()}-${Math.random()
+        .toString(16)
+        .slice(2, 8)}`;
+      job.transferId = transferId;
+      job.paused = false;
+      job.reconnecting = false;
+      job.lastChunkAt = Date.now();
+      job.speedSampleAt = Date.now();
+      job.speedSampleBytes = job.completedBytes + job.itemReceived;
+      updateTransferSnapshot(job, "active");
+
+      try {
+        await sendRequestWS(
+          {
+            type: "files.download.start",
+            transfer_id: transferId,
+            path: item.devicePath,
+            offset: job.itemReceived,
+          },
+          30000
+        );
+      } catch (err) {
+        if (job.cancelled || downloadJobRef.current !== job) return;
+        const msg = parseErrorMessage(
+          err,
+          `Paused while starting ${item.name}.`
+        );
+        if (
+          msg.toLowerCase().includes("not connected") ||
+          msg.toLowerCase().includes("disconnected") ||
+          msg.toLowerCase().includes("timed out")
+        ) {
+          job.paused = true;
+          job.reconnecting = true;
+          updateTransferSnapshot(job, "reconnecting");
+        } else {
+          abortDownloadJob(job);
+          notify.error(msg);
+        }
+      }
+    },
+    [abortDownloadJob, sendRequestWS, updateTransferSnapshot]
+  );
+
+  const completeCurrentDownloadItem = useCallback(
+    (job: IDownloadJob, completedTransferId: string) => {
+      if (
+        job.cancelled ||
+        downloadJobRef.current !== job ||
+        !job.transferId ||
+        job.transferId !== completedTransferId
+      ) {
+        return;
+      }
+      // Clear transferId immediately so a trailing files.download.complete text
+      // frame after the binary EOF frame is safely ignored.
+      job.transferId = "";
+
+      const finishedItem = job.items[job.itemIndex];
+      const received = job.itemReceived;
+      if (job.zip && job.entryStarted) {
+        const zipWriter = job.zip;
+        job.writeChain = job.writeChain.then(() => zipWriter.endEntry());
+      }
+
+      job.completedBytes += received;
+      job.itemIndex += 1;
+      job.itemReceived = 0;
+      job.entryStarted = false;
+
+      if (job.itemIndex < job.items.length) {
+        void job.writeChain
+          .then(() => startOrResumeCurrentDownloadItem(job))
+          .catch((err) => {
+            abortDownloadJob(job);
+            notify.error(
+              parseErrorMessage(
+                err,
+                `Failed writing ${finishedItem?.name || job.archiveName}.`
+              )
+            );
+          });
+        return;
+      }
+
+      // All items complete: finalize ZIP central directory (if archive) & close sink.
+      downloadJobRef.current = null;
+      const finalize = job.writeChain
+        .then(async () => {
+          if (job.zip) {
+            await job.zip.finish();
+          }
+          await job.sink.close();
+        })
+        .then(() => {
+          setTransfer(null);
+          if (job.mode === "zip") {
+            notify.success(
+              `Downloaded ${job.archiveName} (${job.items.length} file${
+                job.items.length === 1 ? "" : "s"
+              }, ${formatBytes(job.completedBytes)}).`
+            );
+          } else {
+            notify.success(
+              `Downloaded ${job.archiveName} (${formatBytes(
+                job.completedBytes
+              )}).`
+            );
+          }
+        })
+        .catch((err) => {
+          void job.sink.abort();
+          setTransfer(null);
+          notify.error(
+            parseErrorMessage(err, `Could not finish saving ${job.archiveName}.`)
+          );
+        });
+      void finalize;
+    },
+    [abortDownloadJob, startOrResumeCurrentDownloadItem]
+  );
+
+  // Forward-declared ref so ws.onclose can trigger /reattach seamlessly during
+  // an active transfer or transient network blip.
+  const reattachActiveSessionRef = useRef<
+    ((targetSessionUUID: string, silent: boolean) => Promise<boolean>) | null
+  >(null);
 
   const attachClientSocket = useCallback(
     (clientPath: string, clientToken: string) => {
-      closeSocket();
+      closeSocket(false);
       const ws = new WebSocket(buildWsUrl(clientPath, clientToken));
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
 
       ws.onopen = () => {
+        reconnectAttemptRef.current = 0;
+        clearReconnectTimer();
         setConnState("waiting_device");
       };
 
@@ -506,23 +1115,66 @@ export const DpcFiles = ({
           if (!decoded) return;
           const { header, payload } = decoded;
           if (header.type !== "files.transfer.chunk") return;
-          const dl = downloadRef.current;
-          if (!dl || dl.cancelled || header.transfer_id !== dl.transferId) {
+          const job = downloadJobRef.current;
+          if (
+            !job ||
+            job.cancelled ||
+            job.manualPaused ||
+            header.transfer_id !== job.transferId
+          ) {
             return;
           }
+
+          const chunkOffset = Number(header.offset ?? job.itemReceived);
           if (payload.byteLength > 0) {
-            dl.chunks.push(new Uint8Array(payload));
-            dl.received += payload.byteLength;
-            setTransfer({
-              transferId: dl.transferId,
-              direction: "download",
-              name: dl.name,
-              transferred: dl.received,
-              total: dl.size,
-            });
+            // Byte-exact offset guard prevents duplicate chunks after resume.
+            if (chunkOffset !== job.itemReceived) {
+              return;
+            }
+            const chunkCopy = new Uint8Array(payload.byteLength);
+            chunkCopy.set(payload);
+            job.itemReceived += chunkCopy.byteLength;
+            job.lastChunkAt = Date.now();
+
+            const now = Date.now();
+            const elapsedMs = now - job.speedSampleAt;
+            if (elapsedMs >= 600) {
+              const totalNow = job.completedBytes + job.itemReceived;
+              const deltaBytes = totalNow - job.speedSampleBytes;
+              const instBps = (deltaBytes * 1000) / elapsedMs;
+              job.speedBps =
+                job.speedBps > 0
+                  ? Math.round(job.speedBps * 0.65 + instBps * 0.35)
+                  : Math.round(instBps);
+              job.speedSampleAt = now;
+              job.speedSampleBytes = totalNow;
+            }
+
+            if (job.zip) {
+              const zipWriter = job.zip;
+              job.writeChain = job.writeChain
+                .then(() => zipWriter.writeChunk(chunkCopy))
+                .catch((err) => {
+                  abortDownloadJob(job);
+                  notify.error(
+                    parseErrorMessage(err, `Failed saving ${job.archiveName}.`)
+                  );
+                });
+            } else {
+              job.writeChain = job.writeChain
+                .then(() => job.sink.write(chunkCopy))
+                .catch((err) => {
+                  abortDownloadJob(job);
+                  notify.error(
+                    parseErrorMessage(err, `Failed saving ${job.archiveName}.`)
+                  );
+                });
+            }
+            updateTransferSnapshot(job, "active");
           }
+
           if (header.eof === true) {
-            finishDownloadBlob();
+            completeCurrentDownloadItem(job, String(header.transfer_id || ""));
           }
           return;
         }
@@ -539,16 +1191,42 @@ export const DpcFiles = ({
           if (msg.connected === true) {
             setConnState("connected");
             setBannerError(null);
-            void bootstrapExplorer();
+            setGraceNotice(null);
+            const activeJob = downloadJobRef.current;
+            if (
+              activeJob &&
+              !activeJob.cancelled &&
+              activeJob.reconnecting &&
+              !activeJob.manualPaused
+            ) {
+              notify.success(
+                `Device reconnected — resuming ${activeJob.archiveName} at ${formatBytes(
+                  activeJob.completedBytes + activeJob.itemReceived
+                )}.`
+              );
+              void startOrResumeCurrentDownloadItem(activeJob);
+            } else if (!explorerBootstrappedRef.current) {
+              void bootstrapExplorer();
+            }
           } else {
             setConnState("waiting_device");
             clearPending("Device disconnected from file channel.");
+            const activeJob = downloadJobRef.current;
+            if (activeJob && !activeJob.cancelled) {
+              activeJob.paused = true;
+              activeJob.reconnecting = true;
+              activeJob.transferId = "";
+              updateTransferSnapshot(activeJob, "reconnecting");
+            }
           }
           return;
         }
 
         if (msg.type === "files.download.complete") {
-          finishDownloadBlob();
+          const job = downloadJobRef.current;
+          if (job) {
+            completeCurrentDownloadItem(job, String(msg.transfer_id || ""));
+          }
           return;
         }
 
@@ -561,7 +1239,9 @@ export const DpcFiles = ({
             pending.reject(
               new Error(
                 String(
-                  msg.error || msg.error_message || "Device file operation failed."
+                  msg.error ||
+                    msg.error_message ||
+                    "Device file operation failed."
                 )
               )
             );
@@ -572,25 +1252,162 @@ export const DpcFiles = ({
       };
 
       ws.onclose = () => {
+        wsRef.current = null;
         clearPending("File session disconnected.");
+
+        const activeJob = downloadJobRef.current;
+        const activeSession = sessionUUIDRef.current;
+
+        // If a download is in progress (or browser socket blipped unexpectedly),
+        // preserve the open sink and auto-reattach within the 60s grace window!
+        if (
+          activeJob &&
+          !activeJob.cancelled &&
+          activeSession &&
+          !manualDisconnectRef.current &&
+          reconnectAttemptRef.current < RECONNECT_BACKOFF_MS.length
+        ) {
+          activeJob.paused = true;
+          activeJob.reconnecting = true;
+          activeJob.transferId = "";
+          updateTransferSnapshot(activeJob, "reconnecting");
+          setConnState("connecting");
+
+          const delay = RECONNECT_BACKOFF_MS[reconnectAttemptRef.current];
+          reconnectAttemptRef.current += 1;
+          clearReconnectTimer();
+          reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (reattachActiveSessionRef.current && !manualDisconnectRef.current) {
+              void reattachActiveSessionRef
+                .current(activeSession, true)
+                .then((ok) => {
+                  if (!ok && downloadJobRef.current) {
+                    abortDownloadJob(downloadJobRef.current);
+                    setConnState("idle");
+                    notify.error(
+                      "File session ended before download could resume."
+                    );
+                  }
+                });
+            }
+          }, delay);
+          return;
+        }
+
         setConnState((prev) => (prev === "failed" ? prev : "idle"));
-        setTransfer(null);
+        if (!activeJob) {
+          setTransfer(null);
+        }
         void refetchSessions();
       };
     },
     [
+      abortDownloadJob,
       bootstrapExplorer,
       clearPending,
+      clearReconnectTimer,
       closeSocket,
-      finishDownloadBlob,
+      completeCurrentDownloadItem,
       refetchSessions,
+      startOrResumeCurrentDownloadItem,
+      updateTransferSnapshot,
     ]
   );
 
+  const reattachActiveSession = useCallback(
+    async (targetSessionUUID: string, silent: boolean): Promise<boolean> => {
+      if (!hostId || !canManage) return false;
+      if (!silent) {
+        setBusyConnect(true);
+      }
+      try {
+        const resp = (await sendRequest(
+          "POST",
+          `/v1/fleet/android_dpc/hosts/${hostId}/files/sessions/${encodeURIComponent(
+            targetSessionUUID
+          )}/reattach`,
+          {}
+        )) as IStartFileSessionResponse;
+        setSessionUUID(resp.session.session_uuid);
+        setConnState("connecting");
+        setBannerError(null);
+        setGraceNotice(null);
+        attachClientSocket(resp.client_path, resp.client_token);
+        void refetchSessions();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (!silent) {
+          setBusyConnect(false);
+        }
+      }
+    },
+    [attachClientSocket, canManage, hostId, refetchSessions]
+  );
+
+  useEffect(() => {
+    reattachActiveSessionRef.current = reattachActiveSession;
+  }, [reattachActiveSession]);
+
+  // Auto-reattach seamlessly when returning to the Files tab within the 60s
+  // grace window (and restore the exact folder path the admin was viewing).
+  useEffect(() => {
+    if (
+      !hostId ||
+      !canManage ||
+      !sessionsData ||
+      autoReattachTriedRef.current ||
+      manualDisconnectRef.current ||
+      connState !== "idle"
+    ) {
+      return;
+    }
+
+    const saved = loadSavedNav(hostId);
+    const active = sessionsData.active_session;
+    if (
+      active &&
+      (active.status === "live" || active.status === "connecting")
+    ) {
+      autoReattachTriedRef.current = true;
+      if (saved && saved.sessionUUID === active.session_uuid) {
+        restoreNavRef.current = {
+          root: saved.currentRoot,
+          path: saved.currentPath,
+        };
+      }
+      explorerBootstrappedRef.current = false;
+      void reattachActiveSession(active.session_uuid, false).then((ok) => {
+        if (!ok && saved) {
+          clearSavedNav(hostId);
+        }
+      });
+      return;
+    }
+
+    if (saved) {
+      autoReattachTriedRef.current = true;
+      const ended = sessionsData.sessions.find(
+        (s) => s.session_uuid === saved.sessionUUID
+      );
+      clearSavedNav(hostId);
+      if (ended?.end_reason === "client_idle_timeout") {
+        setGraceNotice(
+          "Previous file session closed automatically after 60 seconds of inactivity. Click Connect to start a new session."
+        );
+      }
+    }
+  }, [canManage, connState, hostId, reattachActiveSession, sessionsData]);
+
   const handleConnect = async () => {
     if (!hostId || !canManage) return;
+    manualDisconnectRef.current = false;
+    explorerBootstrappedRef.current = false;
     setBusyConnect(true);
     setBannerError(null);
+    setGraceNotice(null);
     try {
       const resp = (await sendRequest(
         "POST",
@@ -615,11 +1432,15 @@ export const DpcFiles = ({
   };
 
   const handleDisconnect = async () => {
+    manualDisconnectRef.current = true;
+    explorerBootstrappedRef.current = false;
     const targetUUID =
       sessionUUID || sessionsData?.active_session?.session_uuid;
-    closeSocket();
+    if (hostId) clearSavedNav(hostId);
+    closeSocket(true);
     setConnState("idle");
     setSessionUUID(null);
+    setGraceNotice(null);
     if (!hostId || !targetUUID || !canManage) return;
     setBusyConnect(true);
     try {
@@ -639,39 +1460,275 @@ export const DpcFiles = ({
     }
   };
 
+  // Recursively walks selected folders using cursor-paginated files.list to
+  // build an ordered archive manifest without touching tablet storage.
+  const collectDownloadManifest = useCallback(
+    async (
+      targets: IFileEntry[]
+    ): Promise<{ items: IDownloadItem[]; totalBytes: number }> => {
+      const items: IDownloadItem[] = [];
+      let totalBytesAcc = 0;
+      const seenRelative = new Set<string>();
+
+      const uniqueRelative = (candidate: string): string => {
+        let rel = sanitizeZipPath(candidate);
+        if (!seenRelative.has(rel)) {
+          seenRelative.add(rel);
+          return rel;
+        }
+        let n = 2;
+        while (seenRelative.has(`${rel} (${n})`)) n += 1;
+        rel = `${rel} (${n})`;
+        seenRelative.add(rel);
+        return rel;
+      };
+
+      const walkFolder = async (folderPath: string, relPrefix: string) => {
+        let cursor = "";
+        let guardPages = 0;
+        do {
+          const res = await sendRequestWS(
+            {
+              type: "files.list",
+              path: folderPath,
+              query: "",
+              filter: "all",
+              sort: "name:asc",
+              limit: 200,
+              cursor,
+            },
+            30000
+          );
+          const list = Array.isArray(res.entries)
+            ? (res.entries as IFileEntry[])
+            : [];
+          for (const child of list) {
+            const childRel = relPrefix
+              ? `${relPrefix}/${child.name}`
+              : child.name;
+            if (child.directory) {
+              await walkFolder(child.path, childRel);
+            } else {
+              if (items.length >= MAX_ARCHIVE_FILES) {
+                throw new Error(
+                  `Archive exceeds maximum limit of ${MAX_ARCHIVE_FILES} files.`
+                );
+              }
+              totalBytesAcc += Math.max(0, child.size || 0);
+              if (totalBytesAcc > MAX_ARCHIVE_BYTES) {
+                throw new Error(
+                  "Archive exceeds maximum limit of 2 GiB. Download subfolders separately."
+                );
+              }
+              items.push({
+                devicePath: child.path,
+                relativePath: uniqueRelative(childRel),
+                name: child.name,
+                size: Math.max(0, child.size || 0),
+                modified: child.modified || 0,
+              });
+            }
+          }
+          cursor =
+            res.has_more && typeof res.next_cursor === "string"
+              ? res.next_cursor
+              : "";
+          guardPages += 1;
+        } while (cursor && guardPages < 200);
+      };
+
+      for (const entry of targets) {
+        if (entry.directory) {
+          await walkFolder(entry.path, entry.name);
+        } else {
+          if (items.length >= MAX_ARCHIVE_FILES) {
+            throw new Error(
+              `Archive exceeds maximum limit of ${MAX_ARCHIVE_FILES} files.`
+            );
+          }
+          totalBytesAcc += Math.max(0, entry.size || 0);
+          if (totalBytesAcc > MAX_ARCHIVE_BYTES) {
+            throw new Error(
+              "Archive exceeds maximum limit of 2 GiB. Download fewer items at once."
+            );
+          }
+          items.push({
+            devicePath: entry.path,
+            relativePath: uniqueRelative(entry.name),
+            name: entry.name,
+            size: Math.max(0, entry.size || 0),
+            modified: entry.modified || 0,
+          });
+        }
+      }
+      return { items, totalBytes: totalBytesAcc };
+    },
+    [sendRequestWS]
+  );
+
   const handleDownload = async (entry: IFileEntry) => {
     if (transfer) {
       notify.error("Wait for the active transfer to finish or cancel it first.");
       return;
     }
-    const transferId = `dl-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    downloadRef.current = {
-      transferId,
-      name: entry.name,
-      size: entry.size,
-      received: 0,
-      chunks: [],
-      cancelled: false,
-    };
-    setTransfer({
-      transferId,
-      direction: "download",
-      name: entry.name,
-      transferred: 0,
-      total: entry.size,
-    });
-    try {
-      await sendRequestWS({
-        type: "files.download.start",
-        transfer_id: transferId,
-        path: entry.path,
-        offset: 0,
-      });
-    } catch (err) {
-      downloadRef.current = null;
-      setTransfer(null);
-      notify.error(parseErrorMessage(err, `Failed to download ${entry.name}.`));
+
+    if (entry.directory) {
+      await handleDownloadArchive([entry], `${entry.name}.zip`);
+      return;
     }
+
+    const preferDisk = entry.size >= DISK_STREAM_THRESHOLD;
+    const sink = await openDownloadSink(entry.name, preferDisk);
+    if (sink === "cancelled") {
+      return;
+    }
+
+    const job: IDownloadJob = {
+      mode: "single",
+      archiveName: entry.name,
+      items: [
+        {
+          devicePath: entry.path,
+          relativePath: entry.name,
+          name: entry.name,
+          size: entry.size,
+          modified: entry.modified,
+        },
+      ],
+      itemIndex: 0,
+      itemReceived: 0,
+      completedBytes: 0,
+      totalBytes: entry.size,
+      transferId: "",
+      sink,
+      zip: null,
+      entryStarted: false,
+      writeChain: Promise.resolve(),
+      paused: false,
+      manualPaused: false,
+      reconnecting: false,
+      cancelled: false,
+      lastChunkAt: Date.now(),
+      speedSampleAt: Date.now(),
+      speedSampleBytes: 0,
+      speedBps: 0,
+    };
+    downloadJobRef.current = job;
+    await startOrResumeCurrentDownloadItem(job);
+  };
+
+  const handleDownloadArchive = async (
+    targets: IFileEntry[],
+    archiveName: string
+  ) => {
+    if (transfer) {
+      notify.error("Wait for the active transfer to finish or cancel it first.");
+      return;
+    }
+    if (targets.length === 0) return;
+
+    // Open disk stream synchronously inside the user click gesture before any
+    // WebSocket round-trip so showSaveFilePicker is permitted by the browser.
+    const sink = await openDownloadSink(archiveName, true);
+    if (sink === "cancelled") {
+      return;
+    }
+
+    setTransfer({
+      transferId: "preparing",
+      direction: "download",
+      name: archiveName,
+      transferred: 0,
+      total: 0,
+      status: "preparing",
+      diskStream: sink.isDiskStream,
+    });
+
+    try {
+      const manifest = await collectDownloadManifest(targets);
+      if (manifest.items.length === 0) {
+        await sink.abort();
+        setTransfer(null);
+        notify.error("Selected folder has no files to download.");
+        return;
+      }
+
+      if (!sink.isDiskStream && manifest.totalBytes > MAX_BLOB_FALLBACK_BYTES) {
+        await sink.abort();
+        setTransfer(null);
+        notify.error(
+          `Archive is ${formatBytes(
+            manifest.totalBytes
+          )} (exceeds 512 MiB in-memory browser limit). Use Chrome or Edge to stream large archives directly to disk.`
+        );
+        return;
+      }
+
+      const job: IDownloadJob = {
+        mode: "zip",
+        archiveName,
+        items: manifest.items,
+        itemIndex: 0,
+        itemReceived: 0,
+        completedBytes: 0,
+        totalBytes: manifest.totalBytes,
+        transferId: "",
+        sink,
+        zip: new StreamingZipWriter(sink),
+        entryStarted: false,
+        writeChain: Promise.resolve(),
+        paused: false,
+        manualPaused: false,
+        reconnecting: false,
+        cancelled: false,
+        lastChunkAt: Date.now(),
+        speedSampleAt: Date.now(),
+        speedSampleBytes: 0,
+        speedBps: 0,
+      };
+      downloadJobRef.current = job;
+      await startOrResumeCurrentDownloadItem(job);
+    } catch (err) {
+      await sink.abort();
+      setTransfer(null);
+      notify.error(
+        parseErrorMessage(err, `Could not prepare ${archiveName}.`)
+      );
+    }
+  };
+
+  const handlePauseOrResumeDownload = async () => {
+    const job = downloadJobRef.current;
+    if (!job || job.cancelled) return;
+
+    if (!job.paused) {
+      job.manualPaused = true;
+      job.paused = true;
+      const oldId = job.transferId;
+      job.transferId = "";
+      updateTransferSnapshot(job, "paused");
+      if (oldId && wsRef.current?.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(
+            JSON.stringify({
+              type: "files.transfer.pause",
+              transfer_id: oldId,
+            })
+          );
+        } catch {
+          // Ignore send failure while pausing.
+        }
+      }
+      return;
+    }
+
+    job.manualPaused = false;
+    if (connState !== "connected") {
+      job.reconnecting = true;
+      updateTransferSnapshot(job, "reconnecting");
+      return;
+    }
+    await startOrResumeCurrentDownloadItem(job);
   };
 
   const handleUploadFile = async (file: File) => {
@@ -699,9 +1756,12 @@ export const DpcFiles = ({
       name: file.name,
       transferred: 0,
       total: file.size,
+      status: "active",
     });
 
     try {
+      const fullBuf = await file.arrayBuffer();
+      const fullSha = await sha256Hex(fullBuf);
       await sendRequestWS({
         type: "files.upload.start",
         transfer_id: transferId,
@@ -710,12 +1770,13 @@ export const DpcFiles = ({
         offset: 0,
       });
 
-      const fullBuf = await file.arrayBuffer();
-      const fullSha = await sha256Hex(fullBuf);
       let offset = 0;
-
       while (offset < file.size) {
-        if (cancelState.cancelled || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        if (
+          cancelState.cancelled ||
+          !wsRef.current ||
+          wsRef.current.readyState !== WebSocket.OPEN
+        ) {
           throw new Error("Upload cancelled.");
         }
         while (wsRef.current.bufferedAmount > 512 * 1024 && !cancelState.cancelled) {
@@ -743,6 +1804,7 @@ export const DpcFiles = ({
           name: file.name,
           transferred: offset,
           total: file.size,
+          status: "active",
         });
       }
 
@@ -768,23 +1830,26 @@ export const DpcFiles = ({
 
   const handleCancelTransfer = async () => {
     const active = transfer;
-    if (!active) return;
-    if (downloadRef.current?.transferId === active.transferId) {
-      downloadRef.current.cancelled = true;
-      downloadRef.current = null;
+    const job = downloadJobRef.current;
+    const activeId = job?.transferId || active?.transferId || "";
+
+    if (job) {
+      abortDownloadJob(job);
     }
-    if (uploadCancelRef.current?.transferId === active.transferId) {
+    if (uploadCancelRef.current) {
       uploadCancelRef.current.cancelled = true;
       uploadCancelRef.current = null;
     }
     setTransfer(null);
-    try {
-      await sendRequestWS({
-        type: "files.transfer.cancel",
-        transfer_id: active.transferId,
-      });
-    } catch {
-      // Ignore cancel ack timeout.
+    if (activeId && activeId !== "preparing") {
+      try {
+        await sendRequestWS({
+          type: "files.transfer.cancel",
+          transfer_id: activeId,
+        });
+      } catch {
+        // Ignore cancel ack timeout.
+      }
     }
   };
 
@@ -940,6 +2005,11 @@ export const DpcFiles = ({
     [selectedPaths]
   );
 
+  const selectedEntries = useMemo(
+    () => entries.filter((e) => Boolean(selectedPaths[e.path])),
+    [entries, selectedPaths]
+  );
+
   const rootOptions = useMemo(
     () =>
       roots.map((r) => ({
@@ -968,6 +2038,19 @@ export const DpcFiles = ({
     return Math.min(100, Math.round((transfer.transferred / transfer.total) * 100));
   }, [transfer]);
 
+  const transferHeading = useMemo(() => {
+    if (!transfer) return "";
+    if (transfer.direction === "upload") return "Uploading";
+    if (transfer.status === "preparing") return "Indexing folder";
+    if (transfer.status === "reconnecting") return "Paused · Reconnecting";
+    if (transfer.status === "paused") return "Paused";
+    if (transfer.status === "slow") return "Slow link · Downloading";
+    if (transfer.itemCount && transfer.itemIndex) {
+      return `Downloading (${transfer.itemIndex}/${transfer.itemCount})`;
+    }
+    return "Downloading";
+  }, [transfer]);
+
   if (!isDpc || !hostId) {
     return null;
   }
@@ -977,6 +2060,7 @@ export const DpcFiles = ({
     connState === "connecting" ||
     connState === "waiting_device" ||
     connState === "connected";
+  const showWorkspace = isConnected || Boolean(transfer && downloadJobRef.current);
 
   return (
     <div className={`dpc-files ${className || ""}`.trim()}>
@@ -984,7 +2068,7 @@ export const DpcFiles = ({
         <div className="dpc-files__header">
           <CardHeader
             header="Device files"
-            subheader="Browse storage, transfer files, and manage folders over an on-demand encrypted session."
+            subheader="Browse storage, stream files or folders, and manage directories over an on-demand encrypted session."
           />
           <div className="dpc-files__header-actions">
             <StatusIndicator
@@ -1036,6 +2120,12 @@ export const DpcFiles = ({
           </div>
         )}
 
+        {graceNotice && !hasOpenSession && (
+          <div className="dpc-files__banner">
+            <InfoBanner color="grey">{graceNotice}</InfoBanner>
+          </div>
+        )}
+
         {isConnected && allFilesAccess === false && (
           <div className="dpc-files__banner">
             <InfoBanner color="yellow">
@@ -1047,7 +2137,7 @@ export const DpcFiles = ({
           </div>
         )}
 
-        {!isConnected ? (
+        {!showWorkspace ? (
           <div className="dpc-files__empty-stage">
             {connState === "connecting" || connState === "waiting_device" ? (
               <>
@@ -1065,7 +2155,8 @@ export const DpcFiles = ({
                   No active file session
                 </p>
                 <p className="dpc-files__empty-sub">
-                  Sessions open on demand and close automatically when idle so
+                  Sessions open on demand, preserve a 60-second grace window if
+                  you switch tabs briefly, and close automatically when idle so
                   managed devices keep zero idle file sockets.
                 </p>
                 {canManage && (
@@ -1128,7 +2219,7 @@ export const DpcFiles = ({
                 <Button
                   variant="default"
                   size="small"
-                  disabled={Boolean(transfer) || !currentPath}
+                  disabled={!isConnected || Boolean(transfer) || !currentPath}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   Upload file
@@ -1136,7 +2227,7 @@ export const DpcFiles = ({
                 <Button
                   variant="secondary"
                   size="small"
-                  disabled={!currentPath}
+                  disabled={!isConnected || !currentPath}
                   onClick={() => {
                     setMkdirName("");
                     setShowMkdirModal(true);
@@ -1147,7 +2238,7 @@ export const DpcFiles = ({
                 <Button
                   variant="secondary"
                   size="small"
-                  disabled={loadingDir || !currentPath}
+                  disabled={!isConnected || loadingDir || !currentPath}
                   onClick={() => void loadDirectory(currentPath)}
                 >
                   Refresh
@@ -1158,31 +2249,61 @@ export const DpcFiles = ({
             {transfer && (
               <div className="dpc-files__transfer-bar">
                 <div className="dpc-files__transfer-meta">
-                  <strong>
-                    {transfer.direction === "upload"
-                      ? "Uploading"
-                      : "Downloading"}
-                    :
-                  </strong>{" "}
+                  <strong>{transferHeading}:</strong>{" "}
                   <span>{transfer.name}</span>
-                  <span className="dpc-files__mono">
-                    {formatBytes(transfer.transferred)} /{" "}
-                    {formatBytes(transfer.total)} ({transferPct}%)
-                  </span>
+                  {transfer.currentFile && (
+                    <span className="dpc-files__muted">
+                      ({transfer.currentFile})
+                    </span>
+                  )}
+                  {transfer.status !== "preparing" && (
+                    <span className="dpc-files__mono">
+                      {formatBytes(transfer.transferred)} /{" "}
+                      {formatBytes(transfer.total)} ({transferPct}%)
+                    </span>
+                  )}
+                  {transfer.speedBps && transfer.speedBps > 0 && transfer.status === "active" ? (
+                    <span className="dpc-files__transfer-badge">
+                      {formatBytes(transfer.speedBps)}/s
+                    </span>
+                  ) : null}
+                  {transfer.diskStream && (
+                    <span className="dpc-files__transfer-badge">
+                      Disk stream
+                    </span>
+                  )}
                 </div>
                 <div className="dpc-files__progress-track">
                   <div
-                    className="dpc-files__progress-fill"
+                    className={`dpc-files__progress-fill ${
+                      transfer.status === "paused" ||
+                      transfer.status === "reconnecting"
+                        ? "dpc-files__progress-fill--paused"
+                        : ""
+                    }`.trim()}
                     style={{ width: `${transferPct}%` }}
                   />
                 </div>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => void handleCancelTransfer()}
-                >
-                  Cancel
-                </Button>
+                <div className="dpc-files__transfer-actions">
+                  {transfer.direction === "download" &&
+                    transfer.status !== "preparing" && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        disabled={transfer.status === "reconnecting"}
+                        onClick={() => void handlePauseOrResumeDownload()}
+                      >
+                        {transfer.status === "paused" ? "Resume" : "Pause"}
+                      </Button>
+                    )}
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => void handleCancelTransfer()}
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -1200,6 +2321,7 @@ export const DpcFiles = ({
                           ? "dpc-files__crumb--current"
                           : ""
                       }`}
+                      disabled={!isConnected}
                       onClick={() => void loadDirectory(crumb.path)}
                     >
                       {crumb.label}
@@ -1212,7 +2334,9 @@ export const DpcFiles = ({
                 className="dpc-files__filters"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void loadDirectory(currentPath, { query: searchQuery });
+                  if (isConnected) {
+                    void loadDirectory(currentPath, { query: searchQuery });
+                  }
                 }}
               >
                 <div className="dpc-files__search">
@@ -1229,7 +2353,7 @@ export const DpcFiles = ({
                     options={FILTER_OPTIONS}
                     value={filterType}
                     onChange={(opt) => {
-                      if (opt) {
+                      if (opt && isConnected) {
                         const next = String(opt.value);
                         setFilterType(next);
                         void loadDirectory(currentPath, { filter: next });
@@ -1243,7 +2367,7 @@ export const DpcFiles = ({
                     options={SORT_OPTIONS}
                     value={sortSpec}
                     onChange={(opt) => {
-                      if (opt) {
+                      if (opt && isConnected) {
                         const next = String(opt.value);
                         setSortSpec(next);
                         void loadDirectory(currentPath, { sort: next });
@@ -1261,8 +2385,33 @@ export const DpcFiles = ({
                 </span>
                 <div className="dpc-files__bulk-actions">
                   <Button
+                    variant="default"
+                    size="small"
+                    disabled={!isConnected || Boolean(transfer)}
+                    onClick={() => {
+                      if (
+                        selectedEntries.length === 1 &&
+                        !selectedEntries[0].directory
+                      ) {
+                        void handleDownload(selectedEntries[0]);
+                      } else {
+                        const baseName =
+                          selectedEntries.length === 1
+                            ? `${selectedEntries[0].name}.zip`
+                            : `device-files-${selectedEntries.length}.zip`;
+                        void handleDownloadArchive(selectedEntries, baseName);
+                      }
+                    }}
+                  >
+                    {selectedEntries.length === 1 &&
+                    !selectedEntries[0].directory
+                      ? "Download"
+                      : "Download (.zip)"}
+                  </Button>
+                  <Button
                     variant="secondary"
                     size="small"
+                    disabled={!isConnected}
                     onClick={() => {
                       setDestPathDraft(currentPath);
                       setDestModal({ mode: "move", paths: selectedList });
@@ -1273,6 +2422,7 @@ export const DpcFiles = ({
                   <Button
                     variant="secondary"
                     size="small"
+                    disabled={!isConnected}
                     onClick={() => {
                       setDestPathDraft(currentPath);
                       setDestModal({ mode: "copy", paths: selectedList });
@@ -1283,6 +2433,7 @@ export const DpcFiles = ({
                   <Button
                     variant="alert"
                     size="small"
+                    disabled={!isConnected}
                     onClick={() => setDeleteTargets(selectedList)}
                   >
                     Delete
@@ -1362,6 +2513,7 @@ export const DpcFiles = ({
                               <button
                                 type="button"
                                 className="dpc-files__folder-link"
+                                disabled={!isConnected}
                                 onClick={() => void loadDirectory(entry.path)}
                               >
                                 📁 {entry.name}
@@ -1384,6 +2536,7 @@ export const DpcFiles = ({
                               <Button
                                 variant="secondary"
                                 size="small"
+                                disabled={!isConnected}
                                 onClick={() =>
                                   void handlePreviewThumbnail(entry)
                                 }
@@ -1391,19 +2544,18 @@ export const DpcFiles = ({
                                 Preview
                               </Button>
                             )}
-                            {!entry.directory && (
-                              <Button
-                                variant="secondary"
-                                size="small"
-                                disabled={Boolean(transfer)}
-                                onClick={() => void handleDownload(entry)}
-                              >
-                                Download
-                              </Button>
-                            )}
                             <Button
                               variant="secondary"
                               size="small"
+                              disabled={!isConnected || Boolean(transfer)}
+                              onClick={() => void handleDownload(entry)}
+                            >
+                              {entry.directory ? "Download .zip" : "Download"}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              disabled={!isConnected}
                               onClick={() => {
                                 setRenameTarget(entry);
                                 setRenameDraft(entry.name);
@@ -1414,6 +2566,7 @@ export const DpcFiles = ({
                             <Button
                               variant="alert"
                               size="small"
+                              disabled={!isConnected}
                               onClick={() => setDeleteTargets([entry.path])}
                             >
                               Delete
@@ -1433,7 +2586,7 @@ export const DpcFiles = ({
                   variant="secondary"
                   size="small"
                   isLoading={loadingDir}
-                  disabled={loadingDir}
+                  disabled={!isConnected || loadingDir}
                   onClick={() =>
                     void loadDirectory(currentPath, {
                       append: true,

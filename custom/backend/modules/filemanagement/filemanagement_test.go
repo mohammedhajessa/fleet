@@ -68,6 +68,7 @@ func TestOperatorAuthzReturns403(t *testing.T) {
 	}{
 		{"start", http.MethodPost, "/api/v1/fleet/android_dpc/hosts/6/files/sessions", h.StartSessionHTTP, "6", ""},
 		{"list", http.MethodGet, "/api/v1/fleet/android_dpc/hosts/6/files/sessions", h.ListHostSessionsHTTP, "6", ""},
+		{"reattach", http.MethodPost, "/api/v1/fleet/android_dpc/hosts/6/files/sessions/" + newUUIDv4() + "/reattach", h.ReattachSessionHTTP, "6", newUUIDv4()},
 		{"stop", http.MethodPost, "/api/v1/fleet/android_dpc/hosts/6/files/sessions/" + newUUIDv4() + "/stop", h.StopSessionHTTP, "6", newUUIDv4()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -171,3 +172,46 @@ func TestClientWSRejectsCrossOriginBeforeAuth(t *testing.T) {
 		t.Fatalf("expected 401/403 on cross-origin file WS, got %v", resp)
 	}
 }
+
+func TestGraceTrackerExpiryAndReattachCancel(t *testing.T) {
+	gt := NewGraceTracker(40 * time.Millisecond)
+	s1 := newUUIDv4()
+	expired := make(chan struct{}, 1)
+
+	// Client connects, then leaves -> grace fires after TTL.
+	gt.ClientConnected(s1)
+	gt.ClientDisconnected(s1, func() { expired <- struct{}{} })
+	select {
+	case <-expired:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("expected grace timer to expire after client disconnect")
+	}
+
+	// Client connects, leaves, and reattaches before TTL -> grace must NOT fire.
+	s2 := newUUIDv4()
+	expired2 := make(chan struct{}, 1)
+	gt.ClientConnected(s2)
+	gt.ClientDisconnected(s2, func() { expired2 <- struct{}{} })
+	time.Sleep(10 * time.Millisecond)
+	gt.ClientConnected(s2)
+	time.Sleep(80 * time.Millisecond)
+	select {
+	case <-expired2:
+		t.Fatal("grace timer fired despite client reattaching within window")
+	default:
+	}
+
+	// Overlapping client reconnect (c2 connects before c1 disconnects) must NOT schedule grace.
+	s3 := newUUIDv4()
+	expired3 := make(chan struct{}, 1)
+	gt.ClientConnected(s3) // c1
+	gt.ClientConnected(s3) // c2
+	gt.ClientDisconnected(s3, func() { expired3 <- struct{}{} }) // c1 exits late
+	time.Sleep(80 * time.Millisecond)
+	select {
+	case <-expired3:
+		t.Fatal("grace timer fired while second client socket was still active")
+	default:
+	}
+}
+

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -29,7 +30,150 @@ const (
 
 	maxConcurrentFileSessions = 8
 	defaultFileSessionTTL     = 15 * time.Minute
+	maxFileSessionTTL         = 60 * time.Minute
+	leaseExtendThreshold      = 5 * time.Minute
+	DefaultClientGraceTTL     = 60 * time.Second
 )
+
+// GraceTracker schedules a short teardown window after a browser client leaves
+// the Files tab so quick returns reattach immediately without lingering open
+// connections on managed devices.
+type GraceTracker struct {
+	mu            sync.Mutex
+	ttl           time.Duration
+	nextGen       uint64
+	activeClients map[string]int
+	entries       map[string]graceEntry
+}
+
+type graceEntry struct {
+	gen   uint64
+	timer *time.Timer
+}
+
+// NewGraceTracker creates a client-disconnect grace tracker. A non-positive ttl
+// defaults to DefaultClientGraceTTL (60s).
+func NewGraceTracker(ttl time.Duration) *GraceTracker {
+	if ttl <= 0 {
+		ttl = DefaultClientGraceTTL
+	}
+	return &GraceTracker{
+		ttl:           ttl,
+		activeClients: make(map[string]int),
+		entries:       make(map[string]graceEntry),
+	}
+}
+
+// TTL returns the configured client grace duration.
+func (g *GraceTracker) TTL() time.Duration {
+	if g == nil || g.ttl <= 0 {
+		return DefaultClientGraceTTL
+	}
+	return g.ttl
+}
+
+// ClientConnected records an active browser WebSocket for sessionUUID and
+// cancels any pending client-disconnect grace timer.
+func (g *GraceTracker) ClientConnected(sessionUUID string) {
+	if g == nil || sessionUUID == "" {
+		return
+	}
+	g.mu.Lock()
+	g.activeClients[sessionUUID]++
+	if prev, ok := g.entries[sessionUUID]; ok {
+		if prev.timer != nil {
+			prev.timer.Stop()
+		}
+		delete(g.entries, sessionUUID)
+	}
+	g.mu.Unlock()
+}
+
+// ClientDisconnected decrements the active browser connection count for
+// sessionUUID and schedules onExpire after TTL only when zero clients remain.
+func (g *GraceTracker) ClientDisconnected(sessionUUID string, onExpire func()) {
+	if g == nil || sessionUUID == "" {
+		return
+	}
+	g.mu.Lock()
+	if cur := g.activeClients[sessionUUID]; cur > 1 {
+		g.activeClients[sessionUUID] = cur - 1
+		g.mu.Unlock()
+		return
+	}
+	delete(g.activeClients, sessionUUID)
+	if onExpire == nil {
+		g.mu.Unlock()
+		return
+	}
+	if prev, ok := g.entries[sessionUUID]; ok && prev.timer != nil {
+		prev.timer.Stop()
+	}
+	g.nextGen++
+	gen := g.nextGen
+	ttl := g.ttl
+	timer := time.AfterFunc(ttl, func() {
+		g.mu.Lock()
+		if g.activeClients[sessionUUID] > 0 {
+			delete(g.entries, sessionUUID)
+			g.mu.Unlock()
+			return
+		}
+		cur, ok := g.entries[sessionUUID]
+		if !ok || cur.gen != gen {
+			g.mu.Unlock()
+			return
+		}
+		delete(g.entries, sessionUUID)
+		g.mu.Unlock()
+		onExpire()
+	})
+	g.entries[sessionUUID] = graceEntry{gen: gen, timer: timer}
+	g.mu.Unlock()
+}
+
+// Schedule starts (or resets) the grace timer for sessionUUID. If Cancel is
+// called before TTL elapses, onExpire is not invoked.
+func (g *GraceTracker) Schedule(sessionUUID string, onExpire func()) {
+	if g == nil || sessionUUID == "" || onExpire == nil {
+		return
+	}
+	g.mu.Lock()
+	if prev, ok := g.entries[sessionUUID]; ok && prev.timer != nil {
+		prev.timer.Stop()
+	}
+	g.nextGen++
+	gen := g.nextGen
+	ttl := g.ttl
+	timer := time.AfterFunc(ttl, func() {
+		g.mu.Lock()
+		cur, ok := g.entries[sessionUUID]
+		if !ok || cur.gen != gen {
+			g.mu.Unlock()
+			return
+		}
+		delete(g.entries, sessionUUID)
+		g.mu.Unlock()
+		onExpire()
+	})
+	g.entries[sessionUUID] = graceEntry{gen: gen, timer: timer}
+	g.mu.Unlock()
+}
+
+// Cancel aborts any pending grace timer for sessionUUID.
+func (g *GraceTracker) Cancel(sessionUUID string) {
+	if g == nil || sessionUUID == "" {
+		return
+	}
+	g.mu.Lock()
+	if prev, ok := g.entries[sessionUUID]; ok {
+		if prev.timer != nil {
+			prev.timer.Stop()
+		}
+		delete(g.entries, sessionUUID)
+	}
+	g.mu.Unlock()
+}
 
 var (
 	ErrInvalid     = errors.New("invalid file session request")
@@ -81,6 +225,7 @@ type SessionAuth struct {
 type Service struct {
 	DB           *sql.DB
 	Relay        *RelayClient
+	Grace        *GraceTracker
 	ServerURL    func(context.Context) (string, error)
 	VerifyHost   func(context.Context, contracts.Host) error
 	IssueCommand func(context.Context, contracts.Host, string, json.RawMessage) (contracts.AppCommand, error)
@@ -236,6 +381,7 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 	}
 	priorRows.Close()
 	for _, oldID := range priorUUIDs {
+		s.CancelClientGrace(oldID)
 		_, _ = s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
 			SET status='ended',ended_at=UTC_TIMESTAMP(6),end_reason='replaced'
 			WHERE session_uuid=UUID_TO_BIN(?) AND status IN ('requested','connecting','live')`, oldID)
@@ -306,11 +452,159 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 	}, nil
 }
 
+// ReattachSession rotates a fresh single-use client WebSocket token for an
+// already-live file session owned by actorID (for example when the admin returns
+// to the Files tab within the 60s grace period or recovers a dropped browser
+// socket without sending a new Wake command to the Android device).
+func (s Service) ReattachSession(ctx context.Context, host contracts.Host, sessionUUID string, actorID uint64) (*StartSessionResult, error) {
+	if s.DB == nil || s.Relay == nil || s.VerifyHost == nil {
+		return nil, ErrUnavailable
+	}
+	if host.ID == 0 || host.UUID == "" || actorID == 0 {
+		return nil, contracts.ErrDenied
+	}
+	if !validUUID(sessionUUID) {
+		return nil, ErrInvalid
+	}
+	if err := s.VerifyHost(ctx, host); err != nil {
+		return nil, contracts.ErrDenied
+	}
+
+	s.expireStaleSessions(ctx)
+
+	var status string
+	var ownerID uint64
+	var expiresUS int64
+	err := s.DB.QueryRowContext(ctx, `SELECT status,actor_user_id,
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',expires_at)
+		FROM dpc_file_sessions
+		WHERE session_uuid=UUID_TO_BIN(?) AND host_id=?`,
+		sessionUUID, host.ID).Scan(&status, &ownerID, &expiresUS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ownerID != actorID {
+		return nil, contracts.ErrDenied
+	}
+	if (status != StatusConnecting && status != StatusLive) || time.Now().UTC().After(time.UnixMicro(expiresUS).UTC()) {
+		return nil, ErrNotFound
+	}
+
+	s.CancelClientGrace(sessionUUID)
+
+	clientToken := newTokenHex()
+	res, err := s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
+		SET client_token_digest=?,updated_at=UTC_TIMESTAMP(6)
+		WHERE session_uuid=UUID_TO_BIN(?) AND host_id=? AND status IN ('connecting','live') AND expires_at > UTC_TIMESTAMP(6)`,
+		tokenDigest(clientToken), sessionUUID, host.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, ErrNotFound
+	}
+
+	_, _ = s.ExtendSessionLease(ctx, sessionUUID)
+	s.RecordAudit(ctx, sessionUUID, host.ID, actorID, "session_reattached", "", 0, "client reattached within grace window")
+
+	sess, err := s.getSession(ctx, host.ID, sessionUUID)
+	if err != nil {
+		return nil, err
+	}
+	return &StartSessionResult{
+		Session:     *sess,
+		ClientToken: clientToken,
+		ClientPath:  ClientWSPath,
+	}, nil
+}
+
+// ExtendSessionLease slides expires_at forward by defaultFileSessionTTL when an
+// active transfer is running and less than leaseExtendThreshold remains, clamped
+// to created_at + maxFileSessionTTL (60 min hard cap) so slow large transfers
+// do not time out at minute 15 while sessions can never live indefinitely.
+func (s Service) ExtendSessionLease(ctx context.Context, sessionUUID string) (time.Time, bool) {
+	if s.DB == nil || !validUUID(sessionUUID) {
+		return time.Time{}, false
+	}
+	var createdUS, expiresUS int64
+	err := s.DB.QueryRowContext(ctx, `SELECT
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',created_at),
+		TIMESTAMPDIFF(MICROSECOND,'1970-01-01 00:00:00',expires_at)
+		FROM dpc_file_sessions
+		WHERE session_uuid=UUID_TO_BIN(?) AND status IN ('connecting','live')`,
+		sessionUUID).Scan(&createdUS, &expiresUS)
+	if err != nil {
+		return time.Time{}, false
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	createdAt := time.UnixMicro(createdUS).UTC()
+	expiresAt := time.UnixMicro(expiresUS).UTC()
+	if now.After(expiresAt) || expiresAt.Sub(now) > leaseExtendThreshold {
+		return expiresAt, false
+	}
+	hardCap := createdAt.Add(maxFileSessionTTL)
+	desired := now.Add(defaultFileSessionTTL)
+	if desired.After(hardCap) {
+		desired = hardCap
+	}
+	if !desired.After(expiresAt.Add(30 * time.Second)) {
+		return expiresAt, false
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
+		SET expires_at=?,updated_at=UTC_TIMESTAMP(6)
+		WHERE session_uuid=UUID_TO_BIN(?) AND status IN ('connecting','live')`,
+		desired.Format("2006-01-02 15:04:05.000000"), sessionUUID)
+	if err != nil {
+		return expiresAt, false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return expiresAt, false
+	}
+	return desired, true
+}
+
+// NoteClientConnected marks an active browser WebSocket for sessionUUID and
+// cancels any pending client-disconnect grace countdown.
+func (s Service) NoteClientConnected(sessionUUID string) {
+	if s.Grace != nil && validUUID(sessionUUID) {
+		s.Grace.ClientConnected(sessionUUID)
+	}
+}
+
+// NoteClientDisconnected decrements active browser sockets for sessionUUID and,
+// when zero browser sockets remain, starts a short grace countdown (60s) before
+// stopping the session and sending stop_file_session to the device.
+func (s Service) NoteClientDisconnected(sessionUUID string, host contracts.Host, scheduleStop bool) {
+	if s.Grace == nil || !validUUID(sessionUUID) {
+		return
+	}
+	var onExpire func()
+	if scheduleStop {
+		onExpire = func() {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_, _ = s.StopSession(bgCtx, host, sessionUUID, 0, "client_idle_timeout")
+		}
+	}
+	s.Grace.ClientDisconnected(sessionUUID, onExpire)
+}
+
+// CancelClientGrace clears any pending client-disconnect grace countdown.
+func (s Service) CancelClientGrace(sessionUUID string) {
+	if s.Grace != nil {
+		s.Grace.Cancel(sessionUUID)
+	}
+}
+
 // StopSession closes the Gateway file room and queues stop_file_session.
 func (s Service) StopSession(ctx context.Context, host contracts.Host, sessionUUID string, actorID uint64, reason string) (*Session, error) {
 	if s.DB == nil || !validUUID(sessionUUID) {
 		return nil, ErrInvalid
 	}
+	s.CancelClientGrace(sessionUUID)
 	if reason == "" {
 		reason = "operator_stopped"
 	}

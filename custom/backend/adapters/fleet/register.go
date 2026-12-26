@@ -256,6 +256,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			Service: filemod.Service{
 				DB:           customDB,
 				Relay:        fileRelay,
+				Grace:        filemod.NewGraceTracker(0),
 				ServerURL:    serverURL,
 				VerifyHost:   a.Verify,
 				IssueCommand: handler.Service.IssueRemoteCommand,
@@ -453,6 +454,7 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
 			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.ListHostSessionsHTTP)).Methods(http.MethodGet)
 			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.StartSessionHTTP)).Methods(http.MethodPost)
+			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/reattach", authed(fileHandler.ReattachSessionHTTP)).Methods(http.MethodPost)
 			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/stop", authed(fileHandler.StopSessionHTTP)).Methods(http.MethodPost)
 			r.HandleFunc(prefix+filemod.DeviceWSPath, fileHandler.DeviceWSHTTP).Methods(http.MethodGet)
 			r.HandleFunc(prefix+filemod.ClientWSPath, fileHandler.ClientWSHTTP).Methods(http.MethodGet)
