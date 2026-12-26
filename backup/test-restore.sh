@@ -133,7 +133,10 @@ journal_rows = mysql_exec("SELECT CONCAT(`VERSION`, ':', digest) FROM platform O
 journal_sha = hashlib.sha256((journal_rows + "\n").encode()).hexdigest()
 
 # Spot-check critical custom tables exist and are readable
-for tbl in ("dpc_devices", "dpc_apps", "dpc_profiles", "dpc_remote_sessions", "dpc_file_sessions"):
+for tbl in (
+    "enrollment", "device_reports", "device_commands", "device_signing_keys",
+    "dpc_apps", "dpc_profiles", "dpc_remote_sessions", "dpc_file_sessions",
+):
     _ = mysql_exec(f"SELECT COUNT(*) FROM `{tbl}`;", "fleet_custom")
 
 restored_files = sum(1 for p in Path(tmp_apps_dir).rglob("*") if p.is_file())
