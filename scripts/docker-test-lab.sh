@@ -37,7 +37,7 @@ COMMAND="up"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks|inspect-devices] [options]
+Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks|inspect-devices|sync-software] [options]
 
 Commands:
   up               Prepare secrets/TLS, build Remote Gateway, migrate DBs, start all 4
@@ -45,6 +45,8 @@ Commands:
   status           Show container status and check Fleet healthz.
   inspect-devices  Read-only MySQL summary of active hosts' auth mode (KEYSTORE vs LEGACY),
                    active key versions, and recent RFC 9421 nonces (prints zero secrets).
+  sync-software    Run Fleet's built-in software inventory aggregation & Android OSV/CVE
+                   vulnerability processor immediately and print updated counts.
   stop             Stop containers safely without touching volumes (never runs down -v).
   logs             Tail Compose logs (optional service name as trailing argument).
   checks           Run offline Go unit tests, vet, and module boundary checks.
@@ -77,7 +79,7 @@ EOF
 LOG_SERVICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    up|status|stop|logs|checks|inspect-devices) COMMAND="$1"; shift ;;
+    up|status|stop|logs|checks|inspect-devices|sync-software) COMMAND="$1"; shift ;;
     --project) PROJECT="$2"; shift 2 ;;
     --lab-dir) LAB_DIR="$2"; shift 2 ;;
     --fleet-image) FLEET_IMAGE="$2"; shift 2 ;;
@@ -338,6 +340,25 @@ case "$COMMAND" in
         JOIN enrollment e USING (operation_id)
         LEFT JOIN device_reports dr USING (operation_id)
         ORDER BY r.host_id;
+      "'
+    exit 0
+    ;;
+  sync-software)
+    require_cmd docker
+    [[ -f "${LAB_DIR}/.env" ]] || { echo "Lab not initialized at ${LAB_DIR}" >&2; exit 1; }
+    echo "==> Running Fleet software inventory aggregation & Android OSV/CVE vulnerability processor..."
+    vuln_args=(vuln_processing)
+    [[ -f "${LAB_DIR}/dev-license.yaml" ]] && vuln_args+=(--dev_license)
+    compose_cmd exec -T fleet /usr/local/bin/fleet "${vuln_args[@]}"
+    echo "==> Updated fleet_core software & vulnerability counts:"
+    compose_cmd exec -T mysql sh -ec \
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -t fleet_core -e "
+        SELECT
+          (SELECT COUNT(*) FROM host_software) AS host_software_rows,
+          (SELECT COUNT(*) FROM software_titles) AS software_titles,
+          (SELECT COUNT(*) FROM software_titles_host_counts) AS inventory_counts,
+          (SELECT COUNT(*) FROM operating_system_vulnerabilities) AS os_vulns,
+          (SELECT COUNT(*) FROM software_cve) AS software_cves;
       "'
     exit 0
     ;;
