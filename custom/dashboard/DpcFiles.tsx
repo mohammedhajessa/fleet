@@ -134,15 +134,16 @@ const buildWsUrl = (path: string, token: string): string => {
 const encodeBinaryEnvelope = (
   headerObj: Record<string, unknown>,
   payload: Uint8Array
-): Uint8Array => {
+): ArrayBuffer => {
   const encoder = new TextEncoder();
   const headerBytes = encoder.encode(JSON.stringify(headerObj));
-  const out = new Uint8Array(4 + headerBytes.length + payload.length);
-  const view = new DataView(out.buffer);
+  const buf = new ArrayBuffer(4 + headerBytes.length + payload.length);
+  const out = new Uint8Array(buf);
+  const view = new DataView(buf);
   view.setUint32(0, headerBytes.length, false);
   out.set(headerBytes, 4);
   out.set(payload, 4 + headerBytes.length);
-  return out;
+  return buf;
 };
 
 const decodeBinaryEnvelope = (
