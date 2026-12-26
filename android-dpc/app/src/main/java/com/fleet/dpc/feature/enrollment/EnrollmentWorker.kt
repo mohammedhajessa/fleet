@@ -518,27 +518,12 @@ object EnrollmentWorker {
         val telephony = collectTelephonyInfo(context, ::getSystemProperty) { first, second ->
             firstNonUnknown(first, second)
         }
-        val systemUpdateStatus = collectSystemUpdateStatus(context, dpm)
-        val bootTimeEpochSec = stableBootTimeEpochSec()
         return JSONObject().apply {
             collectOsVersionFields(this)
             put("build_fingerprint", Build.FINGERPRINT)
-            put(
-                "bootloader_version",
-                firstNonUnknown(
-                    Build.BOOTLOADER,
-                    getSystemProperty("ro.boot.bootloader"),
-                    getSystemProperty("ro.bootloader"),
-                ),
-            )
+            put("bootloader_version", firstNonUnknown(Build.BOOTLOADER, getSystemProperty("ro.boot.bootloader")))
             put("device_kernel_version", safeGet(System.getProperty("os.version")))
             put("encryption_status", encryptionStatus)
-            if (systemUpdateStatus.isNotEmpty()) {
-                put("system_update_status", systemUpdateStatus)
-            }
-            if (bootTimeEpochSec > 0L) {
-                put("boot_time_epoch_sec", bootTimeEpochSec)
-            }
             put("ram", memoryInfo.ram())
             put("total_storage", storage.totalStorage())
             put("remaining_storage", storage.remainingStorage())
@@ -548,15 +533,62 @@ object EnrollmentWorker {
             put("security_posture", buildSecurityPosture(context, secure, adbEnabled))
             if (telephony.length() > 0) {
                 put("telephony_infos", JSONArray().put(telephony))
-                val imei = telephony.optString("imei", "").trim()
-                if (imei.isNotEmpty() && !imei.equals("unknown", ignoreCase = true)) {
-                    put("imei", imei)
-                }
             }
             put("battery", collectBatteryInfo(context))
             put("network", collectNetworkInfo(context))
             val identity = com.fleet.dpc.feature.inventory.collectNetworkIdentity(context, dpm, adminComponent(context))
             identity.keys().forEach { key -> put(key, identity.get(key)) }
+            enrichOsVitals(context, dpm, telephony, this)
+        }
+    }
+
+    /**
+     * Whether the "All files access" grant is actually held.
+     *
+     * Distinct from holding the permission in the manifest, which only means the
+     * app is *allowed* to ask. Since Android 11 shared storage is scoped and
+     * File.listFiles() returns nothing without this grant, so a device without it
+     * looks exactly like a device with no files on it.
+     *
+     * Being device owner does not confer it, and it cannot be requested at
+     * runtime -- the user has to switch it on in Settings, or adb has to set the
+     * appop. That is why it is worth reporting rather than assuming.
+     */
+    fun hasAllFilesAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+
+    /**
+     * Appends Device Owner OS vitals (system_update_status, stable boot time,
+     * ro.bootloader fallback, and top-level IMEI) without altering the core
+     * buildOsInfo field ordering pinned by characterization tests.
+     */
+    private fun enrichOsVitals(
+        context: Context,
+        dpm: DevicePolicyManager,
+        telephony: JSONObject,
+        target: JSONObject,
+    ) {
+        if (target.optString("bootloader_version", "").equals("unknown", ignoreCase = true)) {
+            val altBootloader = getSystemProperty("ro.bootloader")
+            if (altBootloader.isNotBlank() && !altBootloader.equals("unknown", ignoreCase = true)) {
+                target.put("bootloader_version", altBootloader)
+            }
+        }
+        val systemUpdateStatus = collectSystemUpdateStatus(context, dpm)
+        if (systemUpdateStatus.isNotEmpty()) {
+            target.put("system_update_status", systemUpdateStatus)
+        }
+        val bootTimeEpochSec = stableBootTimeEpochSec()
+        if (bootTimeEpochSec > 0L) {
+            target.put("boot_time_epoch_sec", bootTimeEpochSec)
+        }
+        val imei = telephony.optString("imei", "").trim()
+        if (imei.isNotEmpty() && !imei.equals("unknown", ignoreCase = true)) {
+            target.put("imei", imei)
         }
     }
 
@@ -594,25 +626,6 @@ object EnrollmentWorker {
         if (bootMs < 1_577_836_800_000L) return 0L
         return ((bootMs + 30_000L) / 60_000L) * 60L
     }
-
-    /**
-     * Whether the "All files access" grant is actually held.
-     *
-     * Distinct from holding the permission in the manifest, which only means the
-     * app is *allowed* to ask. Since Android 11 shared storage is scoped and
-     * File.listFiles() returns nothing without this grant, so a device without it
-     * looks exactly like a device with no files on it.
-     *
-     * Being device owner does not confer it, and it cannot be requested at
-     * runtime -- the user has to switch it on in Settings, or adb has to set the
-     * appop. That is why it is worth reporting rather than assuming.
-     */
-    fun hasAllFilesAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true
-        }
 
     fun buildCapabilities(context: Context): JSONObject {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager

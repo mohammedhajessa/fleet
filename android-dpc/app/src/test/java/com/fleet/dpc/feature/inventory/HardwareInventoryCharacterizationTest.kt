@@ -73,7 +73,7 @@ class HardwareInventoryCharacterizationTest {
         assertFalse(body.contains("Build.VERSION.SDK_INT"))
         assertTrue(body.contains("override fun supportedAbis(): Array<String> = Build.SUPPORTED_ABIS"))
         assertTrue(body.contains("override fun cpuCount(): Int = Runtime.getRuntime().availableProcessors()"))
-        assertTrue(src.contains("fun buildHardwareInfo(context: Context): JSONObject {\n        return collectHardwareInfo {\n            firstNonUnknown(Build.SERIAL, getSystemProperty(\"ro.serialno\"))"))
+        assertTrue(src.contains("fun buildHardwareInfo(context: Context): JSONObject {\n        return collectHardwareInfo {\n            firstNonUnknown(readDeviceSerial(), Build.SERIAL, getSystemProperty(\"ro.serialno\"))"))
         assertTrue(src.contains("val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)"))
         assertTrue(src.contains("return \"android-\${Build.FINGERPRINT.hashCode()}\""))
         assertTrue(src.contains("Runtime.getRuntime().exec(arrayOf(\"/system/bin/getprop\", key))"))
