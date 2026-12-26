@@ -1,7 +1,9 @@
 package com.fleet.dpc.feature.enrollment
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
+import android.app.admin.SystemUpdateInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -9,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.fleet.dpc.BuildConfig
@@ -369,7 +372,17 @@ object EnrollmentWorker {
 
     fun buildHardwareInfo(context: Context): JSONObject {
         return collectHardwareInfo {
-            firstNonUnknown(Build.SERIAL, getSystemProperty("ro.serialno"))
+            firstNonUnknown(readDeviceSerial(), Build.SERIAL, getSystemProperty("ro.serialno"))
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readDeviceSerial(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        return try {
+            Build.getSerial()
+        } catch (_: SecurityException) {
+            null
         }
     }
 
@@ -525,6 +538,7 @@ object EnrollmentWorker {
             put("network", collectNetworkInfo(context))
             val identity = com.fleet.dpc.feature.inventory.collectNetworkIdentity(context, dpm, adminComponent(context))
             identity.keys().forEach { key -> put(key, identity.get(key)) }
+            enrichOsVitals(context, dpm, telephony, this)
         }
     }
 
@@ -546,6 +560,72 @@ object EnrollmentWorker {
         } else {
             true
         }
+
+    /**
+     * Appends Device Owner OS vitals (system_update_status, stable boot time,
+     * ro.bootloader fallback, and top-level IMEI) without altering the core
+     * buildOsInfo field ordering pinned by characterization tests.
+     */
+    private fun enrichOsVitals(
+        context: Context,
+        dpm: DevicePolicyManager,
+        telephony: JSONObject,
+        target: JSONObject,
+    ) {
+        if (target.optString("bootloader_version", "").equals("unknown", ignoreCase = true)) {
+            val altBootloader = getSystemProperty("ro.bootloader")
+            if (altBootloader.isNotBlank() && !altBootloader.equals("unknown", ignoreCase = true)) {
+                target.put("bootloader_version", altBootloader)
+            }
+        }
+        val systemUpdateStatus = collectSystemUpdateStatus(context, dpm)
+        if (systemUpdateStatus.isNotEmpty()) {
+            target.put("system_update_status", systemUpdateStatus)
+        }
+        val bootTimeEpochSec = stableBootTimeEpochSec()
+        if (bootTimeEpochSec > 0L) {
+            target.put("boot_time_epoch_sec", bootTimeEpochSec)
+        }
+        val imei = telephony.optString("imei", "").trim()
+        if (imei.isNotEmpty() && !imei.equals("unknown", ignoreCase = true)) {
+            target.put("imei", imei)
+        }
+    }
+
+    /**
+     * Queries DevicePolicyManager.getPendingSystemUpdate (Device Owner, API 26+)
+     * and maps the result to Fleet's AMAPI-compatible SystemUpdateStatus enum.
+     */
+    private fun collectSystemUpdateStatus(context: Context, dpm: DevicePolicyManager): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return ""
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return ""
+        return try {
+            val pending = dpm.getPendingSystemUpdate(adminComponent(context))
+            when {
+                pending == null -> "UP_TO_DATE"
+                pending.securityPatchState == SystemUpdateInfo.SECURITY_PATCH_STATE_TRUE -> "SECURITY_UPDATE_AVAILABLE"
+                pending.securityPatchState == SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE -> "OS_UPDATE_AVAILABLE"
+                else -> "UNKNOWN_UPDATE_AVAILABLE"
+            }
+        } catch (_: SecurityException) {
+            ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Computes the device boot timestamp rounded to the nearest minute so minor
+     * NTP jitter never churns inventory delta hashes between actual reboots.
+     */
+    private fun stableBootTimeEpochSec(): Long {
+        val elapsedMs = SystemClock.elapsedRealtime()
+        if (elapsedMs <= 0L) return 0L
+        val bootMs = System.currentTimeMillis() - elapsedMs
+        // Sanity floor: 2020-01-01T00:00:00Z
+        if (bootMs < 1_577_836_800_000L) return 0L
+        return ((bootMs + 30_000L) / 60_000L) * 60L
+    }
 
     fun buildCapabilities(context: Context): JSONObject {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager

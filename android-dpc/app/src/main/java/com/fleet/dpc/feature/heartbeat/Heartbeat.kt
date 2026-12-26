@@ -230,11 +230,16 @@ object Heartbeat {
                 },
             ).also { lastAttemptSucceeded = true }
         } catch (e: HttpError) {
-            // HTTP status alone is not an authenticated instruction to erase identity.
-            // This catch also handles /results errors, including a proxy's 403/404.
-            // A failed heartbeat response cannot supply commands. A failed results
-            // POST can occur after dispatch. In both cases, retain credentials and
-            // bounded retries; explicit local reset remains available.
+            if (shouldAutoUnenroll(e, signed = signingBinding != null, recoveryInProgress = DpcConfig.keyRecoveryInProgress(context))) {
+                Log.w(TAG, "host removed in Fleet (HTTP 401 host_revoked); clearing local enrollment automatically")
+                runCatching { DpcConfig.clearEnrollment(context) }
+                runCatching { CommandExecutor.stopFileChannel() }
+                runCatching { notifyUnenrolled(context, e.code) }
+                runCatching { HeartbeatScheduler.dispose(context) }
+                return 0
+            }
+            // Bare HTTP status alone (proxy 401/403/404, clock skew, or transient
+            // errors) is not an authenticated instruction to erase identity.
             Log.w(TAG, "heartbeat HTTP ${e.code}; identity retained, reporting will retry")
             val msg = e.message.orEmpty()
             if (msg.contains("clock", ignoreCase = true) || msg.contains("removed", ignoreCase = true)) {
@@ -366,6 +371,12 @@ object Heartbeat {
      * re-rendered in onResume. An administrator watching an already-open app would
      * be told the device is still connected after Fleet had deleted it.
      */
+    internal fun shouldAutoUnenroll(
+        error: HttpError,
+        signed: Boolean,
+        recoveryInProgress: Boolean,
+    ): Boolean = signed && !recoveryInProgress && error.code == 401 && error.errorCode == "host_revoked"
+
     fun notifyUnenrolled(context: Context, httpCode: Int) {
         context.sendBroadcast(
             Intent(ACTION_UNENROLLED)

@@ -160,6 +160,7 @@ class HeartbeatHttpContractTest {
                 HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
             }
             assertEquals(401, err.code)
+            assertEquals("clock_skew", err.errorCode)
             assertTrue(err.message.orEmpty().contains("clock", ignoreCase = true))
         }
         withServer(401, """{"error":"Unauthorized","code":"host_revoked"}""") { url, _ ->
@@ -167,7 +168,23 @@ class HeartbeatHttpContractTest {
                 HeartbeatHttp().post(url, "/api/v1/fleet/android_dpc/heartbeat", JSONObject())
             }
             assertEquals(401, err.code)
+            assertEquals("host_revoked", err.errorCode)
             assertTrue(err.message.orEmpty().contains("removed", ignoreCase = true))
         }
+    }
+
+    @Test
+    fun autoUnenrollTriggersOnlyOnSignedHostRevokedOutsideRecovery() {
+        val revoked = HttpError(401, "Device was removed from Fleet (HTTP 401)", "host_revoked")
+        val clockSkew = HttpError(401, "Device clock out of sync", "clock_skew")
+        val bare401 = HttpError(401, "Fleet replied HTTP 401", "")
+        val badSig = HttpError(401, "Invalid signature", "invalid_signature")
+
+        assertTrue(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(revoked, signed = true, recoveryInProgress = false))
+        assertFalse(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(revoked, signed = false, recoveryInProgress = false))
+        assertFalse(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(revoked, signed = true, recoveryInProgress = true))
+        assertFalse(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(clockSkew, signed = true, recoveryInProgress = false))
+        assertFalse(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(bare401, signed = true, recoveryInProgress = false))
+        assertFalse(com.fleet.dpc.feature.heartbeat.Heartbeat.shouldAutoUnenroll(badSig, signed = true, recoveryInProgress = false))
     }
 }

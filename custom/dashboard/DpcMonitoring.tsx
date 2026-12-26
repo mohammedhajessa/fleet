@@ -38,8 +38,8 @@ export const androidHostStatus = (host: IHost) => {
   };
 };
 
-// Refresh the existing dashboard queries as a group, not once per table row
-// or status widget. Only the server interprets heartbeat freshness.
+// Refresh only the active single DPC host detail view gently so live status
+// converges without causing the global /hosts table to flicker/reload.
 export const useHostConnectivityRefresh = (enabled: boolean) => {
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -55,14 +55,10 @@ export const useHostConnectivityRefresh = (enabled: boolean) => {
             const data = state.data as { host?: IHost } | undefined;
             return !!data?.host && isDpcHost(data.host);
           }
-          return (
-            key === "host summary" ||
-            key?.scope === "hosts" ||
-            key?.scope === "hosts_count"
-          );
+          return false;
         },
       });
-    }, 15000);
+    }, 30000);
     return () => window.clearInterval(timer);
   }, [enabled, queryClient]);
 };

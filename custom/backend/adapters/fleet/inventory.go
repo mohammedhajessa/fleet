@@ -10,6 +10,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fleetdm/fleet/v4/server/contexts/ctxdb"
 	"github.com/fleetdm/fleet/v4/server/contexts/publicip"
@@ -26,31 +27,33 @@ type dpcHardware struct {
 }
 
 type dpcOS struct {
-	Version        string `json:"android_version"`
-	Patch          string `json:"security_patch_level"`
-	API            int64  `json:"api_level"`
-	Build          string `json:"build_fingerprint"`
-	Bootloader     string `json:"bootloader_version"`
-	Kernel         string `json:"device_kernel_version"`
-	RAM            string `json:"ram"`
-	Total          string `json:"total_storage"`
-	Available      string `json:"remaining_storage"`
-	IP             string `json:"ip_address"`
-	MAC            string `json:"mac_address"`
-	Encryption     string `json:"encryption_status"`
-	Update         string `json:"system_update_status"`
-	Posture        string `json:"security_posture"`
-	IMEI           string `json:"imei"`
-	MEID           string `json:"meid"`
-	ADB            *bool  `json:"adb_enabled"`
-	Passcode       *bool  `json:"passcode_protected"`
-	DeviceSecure   *bool  `json:"is_device_secure"`
-	PlayProtect    *bool  `json:"play_protect_enabled"`
-	PostureDetails []struct {
+	Version          string `json:"android_version"`
+	Patch            string `json:"security_patch_level"`
+	API              int64  `json:"api_level"`
+	Build            string `json:"build_fingerprint"`
+	Bootloader       string `json:"bootloader_version"`
+	Kernel           string `json:"device_kernel_version"`
+	RAM              string `json:"ram"`
+	Total            string `json:"total_storage"`
+	Available        string `json:"remaining_storage"`
+	IP               string `json:"ip_address"`
+	MAC              string `json:"mac_address"`
+	Encryption       string `json:"encryption_status"`
+	Update           string `json:"system_update_status"`
+	Posture          string `json:"security_posture"`
+	IMEI             string `json:"imei"`
+	MEID             string `json:"meid"`
+	BootTimeEpochSec int64  `json:"boot_time_epoch_sec"`
+	ADB              *bool  `json:"adb_enabled"`
+	Passcode         *bool  `json:"passcode_protected"`
+	DeviceSecure     *bool  `json:"is_device_secure"`
+	PlayProtect      *bool  `json:"play_protect_enabled"`
+	PostureDetails   []struct {
 		Risk   string   `json:"security_risk"`
 		Advice []string `json:"advice"`
 	} `json:"security_posture_details"`
 	Telephony []struct {
+		IMEI    string `json:"imei"`
 		Phone   string `json:"phone_number"`
 		Carrier string `json:"carrier_name"`
 		ICCID   string `json:"iccid"`
@@ -85,18 +88,28 @@ func crop(s string, n int) string {
 }
 
 func vital(s string) *string {
-	if s == "" || strings.HasSuffix(s, "_UNSPECIFIED") {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.EqualFold(s, "unknown") || strings.HasSuffix(s, "_UNSPECIFIED") {
 		return nil
 	}
 	return new(crop(s, native.MDMAndroidDeviceVitalMaxLength))
 }
 
 func (os dpcOS) vitals(hw dpcHardware) native.MDMAndroidDeviceVitals {
+	imei := vital(os.IMEI)
+	if imei == nil {
+		for _, t := range os.Telephony {
+			if fallback := vital(t.IMEI); fallback != nil {
+				imei = fallback
+				break
+			}
+		}
+	}
 	v := native.MDMAndroidDeviceVitals{
 		Manufacturer: vital(hw.Manufacturer), EncryptionType: vital(os.Encryption),
 		SecurityUpdateVersion: vital(os.Patch), DeviceKernelVersion: vital(os.Kernel),
 		BootloaderVersion: vital(os.Bootloader), SystemUpdateStatus: vital(os.Update),
-		SecurityPosture: vital(os.Posture), IMEI: vital(os.IMEI), MEID: vital(os.MEID),
+		SecurityPosture: vital(os.Posture), IMEI: imei, MEID: vital(os.MEID),
 		AdbEnabled: os.ADB, PasscodeProtected: os.Passcode, PlayProtectEnabled: os.PlayProtect,
 	}
 	if os.API > 0 {
@@ -168,6 +181,9 @@ func (a *HostAuthority) ProjectInventory(ctx context.Context, report contracts.D
 		hw.SerialNumber = ""
 		os.IMEI, os.MEID, os.Telephony = "", "", nil
 	}
+	if strings.EqualFold(strings.TrimSpace(hw.SerialNumber), "unknown") {
+		hw.SerialNumber = ""
+	}
 	if report.HardwareChanged {
 		if hw.DeviceName != "" {
 			host.Hostname, host.ComputerName = crop(hw.DeviceName, 255), crop(hw.DeviceName, 255)
@@ -182,6 +198,14 @@ func (a *HostAuthority) ProjectInventory(ctx context.Context, report contracts.D
 		host.Build = crop(os.Build, 255)
 		if ram, err := strconv.ParseUint(os.RAM, 10, 63); err == nil {
 			host.Memory = int64(ram)
+		}
+		if os.BootTimeEpochSec > 1_577_836_800 && os.BootTimeEpochSec <= report.SeenAt.Unix()+60 {
+			bootAt := time.Unix(os.BootTimeEpochSec, 0).UTC()
+			if bootAt.After(report.SeenAt) {
+				bootAt = report.SeenAt.UTC()
+			}
+			host.LastRestartedAt = bootAt
+			host.Uptime = report.SeenAt.Sub(bootAt)
 		}
 		host.PrimaryIP = ""
 		if ip := net.ParseIP(os.IP); ip != nil && ip.IsGlobalUnicast() {

@@ -108,5 +108,19 @@ internal class WakeConnection(private val context: Context) {
         }
         return healthy && SystemClock.elapsedRealtime() < validUntil
     }
-    @Synchronized fun close() { closed = true; healthy = false; socket?.cancel(); worker.shutdownNow(); client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll() }
+    @Synchronized fun close() {
+        if (closed) return
+        closed = true
+        healthy = false
+        val oldSocket = socket
+        socket = null
+        worker.shutdownNow()
+        // Never close TLS sockets or evict OkHttp pools on the Android Main Thread
+        // (HeartbeatService.onDestroy runs on the main looper -> NetworkOnMainThreadException).
+        Thread({
+            runCatching { oldSocket?.cancel() }
+            runCatching { client.dispatcher.executorService.shutdown() }
+            runCatching { client.connectionPool.evictAll() }
+        }, "fleet-wake-close").apply { isDaemon = true }.start()
+    }
 }

@@ -100,6 +100,8 @@ class MainActivity : Activity() {
     private var justProvisioned = false
     private var provisionFailed = false
     private var searchQuery = ""
+    private var headerTapCount = 0
+    private var lastHeaderTapAt = 0L
     private val sections = mutableListOf<CatalogSection>()
 
     private class CatalogSection(val root: View) {
@@ -131,8 +133,8 @@ class MainActivity : Activity() {
         emptyCatalog = findViewById(R.id.emptyCatalog)
         refreshButton = findViewById(R.id.btnRefresh)
         searchEdit = findViewById(R.id.searchApps)
-        findViewById<TextView>(R.id.kioskAvailabilityNote).visibility =
-            if (com.fleet.dpc.feature.devicepolicy.KioskAvailability.NEW_STARTS_ENABLED) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.kioskAvailabilityNote).visibility = View.GONE
+        findViewById<View>(R.id.headerBrand).setOnClickListener { onHeaderTapped() }
 
         findViewById<Button>(R.id.btnPersonal).setOnClickListener { startPersonal() }
         findViewById<Button>(R.id.btnCompany).setOnClickListener { startCompany() }
@@ -246,6 +248,7 @@ class MainActivity : Activity() {
                 val code = intent?.getIntExtra(HeartbeatService.EXTRA_HTTP_CODE, 0) ?: 0
                 Log.w(TAG, "unenrolled broadcast received (HTTP $code); returning to enrollment")
                 runOnUiThread {
+                    clearEnrollmentInputs()
                     refreshUi(unenrolledStatus = code)
                     updateButtonLabels()
                 }
@@ -303,10 +306,10 @@ class MainActivity : Activity() {
         val rejectedByServer = unenrolledStatus != 0
         val managed = stored && workSide && !rejectedByServer
         catalogSection.visibility = if (managed) View.VISIBLE else View.GONE
-        keyRecoveryButton.visibility = if (managed) View.VISIBLE else View.GONE
-        keyRotationButton.visibility = if (managed && DpcConfig.requestSigningBinding(this) != null) View.VISIBLE else View.GONE
+        keyRecoveryButton.visibility = View.GONE
+        keyRotationButton.visibility = View.GONE
         resetButton.visibility =
-            if (managed || stored || DpcConfig.hasPendingTrustedEnrollment(this)) View.VISIBLE else View.GONE
+            if (!managed && DpcConfig.hasPendingTrustedEnrollment(this)) View.VISIBLE else View.GONE
 
         if (managed) {
             setupSection.visibility = View.GONE
@@ -504,6 +507,51 @@ class MainActivity : Activity() {
      * -- so it is confirmed rather than fired on a single tap, even though nothing
      * on the device is erased.
      */
+    private fun onHeaderTapped() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastHeaderTapAt > 3000L) {
+            headerTapCount = 0
+        }
+        lastHeaderTapAt = now
+        headerTapCount += 1
+        if (headerTapCount >= 5) {
+            headerTapCount = 0
+            showAdminToolsDialog()
+        }
+    }
+
+    private fun showAdminToolsDialog() {
+        val managed = isManaged()
+        val stored = DpcConfig.isEnrolled(this)
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        if (managed) {
+            labels.add(getString(R.string.key_recovery))
+            actions.add { openTrustedEnrollment(recovery = true) }
+            if (DpcConfig.requestSigningBinding(this) != null) {
+                labels.add(getString(R.string.key_rotation))
+                actions.add { rotateReportingKey() }
+            }
+        }
+        if (managed || stored || DpcConfig.hasPendingTrustedEnrollment(this)) {
+            labels.add(getString(R.string.reset_enrollment))
+            actions.add { confirmResetEnrollment() }
+        }
+        if (labels.isEmpty()) {
+            Toast.makeText(
+                this,
+                "Fleet DPC ${com.fleet.dpc.BuildConfig.VERSION_NAME} (code ${com.fleet.dpc.BuildConfig.VERSION_CODE})",
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${getString(R.string.admin_tools)} (v${com.fleet.dpc.BuildConfig.VERSION_CODE})")
+            .setItems(labels.toTypedArray()) { _, which -> actions[which].invoke() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun confirmResetEnrollment() {
         val enrolled = DpcConfig.isEnrolled(this)
         val deviceId = DpcConfig.deviceIdentifier(this)
@@ -533,12 +581,18 @@ class MainActivity : Activity() {
      * deliberate decisions. What it does is stop claiming a connection that is not
      * demonstrably there, so the enrollment form is reachable again.
      */
+    private fun clearEnrollmentInputs() {
+        tokenEdit.setText("")
+        assignmentEdit.setText("")
+    }
+
     private fun resetEnrollment() {
         val server = DpcConfig.serverUrl(this)
         val deviceId = DpcConfig.deviceIdentifier(this)
         val wasEnrolled = DpcConfig.isEnrolled(this)
         DpcConfig.clearEnrollment(this)
         lastKnownServerUrl = server
+        clearEnrollmentInputs()
         HeartbeatScheduler.dispose(this)
         CommandExecutor.stopFileChannel()
         Log.w(
@@ -1338,6 +1392,7 @@ class MainActivity : Activity() {
         EnrollmentWorker.enroll(this, server, token, assignmentTo, mode) { success, detail ->
             runOnUiThread {
                 if (success) {
+                    clearEnrollmentInputs()
                     refreshUi()
                     HeartbeatScheduler.startReporting(this)
                     Toast.makeText(this, R.string.enrollment_complete, Toast.LENGTH_SHORT).show()

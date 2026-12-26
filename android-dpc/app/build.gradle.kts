@@ -336,7 +336,10 @@ android {
         // 156/1.0.0: Android 11+ (API 30+) Device Owner setUserControlDisabledPackages for com.fleet.dpc.
         // 157/1.0.0: Adaptive remote control FPS & slow-link backpressure controller.
         // 158/1.0.0: On-demand Keystore-safe scoped file sessions (start_file_session/stop_file_session).
-        versionCode = 158
+        // 159/1.0.0: Auto-unenroll on signed 401 host_revoked; 5-tap Admin tools dialog.
+        // 160/1.0.0: Offload WakeConnection & channel socket close off Android Main Thread.
+        // 161/1.0.0: Clear enrollment inputs on unenroll; Device Owner Build.getSerial(), system_update_status, top-level IMEI, boot time.
+        versionCode = 161
         versionName = "1.0.0"
     }
 

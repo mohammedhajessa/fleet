@@ -812,10 +812,19 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - `60cce2e`: implemented direct-to-disk streaming (`showSaveFilePicker` for `>= 16 MiB` files and archives with 512 MiB `Blob` fallback), zero-dependency streaming PKZIP 2.0 writer (`StreamingZipWriter`) + recursive cursor-paginated folder walker (2,000 files / 2 GiB guard) for folder & multi-file `.zip` downloads with zero tablet temp files, byte-exact pause/resume + auto-reconnect, sliding active-transfer lease renewal (up to 60m cap), extended gateway slow-link backpressure (`30s` wait / `25s` write / `65m` max stream TTL), race-free `60s` client-exit `GraceTracker`, and `POST .../files/sessions/{session_uuid}/reattach` instant tab-return reattach. Verified `remote-gateway` 5/5 tests and all 9 `custom/backend` packages.
   - `c4dfc82`: fixed unconditional byte-offset auto-resume on device reconnect (`files.peer connected:true`), added `{ rewake: true }` support to `ReattachSession` + `10s/25s` WS ping/pong + stall/offline watchdog & `Retry now` button, aligned toolbar search/dropdowns horizontally on one row, and removed all `$core-vibrant-blue` usage from `_dpc-files.scss` (pure native Fleet tokens). Verified all 9 `custom/backend` packages, `check-boundaries.py`, and live on VM + physical Host #6; operator approved merge of PR #8 into `main`.
 - **Production touched:** No.
-- **Next exact action:** Merge PR #8 into `main` and proceed to **P4-07 (Gate 4 Combined Regression)** or **Phase 5 (Production Docker Runtime)** per owner direction.
+- **Closure:** Merged PR #8 into `main` at `4b54da9`.
 
+### 2026-12-26 — P4-06 Pre-P4-07 Hardening: Instant Auto-Unenroll, DPC v161 Vitals/IP/MAC/Uptime & Dashboard Fixes
 
-
-
-
-
+- **Branch & PR:** `feature/p4-06-unenroll-and-inventory` (PR #9, branched from `main` `4b54da9`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Auto-unenroll & Android DPC UI (`d83a875`, `5e60b8a`, `7f295bc`, `15e132d`, `6e8b6f7`, `bab3546`):**
+  - Backend [`Service.Deleted`](../custom/backend/modules/android/enrollment.go) sends an immediate `/wake/signal` to the deleted host's Wake scope so the tablet checks in within ~2–5s instead of waiting up to 60s.
+  - Android DPC (`com.fleet.dpc`, bumped `versionCode` `159` → `160` → `161`) carries structured `errorCode` on `HttpError`, automatically clears local enrollment on cryptographically signed `HTTP 401 host_revoked` (preserving Device Owner and `Fleet server URL`, clearing `Enrollment token` and `Assignment-To`), offloads `WakeConnection.close()` and `CommandExecutor.stopFileChannel()` off the Android Main Thread (fixing `NetworkOnMainThreadException` crash inside `HeartbeatService.onDestroy()`), removes the stale Kiosk notice, and moves admin controls into a 5-tap **Admin tools** dialog on `#headerBrand`.
+  - Per operator direction, skipped Fleet software-inventory/vulnerability cron changes (`5e60b8a` reverted `compose.yaml` / `docker-test-lab.sh` / `run-d053-loadtest.sh` to `main`).
+- **Management status, Vitals & Dashboard (`/hosts`, `Vitals`):**
+  - Fixed `Management: Unknown` after split inventory sync by stopping `ReportInventory` (`POST /inventory`) in `custom/backend/modules/android/heartbeat.go` from advancing `last_seen_at` past the heartbeat's `owner_observed_at`.
+  - Added Device Owner `Build.getSerial()`, `dpm.getPendingSystemUpdate(...)` (`UP_TO_DATE` / `SECURITY_UPDATE_AVAILABLE` / `OS_UPDATE_AVAILABLE`), minute-rounded `boot_time_epoch_sec` (`Last restarted` / `Uptime`), top-level `imei` + Android 13+ `SubscriptionManager` fallback, and literal `"unknown"` vital normalization in `custom/backend/adapters/fleet/inventory.go`.
+  - Stopped 15-second global `/hosts` table auto-refresh flicker in `custom/dashboard/DpcMonitoring.tsx` (kept gentle 30s refresh on the single DPC host detail view only) and unmasked **Private IP address**, **Public IP address**, **MAC address**, and **Last restarted** for Fleet DPC hosts in `HostTableConfig.tsx` and `Vitals.tsx` via `tests/integration/candidate.py`.
+- **Verification:** `python3 -m py_compile tests/integration/candidate.py`, `python3 scripts/check-boundaries.py`, `go vet ./...`, `go test ./modules/android ./adapters/fleet`, exact-once check of all 8 Fleet v4.96.0 patch anchors, plus live VM build (Gradle 9.9.2 unit tests + signed `artifacts/android/161/fleet-dpc-161-test.apk` + embedded Fleet candidate) and physical tablet verification; operator confirmed and requested merge of PR #9.
+- **Production touched:** No.
+- **Next exact action:** Merge PR #9 into `main` and proceed to **P4-07 (Gate 4 Combined Regression)** or **Phase 5 (Production Docker Runtime)** per owner direction.
