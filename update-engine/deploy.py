@@ -186,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--initial-install", action="store_true", help="Allow initial deploy when no databases exist yet")
     parser.add_argument("--state-dir", help="Directory outside Git to record deployment receipts (default: dirname of .env)")
     parser.add_argument("--ca-cert", help="CA certificate for post-deploy HTTPS /healthz verification")
+    parser.add_argument("--compose-override", help="Optional local Compose override YAML outside Git (test/non-production use only)")
     parser.add_argument("--check-only", action="store_true", help="Validate approvals, manifest, schema safety, and preflight without mutating services")
     parser.add_argument("--simulate-live-schema-json", help=argparse.SUPPRESS)
     parser.add_argument("--skip-docker-inspect", action="store_true", help=argparse.SUPPRESS)
@@ -230,9 +231,17 @@ def main(argv: list[str] | None = None) -> int:
     if not env_abs.is_file():
         print(f"ERROR: --env-file not found: {env_abs}", file=sys.stderr)
         return 1
+    override_abs: Path | None = None
+    if args.compose_override:
+        override_abs = Path(args.compose_override).resolve()
+        if not override_abs.is_file():
+            print(f"ERROR: --compose-override not found: {override_abs}", file=sys.stderr)
+            return 1
     try:
         mf.ensure_outside_repo(env_abs, "--env-file")
         state_dir = mf.ensure_outside_repo(Path(args.state_dir) if args.state_dir else env_abs.parent, "--state-dir")
+        if override_abs is not None:
+            mf.ensure_outside_repo(override_abs, "--compose-override")
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -250,6 +259,9 @@ def main(argv: list[str] | None = None) -> int:
 
     compose_file = mf.REPO_ROOT / "deployment/compose.yaml"
     compose = ["docker", "compose", "--env-file", str(env_abs), "-f", str(compose_file)]
+    if override_abs is not None:
+        print(f"  [NOTE] Applying local Compose override outside Git (non-production/test use): {override_abs}")
+        compose += ["-f", str(override_abs)]
 
     # 5. Rollback branch
     if args.rollback:
@@ -297,6 +309,7 @@ def main(argv: list[str] | None = None) -> int:
             "approval_ref": approval_ref,
             "release_id": rel["release_id"],
             "compose_project_name": project,
+            "compose_override": str(override_abs) if override_abs else None,
             "backup_restored": str(backup_path) if backup_path else None,
             "fleet_image_id": rel["images"]["fleet"]["image_id"],
             "gateway_image_id": rel["images"]["remote_gateway"]["image_id"],
@@ -381,6 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         "approval_deploy_ref": approval_ref,
         "release_id": rel["release_id"],
         "compose_project_name": project,
+        "compose_override": str(override_abs) if override_abs else None,
         "pre_deploy_backup": pre_backup_dir,
         "fleet_image": rel["images"]["fleet"],
         "gateway_image": rel["images"]["remote_gateway"],
