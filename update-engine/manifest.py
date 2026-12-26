@@ -34,6 +34,7 @@ INTEGRATION_ANCHOR_FILES = [
     "frontend/index.scss",
     "frontend/interfaces/host.ts",
     "frontend/layouts/CoreLayout/CoreLayout.tsx",
+    "frontend/pages/ManageControlsPage/ManageControlsPage.tsx",
     "frontend/pages/ManageControlsPage/OSSettings/OSSettings.tsx",
     "frontend/pages/ManageControlsPage/OSSettings/OSSettingsNavItems.tsx",
     "frontend/pages/ManageControlsPage/OSSettings/ProfileStatusAggregate/ProfileStatusAggregate.tsx",

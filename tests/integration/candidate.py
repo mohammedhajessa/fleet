@@ -645,6 +645,41 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    );\n',
     ))
 
+    controls_page = source / "frontend/pages/ManageControlsPage/ManageControlsPage.tsx"
+    text = replace_once(
+        controls_page.read_bytes(),
+        b'  const permittedControlsSubNav = useMemo(() => {\n'
+        b'    let renderedSubNav = controlsSubNav;\n'
+        b'    if (isTeamTechnician || isGlobalTechnician) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name === "OS settings" || navItem.name === "Scripts";\n'
+        b'      });\n'
+        b'    } else if (!isGlobalAdmin && !isTeamAdmin) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name !== "OS updates";\n'
+        b'      });\n'
+        b'    }\n'
+        b'    return renderedSubNav;\n'
+        b'  }, [isGlobalAdmin, isTeamAdmin, isTeamTechnician, isGlobalTechnician]);',
+        b'  const permittedControlsSubNav = useMemo(() => {\n'
+        b'    let renderedSubNav = controlsSubNav;\n'
+        b'    if (isPremiumTier === false) {\n'
+        b'      return controlsSubNav.filter((navItem) => navItem.name === "OS settings");\n'
+        b'    }\n'
+        b'    if (isTeamTechnician || isGlobalTechnician) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name === "OS settings" || navItem.name === "Scripts";\n'
+        b'      });\n'
+        b'    } else if (!isGlobalAdmin && !isTeamAdmin) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name !== "OS updates";\n'
+        b'      });\n'
+        b'    }\n'
+        b'    return renderedSubNav;\n'
+        b'  }, [isGlobalAdmin, isTeamAdmin, isTeamTechnician, isGlobalTechnician, isPremiumTier]);',
+    )
+    controls_page.write_bytes(text)
+
     os_settings_page = source / "frontend/pages/ManageControlsPage/OSSettings/OSSettings.tsx"
     text = replace_once(
         os_settings_page.read_bytes(),
@@ -659,9 +694,9 @@ def install_dpc_apps_dashboard(source, dashboard):
     )
     text = replace_once(
         text,
-        b'  const { section, platform: urlPlatformParam } = params;\n',
-        b'  const { section, platform: urlPlatformParam } = params;\n'
-        b'  const isAndroidDpcSection = section === "android-dpc-profiles";\n'
+        b'  const { isTeamTechnician, isGlobalTechnician } = useContext(AppContext);\n',
+        b'  const { isTeamTechnician, isGlobalTechnician, isPremiumTier } = useContext(AppContext);\n'
+        b'  const isAndroidDpcSection = section === "android-dpc-profiles" || (isPremiumTier === false && !section);\n'
         b'  const [selectedDpcStatus, setSelectedDpcStatus] = useState<"verified" | "verifying" | "pending" | "failed" | null>(null);\n'
         b'  const {\n'
         b'    data: dpcSummaryData,\n'
@@ -669,6 +704,24 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    isError: isErrorDpcSummary,\n'
         b'    isLoading: isLoadingDpcSummary,\n'
         b'  } = useDpcProfilesSummary(teamIdForApi, isAndroidDpcSection);\n',
+    )
+    text = replace_once(
+        text,
+        b'      enabled: teamIdForApi !== undefined,\n',
+        b'      enabled: teamIdForApi !== undefined && !isAndroidDpcSection,\n',
+    )
+    text = replace_once(
+        text,
+        b'  const filteredNavItems = useMemo(() => {\n'
+        b'    return getOSSettingsNavItems(isTechnician);\n'
+        b'  }, [isTechnician]);',
+        b'  const filteredNavItems = useMemo(() => {\n'
+        b'    const items = getOSSettingsNavItems(isTechnician);\n'
+        b'    if (isPremiumTier === false) {\n'
+        b'      return items.filter((item) => item.urlSection === "android-dpc-profiles");\n'
+        b'    }\n'
+        b'    return items;\n'
+        b'  }, [isTechnician, isPremiumTier]);',
     )
     text = replace_once(
         text,
@@ -733,7 +786,54 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  {\n    name: "Custom package",\n    pathname: PATHS.SOFTWARE_ADD_PACKAGE,\n  },\n'
         b'  {\n    name: "Android DPC APK",\n    pathname: PATHS.SOFTWARE_ADD_ANDROID_DPC,\n  },\n];',
     )
-    add_page.write_bytes(replace_once(
+    text = replace_once(
+        text,
+        b'const getTabIndex = (path: string): number => {\n  return addSoftwareSubNav.findIndex((navItem) => {',
+        b'const getTabIndex = (\n  path: string,\n  navItems: IAddSoftwareSubNavItem[] = addSoftwareSubNav\n): number => {\n  return navItems.findIndex((navItem) => {',
+    )
+    text = replace_once(
+        text,
+        b'  const { availableTeams } = useContext(AppContext);',
+        b'  const { availableTeams, isPremiumTier } = useContext(AppContext);\n'
+        b'  const visibleAddSoftwareSubNav =\n'
+        b'    isPremiumTier === false\n'
+        b'      ? addSoftwareSubNav.filter(\n'
+        b'          (navItem) => navItem.pathname === PATHS.SOFTWARE_ADD_ANDROID_DPC\n'
+        b'        )\n'
+        b'      : addSoftwareSubNav;',
+    )
+    text = replace_once(
+        text,
+        b'      const navPath = getPathWithQueryParams(addSoftwareSubNav[i].pathname, {\n'
+        b'        fleet_id: location.query.fleet_id,\n'
+        b'      });\n'
+        b'      router.replace(navPath);\n'
+        b'    },\n'
+        b'    [location.query.fleet_id, router, setSidePanelOpen]',
+        b'      const navPath = getPathWithQueryParams(visibleAddSoftwareSubNav[i].pathname, {\n'
+        b'        fleet_id: location.query.fleet_id,\n'
+        b'      });\n'
+        b'      router.replace(navPath);\n'
+        b'    },\n'
+        b'    [location.query.fleet_id, router, setSidePanelOpen, visibleAddSoftwareSubNav]',
+    )
+    text = replace_once(
+        text,
+        b'  const onOsqueryTableSelect = (tableName: string) => {',
+        b'  if (\n'
+        b'    isPremiumTier === false &&\n'
+        b'    !location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
+        b'  ) {\n'
+        b'    router.replace(\n'
+        b'      getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n'
+        b'        fleet_id: location.query.fleet_id || APP_CONTEXT_NO_TEAM_ID,\n'
+        b'      })\n'
+        b'    );\n'
+        b'    return null;\n'
+        b'  }\n\n'
+        b'  const onOsqueryTableSelect = (tableName: string) => {',
+    )
+    text = replace_once(
         text,
         b'  const backUrl = getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n    fleet_id: location.query.fleet_id,\n  });',
         b'  const backUrl = location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
@@ -741,7 +841,35 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    : getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n'
         b'        fleet_id: location.query.fleet_id,\n'
         b'      });',
-    ))
+    )
+    text = replace_once(
+        text,
+        b'          <PageDescription content="Add software to your library. You can add it to self service later." />',
+        b'          <PageDescription\n'
+        b'            content={\n'
+        b'              location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
+        b'                ? "Upload and assign Android DPC APK packages to managed Android devices."\n'
+        b'                : "Add software to your library. You can add it to self service later."\n'
+        b'            }\n'
+        b'          />',
+    )
+    text = replace_once(
+        text,
+        b'              selectedIndex={getTabIndex(location?.pathname || "")}\n'
+        b'              onSelect={navigateToNav}\n'
+        b'            >\n'
+        b'              <TabList>\n'
+        b'                {addSoftwareSubNav.map((navItem) => {',
+        b'              selectedIndex={Math.max(\n'
+        b'                0,\n'
+        b'                getTabIndex(location?.pathname || "", visibleAddSoftwareSubNav)\n'
+        b'              )}\n'
+        b'              onSelect={navigateToNav}\n'
+        b'            >\n'
+        b'              <TabList>\n'
+        b'                {visibleAddSoftwareSubNav.map((navItem) => {',
+    )
+    add_page.write_bytes(text)
 
     software = source / "frontend/pages/SoftwarePage/SoftwarePage.tsx"
     text = replace_once(
@@ -754,12 +882,12 @@ def install_dpc_apps_dashboard(source, dashboard):
         text,
         b'  const onAddSoftware = useCallback(() => {\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, router]);',
         b'  const isOnDpcAppsTab = location.pathname.startsWith(PATHS.SOFTWARE_DPC_APPS);\n'
-        b'  const onAddSoftware = useCallback(() => {\n    if (isOnDpcAppsTab) {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n          fleet_id: currentTeamId === APP_CONTEXT_ALL_TEAMS_ID ? 0 : currentTeamId,\n        })\n      );\n      return;\n    }\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, isOnDpcAppsTab, router]);',
+        b'  const onAddSoftware = useCallback(() => {\n    if (isOnDpcAppsTab || isPremiumTier === false) {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n          fleet_id: currentTeamId === APP_CONTEXT_ALL_TEAMS_ID ? 0 : currentTeamId,\n        })\n      );\n      return;\n    }\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, isOnDpcAppsTab, isPremiumTier, router]);',
     )
     software.write_bytes(replace_once(
         text,
-        b'            disableTooltip={!isAllTeamsSelected}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected}>',
-        b'            disableTooltip={!isAllTeamsSelected || isOnDpcAppsTab}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected && !isOnDpcAppsTab}>',
+        b'            disableTooltip={!isAllTeamsSelected}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected}>\n              <span>Add software</span>',
+        b'            disableTooltip={isPremiumTier === false ? true : (!isAllTeamsSelected || isOnDpcAppsTab)}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isPremiumTier === false ? false : (isAllTeamsSelected && !isOnDpcAppsTab)}>\n              <span>{isPremiumTier === false ? "Add Android DPC APK" : "Add software"}</span>',
     ))
 
     details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"
