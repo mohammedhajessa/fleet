@@ -166,7 +166,7 @@
     }
 
     &:focus {
-      border-color: $core-vibrant-blue;
+      border-color: $ui-fleet-black-50;
     }
   }
 
@@ -177,7 +177,7 @@
     margin-left: -12px;
     margin-top: -12px;
     border-radius: 50%;
-    border: 2px solid $core-vibrant-blue;
+    border: 2px solid $core-fleet-black;
     pointer-events: none;
     animation: dpc-remote-ripple 0.34s ease-out forwards;
   }
