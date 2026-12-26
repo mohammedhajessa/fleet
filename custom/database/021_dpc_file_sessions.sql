@@ -1,0 +1,22 @@
+CREATE TABLE dpc_file_sessions (
+    session_uuid BINARY(16) PRIMARY KEY,
+    operation_id VARBINARY(64) NOT NULL,
+    host_id BIGINT UNSIGNED NOT NULL,
+    generation BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NOT NULL,
+    status ENUM('requested','connecting','live','ended','failed') NOT NULL DEFAULT 'requested',
+    device_token_digest BINARY(32) NOT NULL UNIQUE,
+    client_token_digest BINARY(32) NOT NULL UNIQUE,
+    start_command_uuid BINARY(16),
+    stop_command_uuid BINARY(16),
+    expires_at DATETIME(6) NOT NULL,
+    started_at DATETIME(6),
+    ended_at DATETIME(6),
+    end_reason VARCHAR(128) NOT NULL DEFAULT '',
+    last_error VARCHAR(1024) NOT NULL DEFAULT '',
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    INDEX idx_file_sessions_host_status (host_id, status, created_at),
+    INDEX idx_file_sessions_status_expires (status, expires_at),
+    FOREIGN KEY (operation_id) REFERENCES reservations(operation_id)
+) ENGINE=InnoDB;

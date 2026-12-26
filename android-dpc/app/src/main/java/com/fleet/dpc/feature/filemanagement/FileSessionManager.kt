@@ -50,6 +50,9 @@ class FileSessionManager(
 
         /** Must match the route the gateway registers. */
         const val FILE_DEVICE_PATH = "/remote/ws/files/device"
+
+        /** Bounded reconnect limit for on-demand scoped file sessions. */
+        const val MAX_SCOPED_RECONNECT_ATTEMPTS = 5
     }
 
     private data class Entry(
@@ -85,10 +88,9 @@ class FileSessionManager(
     @Volatile private var latestBrowse: Future<*>? = null
     @Volatile private var gatewayURL = ""
     @Volatile private var token = ""
-    // Kept so a reconnect can present the same credentials as the first connect.
-    // Dropping it would make every reconnect fail authentication -- the file
-    // channel would come up once and then stay down for the life of the process.
     @Volatile private var deviceIdentifier = ""
+    @Volatile private var scopedSession = false
+    @Volatile private var sessionUUID = ""
     @Volatile private var reconnectAttempt = 0
 
     private val roots: List<File> by lazy {
@@ -104,17 +106,29 @@ class FileSessionManager(
     private val rootReporter = fileRootsReporter(appContext) { roots }
 
     /**
-     * Opens the file channel, authenticating with this device's own enrollment
-     * credential rather than a per-session token.
-     *
-     * This is what decouples file access from screen sessions. The agent already
-     * holds a host-scoped credential (its device identifier and enrollment
-     * secret) that it uses for its own REST calls; using it here means the file
-     * channel can be open from the moment the agent starts, survive reboots,
-     * lock/unlock and the absence of any operator watching, and be unaffected by
-     * a screen session starting or ending.
-     *
-     * [gatewayBaseURL] is the gateway root, learned from Fleet on heartbeat.
+     * Opens an on-demand scoped file session using the short-lived per-session
+     * token delivered via `start_file_session` (Keystore-enrolled devices never
+     * hold a static enrollment secret).
+     */
+    fun startScoped(sessionUUID: String, wsURL: String, sessionToken: String) {
+        if (sessionUUID.isBlank() || wsURL.isBlank() || sessionToken.isBlank()) {
+            Log.w(TAG, "not opening scoped file session: missing session_uuid, gateway_url, or token")
+            return
+        }
+        this.sessionUUID = sessionUUID
+        gatewayURL = wsURL.trim()
+        token = sessionToken.trim()
+        deviceIdentifier = ""
+        scopedSession = true
+        reconnectAttempt = 0
+        running.set(true)
+        connectNow()
+        Log.w(TAG, "scoped file session $sessionUUID opening to $gatewayURL")
+    }
+
+    /**
+     * Legacy static-secret file channel entry point (retained for compatibility
+     * with pre-Keystore deployments; no-op on Keystore-enrolled devices).
      */
     fun start(gatewayBaseURL: String) {
         val identifier = DpcConfig.deviceIdentifier(appContext)
@@ -122,46 +136,40 @@ class FileSessionManager(
         if (identifier.isNullOrEmpty() || secret.isNullOrEmpty()) {
             Log.w(
                 TAG,
-                "not opening the file channel: this agent has no enrollment credential",
+                "not opening legacy file channel: this agent uses Keystore authentication (on-demand file sessions)",
             )
             return
         }
 
+        scopedSession = false
+        sessionUUID = ""
         gatewayURL = gatewayBaseURL.trimEnd('/') + FILE_DEVICE_PATH
         deviceIdentifier = identifier
         token = secret
+        reconnectAttempt = 0
         running.set(true)
         connectNow()
         Log.w(TAG, "file channel opening to $gatewayURL")
     }
 
-    /**
-     * Opens the socket with the device's credentials.
-     *
-     * Both the first connect and every reconnect go through here, because the
-     * device identifier is part of the credential: a reconnect that sent only
-     * the token would be rejected, and the channel would look permanently down.
-     */
     private fun connectNow() {
-        transport.connect(
-            gatewayURL,
-            token,
-            this,
-            mapOf("device_identifier" to deviceIdentifier),
-        )
+        if (scopedSession) {
+            transport.connect(gatewayURL, token, this)
+        } else {
+            transport.connect(
+                gatewayURL,
+                token,
+                this,
+                mapOf("device_identifier" to deviceIdentifier),
+            )
+        }
     }
 
-    /**
-     * Whether this channel is already open against [gatewayBaseURL].
-     *
-     * Lets the caller call start repeatedly (once per heartbeat) without
-     * tearing down and rebuilding a working socket every fifteen minutes, and
-     * without keeping one alive against a gateway that has moved.
-     */
     fun isOpen(gatewayBaseURL: String): Boolean =
-        running.get() && gatewayURL == gatewayBaseURL.trimEnd('/') + FILE_DEVICE_PATH
+        running.get() && (scopedSession || gatewayURL == gatewayBaseURL.trimEnd('/') + FILE_DEVICE_PATH)
+
     fun stop() {
-        running.set(false)
+        if (!running.getAndSet(false)) return
         latestBrowse?.cancel(true)
         transferCancels.values.forEach { it.set(true) }
         uploads.values.forEach {
@@ -226,10 +234,18 @@ class FileSessionManager(
 
     override fun onClosed(reason: String) {
         if (!running.get()) return
-        val delay = min(30L, 1L shl min(reconnectAttempt++, 5))
-        scheduler.schedule({
-            if (running.get()) connectNow()
-        }, delay, TimeUnit.SECONDS)
+        val attempt = reconnectAttempt++
+        if (scopedSession && attempt >= MAX_SCOPED_RECONNECT_ATTEMPTS) {
+            Log.w(TAG, "scoped file session $sessionUUID closed permanently after $attempt reconnects ($reason)")
+            stop()
+            return
+        }
+        val delay = min(30L, 1L shl min(attempt, 5))
+        runCatching {
+            scheduler.schedule({
+                if (running.get()) connectNow()
+            }, delay, TimeUnit.SECONDS)
+        }
     }
 
     /**

@@ -26,10 +26,11 @@ type wakePeer struct {
 }
 
 type gateway struct {
-	secret string
-	mu     sync.Mutex
-	peers  map[string]*wakePeer
-	relay  *relayHub
+	secret    string
+	mu        sync.Mutex
+	peers     map[string]*wakePeer
+	relay     *relayHub
+	fileRelay *fileRelayHub
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +40,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(r.URL.Path) >= 7 && r.URL.Path[:7] == "/relay/" {
 		g.relay.handleHTTP(w, r)
+		return
+	}
+	if len(r.URL.Path) >= 12 && r.URL.Path[:12] == "/file-relay/" {
+		g.fileRelay.handleHTTP(w, r)
 		return
 	}
 	scope := r.Header.Get("X-Fleet-Wake-Scope")
@@ -129,7 +134,8 @@ func main() {
 		address = ":8443"
 	}
 	server := http.Server{
-		Addr: address, Handler: &gateway{secret: secret, peers: make(map[string]*wakePeer), relay: newRelayHub()},
+		Addr:    address,
+		Handler: &gateway{secret: secret, peers: make(map[string]*wakePeer), relay: newRelayHub(), fileRelay: newFileRelayHub()},
 		ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 4096,
 	}
 	if err := server.ListenAndServeTLS(cert, key); !errors.Is(err, http.ErrServerClosed) {

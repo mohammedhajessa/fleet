@@ -789,7 +789,30 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Operator built & tested DPC v157 on the VM with pinned Gradle 9.9.2 (`:app:testDebugUnitTest --tests com.fleet.dpc.feature.remotecontrol.* --tests com.fleet.dpc.RemoteSessionWireContractTest :app:assembleRelease --offline` → `BUILD SUCCESSFUL in 1m 13s`, signed `artifacts/android/157/fleet-dpc-157-test.apk`, `1.4M`), upgraded Host #6, and confirmed live adaptive streaming (`2.5 fps`, `1080×764`, `119 ms capture`, `Link good · balanced`).
   - `314df2f`: polished `DpcRemoteControl.tsx` & `_dpc-remote-control.scss` to use 100% native Fleet SCSS tokens (zero hardcoded colors), native `StatusIndicator` `indicator` dots, and a single-row horizontal bottom control dock.
 - **Production touched:** No.
-- **Closure:** Merging PR #7 into `main` per owner approval.
+- **Closure:** Merged PR #7 into `main` at `2db5341`.
+
+### 2026-12-25 — D-063 P4-06 Slice 2: Android DPC Remote File Management (`F`) + Scoped DPC v158
+
+- **Decision & branch:** D-063 on `feature/p4-06-file-management` (branched from `main` `2db5341`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Schema (`custom/database/021_dpc_file_sessions.sql`, `022_dpc_file_audit.sql`, `tests/mysql_recovery.py`):**
+  - Added durable on-demand `dpc_file_sessions` (`operation_id VARBINARY(64)` FK, SHA-256 `device_token_digest`/`client_token_digest`, single active session per host, 15m TTL) and append-only `dpc_file_audit` in `fleet_custom` preserving least-privilege runtime grants.
+- **Private Remote Gateway (`custom/services/remote-gateway/{file_relay.go,file_relay_test.go,main.go}`):**
+  - Added isolated lossless FIFO `/file-relay/{subscribe,publish,close}` hub (`maxFileRelayRooms = 8`, 32-message queue with bounded backpressure blocking, `512 KiB` max chunk/text frame, peer connect/disconnect presence notices, zero DB credentials) completely separate from Wake (`W`) and Remote Control (`R`).
+- **Isolated Backend Module (`custom/backend/modules/filemanagement/`, `modules/android/`, `adapters/fleet/`, `scripts/check-boundaries.py`):**
+  - Created `modules/filemanagement/{relay_client.go,service.go,http.go,filemanagement_test.go}` with `TIMESTAMPDIFF` `DATETIME(6)` scans, `403`-safe host authorization, origin-bound `/remote/ws/files/{device,client}`, 512 MiB upload size cap, and server-side audit recording of file mutations/transfers.
+  - Extended `IssueRemoteCommand` + added `OnFileCommandResult` in `modules/android/`; mounted `/remote/ws/files/{device,client}` in `adapters/fleet/wake.go` and REST + WS routes in `adapters/fleet/register.go`.
+- **Android DPC v158 (`android-dpc/`):**
+  - Bumped `versionCode = 158` (`com.fleet.dpc 1.0.0`), added Keystore-safe `FileSessionManager.startScoped()` (bounded 5-attempt reconnect, zero static secret), dispatched `start_file_session`/`stop_file_session` in `CommandExecutor.kt`, and added `ScopedFileSessionTest.kt`.
+- **Native Fleet Dashboard UI (`custom/dashboard/DpcFiles.tsx`, `_dpc-files.scss`, `tests/integration/candidate.py`):**
+  - Mounted dedicated Host Details **Files** tab (`/hosts/:host_id/files`) using 100% native Fleet SCSS tokens (zero hardcoded colors) with storage root switcher, All Files Access guidance banner, breadcrumbs, search/filter/sort, cursor pagination, image thumbnail preview, multi-select bulk Move/Copy/Delete, New folder, Rename, and 256 KB chunked Download + SHA-256-verified Upload progress bar.
+- **Verified offline:** pure Fleet SCSS token check (zero hardcoded hex/rgb), `python3 -m py_compile tests/integration/candidate.py tests/mysql_recovery.py`, `go vet` + `go test -count=1 ./...` in `custom/services/remote-gateway` (4/4 passed) and all 9 `custom/backend` packages, and `python3 scripts/check-boundaries.py`.
+- **Live VM & physical Host #6 verification + enhancements (`69419a0` → `0a9031c` → `60cce2e` → `c4dfc82`):**
+  - `69419a0`: aligned `ScopedFileSessionTest` assertion and `DpcFiles.tsx` error reader with `FileLiveResponse.error`'s `"error"` JSON key. Operator built & tested DPC v158 on the VM with pinned Gradle 9.9.2 (`:app:testDebugUnitTest --tests "com.fleet.dpc.feature.filemanagement.*" :app:assembleRelease --offline` → 15/15 tests PASS, `BUILD SUCCESSFUL in 1m 15s`, signed `artifacts/android/158/fleet-dpc-158-test.apk`, `1.4M`).
+  - `0a9031c`: returned `ArrayBuffer` from `encodeBinaryEnvelope` to satisfy strict TypeScript `WebSocket.send(BufferSource)` typing; Webpack + Go embedded build succeeded and migrations `021`–`022` applied cleanly.
+  - `60cce2e`: implemented direct-to-disk streaming (`showSaveFilePicker` for `>= 16 MiB` files and archives with 512 MiB `Blob` fallback), zero-dependency streaming PKZIP 2.0 writer (`StreamingZipWriter`) + recursive cursor-paginated folder walker (2,000 files / 2 GiB guard) for folder & multi-file `.zip` downloads with zero tablet temp files, byte-exact pause/resume + auto-reconnect, sliding active-transfer lease renewal (up to 60m cap), extended gateway slow-link backpressure (`30s` wait / `25s` write / `65m` max stream TTL), race-free `60s` client-exit `GraceTracker`, and `POST .../files/sessions/{session_uuid}/reattach` instant tab-return reattach. Verified `remote-gateway` 5/5 tests and all 9 `custom/backend` packages.
+  - `c4dfc82`: fixed unconditional byte-offset auto-resume on device reconnect (`files.peer connected:true`), added `{ rewake: true }` support to `ReattachSession` + `10s/25s` WS ping/pong + stall/offline watchdog & `Retry now` button, aligned toolbar search/dropdowns horizontally on one row, and removed all `$core-vibrant-blue` usage from `_dpc-files.scss` (pure native Fleet tokens). Verified all 9 `custom/backend` packages, `check-boundaries.py`, and live on VM + physical Host #6; operator approved merge of PR #8 into `main`.
+- **Production touched:** No.
+- **Next exact action:** Merge PR #8 into `main` and proceed to **P4-07 (Gate 4 Combined Regression)** or **Phase 5 (Production Docker Runtime)** per owner direction.
 
 
 

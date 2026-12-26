@@ -71,6 +71,8 @@ type Service struct {
 	// OnRemoteCommandResult records start_remote_session / stop_remote_session
 	// command outcomes (such as accessibility service unavailable) after /results commits.
 	OnRemoteCommandResult func(context.Context, contracts.Host, string, string, string, string, string)
+	// OnFileCommandResult records start_file_session / stop_file_session command outcomes.
+	OnFileCommandResult func(context.Context, contracts.Host, string, string, string, string, string)
 }
 
 func assignment(value string) (string, error) {

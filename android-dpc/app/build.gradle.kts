@@ -334,7 +334,9 @@ android {
         // 155/1.0.0: Keystore-by-default RFC 9421 HTTPS enrollment (zero static secret),
         // split /heartbeat + /inventory + GET /commands/pending, and structured 401 diagnostics.
         // 156/1.0.0: Android 11+ (API 30+) Device Owner setUserControlDisabledPackages for com.fleet.dpc.
-        versionCode = 157
+        // 157/1.0.0: Adaptive remote control FPS & slow-link backpressure controller.
+        // 158/1.0.0: On-demand Keystore-safe scoped file sessions (start_file_session/stop_file_session).
+        versionCode = 158
         versionName = "1.0.0"
     }
 
