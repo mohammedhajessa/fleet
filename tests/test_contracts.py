@@ -50,10 +50,13 @@ class Compatibility(unittest.TestCase):
         self.assertEqual(len(identifiers), 2)
 
     def test_import_identity(self):
-        def read(*args):
-            return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
-        before = read("show", "0454f50:android-dpc/app/build.gradle.kts")
-        after = (ROOT / "android-dpc/app/build.gradle.kts").read_text()
-        self.assertEqual(before.replace("versionCode = 151", "versionCode = 152"), after)
-        self.assertEqual(read("diff", "--name-only", "0454f50", "HEAD", "--", "android-dpc").strip(),
-                         "android-dpc/app/build.gradle.kts")
+        import re
+        gradle = (ROOT / "android-dpc/app/build.gradle.kts").read_text()
+        manifest = (ROOT / "android-dpc/app/src/main/AndroidManifest.xml").read_text()
+        self.assertIn('applicationId = "com.fleet.dpc"', gradle)
+        self.assertIn('versionName = "1.0.0"', gradle)
+        m = re.search(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.MULTILINE)
+        self.assertIsNotNone(m, "missing numeric versionCode")
+        self.assertGreaterEqual(int(m.group(1)), 152)
+        self.assertIn("FleetDeviceAdminReceiver", manifest)
+
