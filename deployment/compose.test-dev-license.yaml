@@ -1,0 +1,15 @@
+# Fleet Platform — Development / Test VM Compose Override ONLY
+#
+# NEVER USE IN PRODUCTION.
+# Uses official Fleet's built-in `serve --dev_license` flag strictly for
+# non-production development and testing VMs per Fleet ee/LICENSE.
+# Production MUST run `deployment/compose.yaml` alone (Stock Fleet Free or
+# a valid official FLEET_LICENSE_KEY in /etc/fleet-platform/.env).
+#
+# Usage on a test VM:
+#   ./deploy.sh --release <manifest> --env-file /etc/fleet-platform/.env \
+#     --approve-deploy <REF> --compose-override deployment/compose.test-dev-license.yaml ...
+
+services:
+  fleet:
+    command: [serve, --dev_license]
