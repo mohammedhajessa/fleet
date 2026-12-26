@@ -31,6 +31,7 @@ DISABLE_LEGACY="false"
 REQUIRE_KEYSTORE="true"
 DEV_LICENSE="false"
 LICENSE_KEY_FILE=""
+DISABLE_VULNS="false"
 PULL_PINNED="true"
 COMMAND="up"
 
@@ -63,6 +64,7 @@ Options:
   --require-keystore           Require RFC 9421 Keystore proof on /enroll (default when TLS on)
   --allow-legacy-enrollment    Allow older v151-v154 static-secret /enroll requests
   --disable-legacy             Disable /bootstrap and /enroll completely (Trusted Enrollment only)
+  --disable-vulns              Disable Fleet software-inventory aggregation & vulnerability cron
   --dev-license                Run official Fleet `serve --dev_license` (lab-only,
                                matches tests/integration/run_p403.py; never production)
   --license-key-file <p>       Load a valid Fleet license key from a private file
@@ -86,6 +88,7 @@ while [[ $# -gt 0 ]]; do
     --require-keystore) REQUIRE_KEYSTORE="true"; shift ;;
     --allow-legacy-enrollment) REQUIRE_KEYSTORE="false"; shift ;;
     --disable-legacy) DISABLE_LEGACY="true"; shift ;;
+    --disable-vulns) DISABLE_VULNS="true"; shift ;;
     --dev-license) DEV_LICENSE="true"; shift ;;
     --license-key-file) LICENSE_KEY_FILE="$2"; shift 2 ;;
     --http-only) ENABLE_TLS="false"; REQUIRE_KEYSTORE="false"; shift ;;
@@ -421,10 +424,13 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CA "${LAB_DIR}/tls/ca.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CERT "${LAB_DIR}/tls/wake.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_KEY "${LAB_DIR}/tls/wake.key"
-    mkdir -p "${LAB_DIR}/apps"
-    chmod 777 "${LAB_DIR}/apps"
+    mkdir -p "${LAB_DIR}/apps" "${LAB_DIR}/vuln-db"
+    chmod 777 "${LAB_DIR}/apps" "${LAB_DIR}/vuln-db"
 
     set_env_var "${LAB_DIR}/.env" LAB_DPC_APPS_DIR "${LAB_DIR}/apps"
+    set_env_var "${LAB_DIR}/.env" LAB_VULN_DB_DIR "${LAB_DIR}/vuln-db"
+    set_env_var "${LAB_DIR}/.env" LAB_VULNERABILITIES_DISABLE_SCHEDULE "$DISABLE_VULNS"
+    set_env_var "${LAB_DIR}/.env" LAB_VULNERABILITIES_PERIODICITY "15m"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_ENABLE_KEY_ROTATION "true"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_REQUIRE_KEYSTORE_ENROLLMENT "$REQUIRE_KEYSTORE"
@@ -462,6 +468,7 @@ YAML
     elif [[ "$DEV_LICENSE" == "true" ]]; then
       license_mode="development-premium (official Fleet --dev_license, lab-only)"
     fi
+    vuln_mode="$([[ "$DISABLE_VULNS" == "true" ]] && echo disabled || echo 'enabled (every 15m -> Software Inventory & Vulnerabilities)')"
     cat <<EOF
 
 ====================================================================
@@ -477,6 +484,7 @@ Fleet Platform Docker Test Lab is READY
   License mode:          ${license_mode}
   Keystore enroll req:   ${REQUIRE_KEYSTORE}
   Legacy enrollment off: ${DISABLE_LEGACY}
+  Software/Vuln cron:    ${vuln_mode}
 
 Notes:
   - MySQL and Redis remain internal-only (never exposed on host ports).

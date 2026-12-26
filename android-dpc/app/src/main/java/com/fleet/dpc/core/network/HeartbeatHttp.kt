@@ -66,7 +66,7 @@ internal class HeartbeatHttp(internal val client: OkHttpClient = OkHttpClient.Bu
                 val structuredCode = if (response.code == 401) parsed?.optString("code").orEmpty() else ""
                 val structuredHint = when (structuredCode) {
                     "clock_skew" -> "Device clock out of sync with Fleet (HTTP 401)"
-                    "host_revoked" -> "Device was removed from Fleet — tap Reset enrollment (HTTP 401)"
+                    "host_revoked" -> "Device was removed from Fleet (HTTP 401)"
                     else -> null
                 }
                 val clockHint = if (structuredHint == null && signed && response.code == 401) {
@@ -76,7 +76,7 @@ internal class HeartbeatHttp(internal val client: OkHttpClient = OkHttpClient.Bu
                     }
                 } else null
                 val reason = structuredHint ?: clockHint ?: parsed?.let { safeFleetValidationError(it, response.code) }
-                throw HttpError(response.code, reason ?: "Fleet replied HTTP ${response.code}")
+                throw HttpError(response.code, reason ?: "Fleet replied HTTP ${response.code}", structuredCode)
             }
             val text = readBounded(payload)
             if (text.isBlank()) JSONObject() else JSONObject(text)

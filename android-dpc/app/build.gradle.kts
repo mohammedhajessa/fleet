@@ -336,7 +336,7 @@ android {
         // 156/1.0.0: Android 11+ (API 30+) Device Owner setUserControlDisabledPackages for com.fleet.dpc.
         // 157/1.0.0: Adaptive remote control FPS & slow-link backpressure controller.
         // 158/1.0.0: On-demand Keystore-safe scoped file sessions (start_file_session/stop_file_session).
-        versionCode = 158
+        versionCode = 159
         versionName = "1.0.0"
     }
 

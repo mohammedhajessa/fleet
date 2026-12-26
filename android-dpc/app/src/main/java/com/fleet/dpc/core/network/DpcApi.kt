@@ -126,7 +126,7 @@ object DpcApi {
     }
 }
 
-class HttpError(val code: Int, message: String) : Exception(message)
+class HttpError(val code: Int, message: String, val errorCode: String = "") : Exception(message)
 
 /**
  * Fleet returns decoder failures in `errors[].reason`, not in `error`.

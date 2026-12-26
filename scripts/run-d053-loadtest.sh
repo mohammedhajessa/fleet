@@ -269,6 +269,7 @@ run_tier() {
     --fleet-image "$FLEET_IMAGE"
     --port "$PORT"
     --custom-max-conns "$CUSTOM_MAX_CONNS"
+    --disable-vulns
     --no-pull
   )
   [[ -n "$DPC_APK" ]] && up_args+=(--dpc-apk "$DPC_APK")

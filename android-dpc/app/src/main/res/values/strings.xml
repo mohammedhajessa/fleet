@@ -69,6 +69,7 @@
     <string name="enrollment_unreachable">Fleet has not heard from this device. It may have been removed in Fleet, or the connection is down. Nothing on the device was erased.</string>
     <string name="enrollment_never_reported">This device is set up but has never reported to Fleet, so no commands can reach it. Enroll again, or check the Fleet server address.</string>
     <string name="reset_enrollment">Reset enrollment</string>
+    <string name="admin_tools">Admin tools</string>
     <string name="reset_enrollment_confirm_connected">Stop managing this device (%1$s) and show the enrollment form again? Nothing is erased from the device. Fleet keeps whatever it already has for it until you delete the host there.</string>
     <string name="reset_enrollment_confirm_idle">Clear the stored Fleet details on this device and show the enrollment form again? Nothing is erased.</string>
     <string name="enrollment_reset_done">Local enrollment cleared. Enter a server address and token to enroll again.</string>
