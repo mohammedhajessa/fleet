@@ -186,7 +186,7 @@ export const SoftwareAndroidDpcApk = ({
   if (!canManageCatalog) {
     return (
       <div className="software-android-dpc-apk">
-        <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
+        <InfoBanner icon="info" iconColor="ui-fleet-black-50">
           Only global admins and global maintainers can upload Android DPC APK
           packages.
         </InfoBanner>
@@ -397,7 +397,7 @@ export const SoftwareAndroidDpcApk = ({
         </fieldset>
 
         {policy === "required" && (
-          <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
+          <InfoBanner icon="info" iconColor="ui-fleet-black-50">
             Matching active Android DPC devices will be woken immediately to
             silently install this APK. Newly enrolled devices receive it on
             their first inventory sync.
@@ -840,7 +840,7 @@ export const SoftwareDpcAppsPage = ({
           onExit={() => setAssignModalApp(null)}
         >
           <div className="dpc-assignments-modal__body">
-            <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
+            <InfoBanner icon="info" iconColor="ui-fleet-black-50">
               Precedence: <strong>Device &gt; Fleet &gt; All devices</strong>.{" "}
               <strong>Required</strong> auto-installs silently,{" "}
               <strong>Available</strong> appears in the Fleet DPC app, and{" "}
