@@ -232,10 +232,10 @@ object Heartbeat {
         } catch (e: HttpError) {
             if (shouldAutoUnenroll(e, signed = signingBinding != null, recoveryInProgress = DpcConfig.keyRecoveryInProgress(context))) {
                 Log.w(TAG, "host removed in Fleet (HTTP 401 host_revoked); clearing local enrollment automatically")
-                DpcConfig.clearEnrollment(context)
-                HeartbeatScheduler.dispose(context)
-                CommandExecutor.stopFileChannel()
-                notifyUnenrolled(context, e.code)
+                runCatching { DpcConfig.clearEnrollment(context) }
+                runCatching { CommandExecutor.stopFileChannel() }
+                runCatching { notifyUnenrolled(context, e.code) }
+                runCatching { HeartbeatScheduler.dispose(context) }
                 return 0
             }
             // Bare HTTP status alone (proxy 401/403/404, clock skew, or transient

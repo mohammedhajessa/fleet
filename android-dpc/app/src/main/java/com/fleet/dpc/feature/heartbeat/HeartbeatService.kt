@@ -156,20 +156,28 @@ class HeartbeatService : Service() {
         } finally {
             running = false
             loopActive = false
-            wakeConnection?.close()
-            networkMonitor?.close()
+            closeResources()
             stopSelf()
         }
     }
 
+    @Synchronized
+    private fun closeResources() {
+        val wake = wakeConnection
+        wakeConnection = null
+        runCatching { wake?.close() }
+        val monitor = networkMonitor
+        networkMonitor = null
+        runCatching { monitor?.close() }
+    }
+
     override fun onDestroy() {
-        scheduleExecutor.shutdownNow()
+        runCatching { scheduleExecutor.shutdownNow() }
         running = false
         loopActive = false
-        wakeConnection?.close()
-        networkMonitor?.close()
-        executor.shutdownNow()
-        releaseWakeLock()
+        closeResources()
+        runCatching { executor.shutdownNow() }
+        runCatching { releaseWakeLock() }
         super.onDestroy()
     }
 

@@ -375,10 +375,17 @@ object CommandExecutor {
         stopFileChannel()
     }
 
-    /** Stops the file channel. Only used when the agent itself is shutting down or session stops. */
+    /** Stops active file/remote channels safely off the main thread when shutting down or unenrolling. */
     fun stopFileChannel() {
-        activeFileSession?.stop()
+        val fileSession = activeFileSession
         activeFileSession = null
+        val remoteSession = activeRemoteSession
+        activeRemoteSession = null
+        if (fileSession == null && remoteSession == null) return
+        Thread({
+            runCatching { fileSession?.stop() }
+            runCatching { remoteSession?.stop() }
+        }, "fleet-channel-close").apply { isDaemon = true }.start()
     }
 
     /**
