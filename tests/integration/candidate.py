@@ -9,7 +9,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0"
+_COMPOSITION = json.loads((ROOT / "tooling/composition.json").read_text())
+PIN = _COMPOSITION["commit"]
+DEFAULT_VERSION = _COMPOSITION["tag"].removeprefix("fleet-v").removeprefix("v")
 TARGET = Path("server/fleetcustom")
 MDM = Path("frontend/pages/admin/IntegrationsPage/cards/MdmSettings/AndroidMdmPage/AndroidMdmPage.tsx")
 MDM_SUMMARY = MDM.parents[1] / "components/MdmSettingsSection/MdmSettingsSection.tsx"
@@ -18,6 +20,9 @@ IMPORT = '\tembedded "github.com/fleetdm/fleet/v4/server/fleetcustom/adapters/fl
 MAKE = ("apiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, redisPool, carveStore,\n"
         "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), activityRoutes, "
         "notificationsRoutes, acmeRoutes, chartRoutes}, extra...)")
+MAKE_V5 = ("apiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, redisPool, carveStore,\n"
+           "\t\t\tservice.FeatureRoutes(android_service.GetRoutes(svc, eeAndroidSvc), activityRoutes, "
+           "notificationsRoutes, acmeRoutes, chartRoutes), extra...)")
 
 
 def sha(path):
@@ -29,6 +34,13 @@ def replace_once(contents, old, new):
     if contents.count(old) != 1:
         raise ValueError(f"unexpected anchor: {old[:80]!r}")
     return contents.replace(old, new, 1)
+
+
+def replace_any_once(contents, variants):
+    for old, new in variants:
+        if contents.count(old) == 1:
+            return contents.replace(old, new, 1)
+    raise ValueError(f"unexpected anchor (none of {len(variants)} exact variants matched): {variants[0][0][:80]!r}")
 
 
 def dashboard_digest(source):
@@ -92,10 +104,14 @@ def install_android_pubsub(source):
     # Do not redirect POSTs from subscriptions already registered with a
     # double slash. Keep dispatch inside Fleet's original router and auth.
     serve = source / "cmd/fleet/serve.go"
-    anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
-    serve.write_bytes(replace_once(
-        serve.read_bytes(), anchor,
-        b"\thandler = embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix), config.Server.URLPrefix)\n" + anchor,
+    v4_anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
+    v5_anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, rootMux)\n"
+    serve.write_bytes(replace_any_once(
+        serve.read_bytes(),
+        [
+            (v4_anchor, b"\thandler = embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix), config.Server.URLPrefix)\n" + v4_anchor),
+            (v5_anchor, b"\tdpcHTTPHandler := embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(rootMux, config.Server.URLPrefix), config.Server.URLPrefix)\n\tsrv = config.Server.DefaultHTTPServer(ctx, dpcHTTPHandler)\n"),
+        ],
     ))
     # Generate a clean callback URL for new subscriptions.
     android = source / "server/mdm/android/service/service.go"
@@ -438,8 +454,9 @@ def install_dpc_monitoring_dashboard(source, dashboard):
         <TextCell value={cellProps.cell.value ?? DEFAULT_EMPTY_CELL_VALUE} />
       );
     },""")
-    text = replace_once(text,
-        b"""    accessor: "last_restarted_at",
+    text = replace_any_once(text, [
+        (
+            b"""    accessor: "last_restarted_at",
     id: "last_restarted_at",
     Cell: (cellProps: IHostTableStringCellProps) => {
       const { platform, last_restarted_at } = cellProps.row.original;
@@ -447,14 +464,34 @@ def install_dpc_monitoring_dashboard(source, dashboard):
       if (isMobilePlatform(platform) || platform === "chrome") {
         return NotSupported;
       }""",
-        b"""    accessor: "last_restarted_at",
+            b"""    accessor: "last_restarted_at",
     id: "last_restarted_at",
     Cell: (cellProps: IHostTableStringCellProps) => {
       const { platform, last_restarted_at } = cellProps.row.original;
 
       if ((isMobilePlatform(platform) && !isDpcHost(cellProps.row.original)) || platform === "chrome") {
         return NotSupported;
-      }""")
+      }""",
+        ),
+        (
+            b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if (isMobilePlatform(platform)) {
+        return NotSupported;
+      }""",
+            b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if (isMobilePlatform(platform) && !isDpcHost(cellProps.row.original)) {
+        return NotSupported;
+      }""",
+        ),
+    ])
     table.write_bytes(replace_once(text, b"  // Fleet\n", b"""  {
     title: "Assignment-To",
     Header: () => <HeaderCell value="Assignment-To" />,
@@ -470,9 +507,16 @@ def install_dpc_monitoring_dashboard(source, dashboard):
     vtext = replace_once(vitals.read_bytes(),
         b"  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isChromeHost = isChrome(vitalsData.platform);\n",
         b'  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isDpcAndroidHost = isAndroidHost && mdm?.android_provider === "fleet_dpc";\n  const isChromeHost = isChrome(vitalsData.platform);\n')
-    vtext = replace_once(vtext,
-        b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost && !isChromeHost) {\n",
-        b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost) && !isChromeHost) {\n")
+    vtext = replace_any_once(vtext, [
+        (
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost && !isChromeHost) {\n",
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost) && !isChromeHost) {\n",
+        ),
+        (
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost) {\n",
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost)) {\n",
+        ),
+    ])
     vtext = replace_once(vtext,
         b"  // IP addresses\n  if (!isIosOrIpadosHost && !isAndroidHost) {\n",
         b"  // IP addresses\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost)) {\n")
@@ -645,6 +689,41 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    );\n',
     ))
 
+    controls_page = source / "frontend/pages/ManageControlsPage/ManageControlsPage.tsx"
+    text = replace_once(
+        controls_page.read_bytes(),
+        b'  const permittedControlsSubNav = useMemo(() => {\n'
+        b'    let renderedSubNav = controlsSubNav;\n'
+        b'    if (isTeamTechnician || isGlobalTechnician) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name === "OS settings" || navItem.name === "Scripts";\n'
+        b'      });\n'
+        b'    } else if (!isGlobalAdmin && !isTeamAdmin) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name !== "OS updates";\n'
+        b'      });\n'
+        b'    }\n'
+        b'    return renderedSubNav;\n'
+        b'  }, [isGlobalAdmin, isTeamAdmin, isTeamTechnician, isGlobalTechnician]);',
+        b'  const permittedControlsSubNav = useMemo(() => {\n'
+        b'    let renderedSubNav = controlsSubNav;\n'
+        b'    if (isPremiumTier === false) {\n'
+        b'      return controlsSubNav.filter((navItem) => navItem.name === "OS settings");\n'
+        b'    }\n'
+        b'    if (isTeamTechnician || isGlobalTechnician) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name === "OS settings" || navItem.name === "Scripts";\n'
+        b'      });\n'
+        b'    } else if (!isGlobalAdmin && !isTeamAdmin) {\n'
+        b'      renderedSubNav = controlsSubNav.filter((navItem) => {\n'
+        b'        return navItem.name !== "OS updates";\n'
+        b'      });\n'
+        b'    }\n'
+        b'    return renderedSubNav;\n'
+        b'  }, [isGlobalAdmin, isTeamAdmin, isTeamTechnician, isGlobalTechnician, isPremiumTier]);',
+    )
+    controls_page.write_bytes(text)
+
     os_settings_page = source / "frontend/pages/ManageControlsPage/OSSettings/OSSettings.tsx"
     text = replace_once(
         os_settings_page.read_bytes(),
@@ -659,9 +738,9 @@ def install_dpc_apps_dashboard(source, dashboard):
     )
     text = replace_once(
         text,
-        b'  const { section, platform: urlPlatformParam } = params;\n',
-        b'  const { section, platform: urlPlatformParam } = params;\n'
-        b'  const isAndroidDpcSection = section === "android-dpc-profiles";\n'
+        b'  const { isTeamTechnician, isGlobalTechnician } = useContext(AppContext);\n',
+        b'  const { isTeamTechnician, isGlobalTechnician, isPremiumTier } = useContext(AppContext);\n'
+        b'  const isAndroidDpcSection = section === "android-dpc-profiles" || (isPremiumTier === false && !section);\n'
         b'  const [selectedDpcStatus, setSelectedDpcStatus] = useState<"verified" | "verifying" | "pending" | "failed" | null>(null);\n'
         b'  const {\n'
         b'    data: dpcSummaryData,\n'
@@ -669,6 +748,24 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    isError: isErrorDpcSummary,\n'
         b'    isLoading: isLoadingDpcSummary,\n'
         b'  } = useDpcProfilesSummary(teamIdForApi, isAndroidDpcSection);\n',
+    )
+    text = replace_once(
+        text,
+        b'      enabled: teamIdForApi !== undefined,\n',
+        b'      enabled: teamIdForApi !== undefined && !isAndroidDpcSection,\n',
+    )
+    text = replace_once(
+        text,
+        b'  const filteredNavItems = useMemo(() => {\n'
+        b'    return getOSSettingsNavItems(isTechnician);\n'
+        b'  }, [isTechnician]);',
+        b'  const filteredNavItems = useMemo(() => {\n'
+        b'    const items = getOSSettingsNavItems(isTechnician);\n'
+        b'    if (isPremiumTier === false) {\n'
+        b'      return items.filter((item) => item.urlSection === "android-dpc-profiles");\n'
+        b'    }\n'
+        b'    return items;\n'
+        b'  }, [isTechnician, isPremiumTier]);',
     )
     text = replace_once(
         text,
@@ -733,7 +830,54 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'  {\n    name: "Custom package",\n    pathname: PATHS.SOFTWARE_ADD_PACKAGE,\n  },\n'
         b'  {\n    name: "Android DPC APK",\n    pathname: PATHS.SOFTWARE_ADD_ANDROID_DPC,\n  },\n];',
     )
-    add_page.write_bytes(replace_once(
+    text = replace_once(
+        text,
+        b'const getTabIndex = (path: string): number => {\n  return addSoftwareSubNav.findIndex((navItem) => {',
+        b'const getTabIndex = (\n  path: string,\n  navItems: IAddSoftwareSubNavItem[] = addSoftwareSubNav\n): number => {\n  return navItems.findIndex((navItem) => {',
+    )
+    text = replace_once(
+        text,
+        b'  const { availableTeams } = useContext(AppContext);',
+        b'  const { availableTeams, isPremiumTier } = useContext(AppContext);\n'
+        b'  const visibleAddSoftwareSubNav =\n'
+        b'    isPremiumTier === false\n'
+        b'      ? addSoftwareSubNav.filter(\n'
+        b'          (navItem) => navItem.pathname === PATHS.SOFTWARE_ADD_ANDROID_DPC\n'
+        b'        )\n'
+        b'      : addSoftwareSubNav;',
+    )
+    text = replace_once(
+        text,
+        b'      const navPath = getPathWithQueryParams(addSoftwareSubNav[i].pathname, {\n'
+        b'        fleet_id: location.query.fleet_id,\n'
+        b'      });\n'
+        b'      router.replace(navPath);\n'
+        b'    },\n'
+        b'    [location.query.fleet_id, router, setSidePanelOpen]',
+        b'      const navPath = getPathWithQueryParams(visibleAddSoftwareSubNav[i].pathname, {\n'
+        b'        fleet_id: location.query.fleet_id,\n'
+        b'      });\n'
+        b'      router.replace(navPath);\n'
+        b'    },\n'
+        b'    [location.query.fleet_id, router, setSidePanelOpen, visibleAddSoftwareSubNav]',
+    )
+    text = replace_once(
+        text,
+        b'  const onOsqueryTableSelect = (tableName: string) => {',
+        b'  if (\n'
+        b'    isPremiumTier === false &&\n'
+        b'    !location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
+        b'  ) {\n'
+        b'    router.replace(\n'
+        b'      getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n'
+        b'        fleet_id: location.query.fleet_id || APP_CONTEXT_NO_TEAM_ID,\n'
+        b'      })\n'
+        b'    );\n'
+        b'    return null;\n'
+        b'  }\n\n'
+        b'  const onOsqueryTableSelect = (tableName: string) => {',
+    )
+    text = replace_once(
         text,
         b'  const backUrl = getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n    fleet_id: location.query.fleet_id,\n  });',
         b'  const backUrl = location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
@@ -741,7 +885,35 @@ def install_dpc_apps_dashboard(source, dashboard):
         b'    : getPathWithQueryParams(PATHS.SOFTWARE_LIBRARY, {\n'
         b'        fleet_id: location.query.fleet_id,\n'
         b'      });',
-    ))
+    )
+    text = replace_once(
+        text,
+        b'          <PageDescription content="Add software to your library. You can add it to self service later." />',
+        b'          <PageDescription\n'
+        b'            content={\n'
+        b'              location.pathname.startsWith(PATHS.SOFTWARE_ADD_ANDROID_DPC)\n'
+        b'                ? "Upload and assign Android DPC APK packages to managed Android devices."\n'
+        b'                : "Add software to your library. You can add it to self service later."\n'
+        b'            }\n'
+        b'          />',
+    )
+    text = replace_once(
+        text,
+        b'              selectedIndex={getTabIndex(location?.pathname || "")}\n'
+        b'              onSelect={navigateToNav}\n'
+        b'            >\n'
+        b'              <TabList>\n'
+        b'                {addSoftwareSubNav.map((navItem) => {',
+        b'              selectedIndex={Math.max(\n'
+        b'                0,\n'
+        b'                getTabIndex(location?.pathname || "", visibleAddSoftwareSubNav)\n'
+        b'              )}\n'
+        b'              onSelect={navigateToNav}\n'
+        b'            >\n'
+        b'              <TabList>\n'
+        b'                {visibleAddSoftwareSubNav.map((navItem) => {',
+    )
+    add_page.write_bytes(text)
 
     software = source / "frontend/pages/SoftwarePage/SoftwarePage.tsx"
     text = replace_once(
@@ -754,12 +926,12 @@ def install_dpc_apps_dashboard(source, dashboard):
         text,
         b'  const onAddSoftware = useCallback(() => {\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, router]);',
         b'  const isOnDpcAppsTab = location.pathname.startsWith(PATHS.SOFTWARE_DPC_APPS);\n'
-        b'  const onAddSoftware = useCallback(() => {\n    if (isOnDpcAppsTab) {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n          fleet_id: currentTeamId === APP_CONTEXT_ALL_TEAMS_ID ? 0 : currentTeamId,\n        })\n      );\n      return;\n    }\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, isOnDpcAppsTab, router]);',
+        b'  const onAddSoftware = useCallback(() => {\n    if (isOnDpcAppsTab || isPremiumTier === false) {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_ANDROID_DPC, {\n          fleet_id: currentTeamId === APP_CONTEXT_ALL_TEAMS_ID ? 0 : currentTeamId,\n        })\n      );\n      return;\n    }\n    if (currentTeamId === APP_CONTEXT_ALL_TEAMS_ID) {\n      setShowAddSoftwareModal(true);\n    } else {\n      router.push(\n        getPathWithQueryParams(PATHS.SOFTWARE_ADD_FLEET_MAINTAINED, {\n          fleet_id: currentTeamId,\n        })\n      );\n    }\n  }, [currentTeamId, isOnDpcAppsTab, isPremiumTier, router]);',
     )
     software.write_bytes(replace_once(
         text,
-        b'            disableTooltip={!isAllTeamsSelected}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected}>',
-        b'            disableTooltip={!isAllTeamsSelected || isOnDpcAppsTab}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected && !isOnDpcAppsTab}>',
+        b'            disableTooltip={!isAllTeamsSelected}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isAllTeamsSelected}>\n              <span>Add software</span>',
+        b'            disableTooltip={isPremiumTier === false ? true : (!isAllTeamsSelected || isOnDpcAppsTab)}\n            position="top"\n            showArrow\n          >\n            <Button onClick={onAddSoftware} disabled={isPremiumTier === false ? false : (isAllTeamsSelected && !isOnDpcAppsTab)}>\n              <span>{isPremiumTier === false ? "Add Android DPC APK" : "Add software"}</span>',
     ))
 
     details = source / "frontend/pages/hosts/details/HostDetailsPage/HostDetailsPage.tsx"
@@ -891,7 +1063,7 @@ DPC_REVOCATION_STARTUP = ("\t\tif dpcErr := embedded.CheckDPCRevocationStartup(c
                           "\t\t\tinitFatal(dpcErr, \"protected DPC revocation startup\")\n\t\t}\n")
 
 
-def build(source, apk, binary, go_bin, cache, dashboard):
+def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_VERSION, fleet_commit=PIN):
     serve = source / "cmd/fleet/serve.go"
     original = serve.read_bytes()
     if b'"database/sql"' not in original:
@@ -899,20 +1071,34 @@ def build(source, apk, binary, go_bin, cache, dashboard):
                                     b'\t"database/sql"\n\t"database/sql/driver"\n', 1)
     original = original.replace(b'\t"github.com/fleetdm/fleet/v4/server/service"\n',
                                 b'\t"github.com/fleetdm/fleet/v4/server/service"\n' + IMPORT.encode(), 1)
-    if original.count(MAKE.encode()) != 1:
-        raise ValueError("unexpected MakeHandler anchor")
     hook = ("\t\tvar dpcDB *sql.DB\n\t\tdpcDB, dpcErr := embedded.CustomDatabase()\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"custom enrollment database\")\n\t\t}\n"
             + DPC_REVOCATION_STARTUP + "\t\tdpcAPK, dpcErr := os.ReadFile(os.Getenv(\"FLEET_DPC_APK\"))\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"DPC APK\")\n\t\t}\n")
-    replacement = ("\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
-                   "redisPool, carveStore,\n"
-                   "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), "
-                   "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes, "
-                    "embedded.DPCRoutes(ctx, logger, ds, redisWrapperDS, svc, config, "
-                     "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK)}, "
-                   "extra...)")
-    mounted = original.replace(MAKE.encode(), (hook + replacement).encode(), 1)
+    dpc_routes_call = (
+        "embedded.DPCRoutes(ctx, logger, ds, redisWrapperDS, svc, config, "
+        "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK)"
+    )
+    if original.count(MAKE.encode()) == 1:
+        replacement = (
+            "\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
+            "redisPool, carveStore,\n"
+            "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), "
+            "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes, "
+            + dpc_routes_call + "}, extra...)"
+        )
+        mounted = original.replace(MAKE.encode(), (hook + replacement).encode(), 1)
+    elif original.count(MAKE_V5.encode()) == 1:
+        replacement = (
+            "\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
+            "redisPool, carveStore,\n"
+            "\t\t\tappend(service.FeatureRoutes(android_service.GetRoutes(svc, eeAndroidSvc), "
+            "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes), "
+            + dpc_routes_call + "), extra...)"
+        )
+        mounted = original.replace(MAKE_V5.encode(), (hook + replacement).encode(), 1)
+    else:
+        raise ValueError("unexpected MakeHandler anchor")
     wake_mount = b'\trootMux.Handle("/api/latest/fleet/scim/details", apiHandler)\n'
     serve.write_bytes(replace_once(mounted, wake_mount, wake_mount +
         b"\tembedded.MountDPCWake(rootMux, apiHandler, config.Server.URLPrefix)\n"))
@@ -949,9 +1135,12 @@ def build(source, apk, binary, go_bin, cache, dashboard):
     if sha(source / "yarn.lock") != sha(dashboard / "yarn.lock") or not (dashboard / "node_modules").is_dir():
         raise ValueError("cached Dashboard dependencies must match the pinned yarn.lock")
 
+    go_ver_out = subprocess.check_output([str(go_bin), "env", "GOVERSION"], text=True).strip() or "go1.27.3"
     version = "github.com/fleetdm/fleet/v4/server/version"
-    flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=4.96.0 -X "
-             + version + ".revision=" + PIN + " -X " + version + ".goVersion=go1.27.3")
+    clean_ver = fleet_version.lstrip("fleet-").lstrip("v")
+    flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=" + clean_ver + " -X "
+             + version + ".revision=" + fleet_commit + " -X " + version + ".goVersion=" + go_ver_out)
+    go_tags = "fleetembedded,fleetv5,full,fts5,netgo" if (source / "server/platform/endpointer/router.go").is_file() else "fleetembedded,full,fts5,netgo"
     # Build inside the verified offline toolchain image (provides gcc for CGO).
     command = ("set -e; export CGO_ENABLED=1 GOTOOLCHAIN=local GOPROXY=off GOWORK=off NODE_ENV=production; "
                "yarn --offline generate:osquery-sql-parser; "
@@ -961,7 +1150,7 @@ def build(source, apk, binary, go_bin, cache, dashboard):
                "/opt/go/bin/go run -mod=readonly github.com/kevinburke/go-bindata/go-bindata "
                "-pkg=bindata -tags full -o=server/bindata/generated.go "
                "frontend/templates/ assets/... server/mail/templates; "
-               "/opt/go/bin/go build -mod=readonly -trimpath -tags fleetembedded,full,fts5,netgo "
+               "/opt/go/bin/go build -mod=readonly -trimpath -tags " + go_tags + " "
                "-ldflags '" + flags + "' -o /out/fleet ./cmd/fleet")
     node_cache = binary.parent / "node-cache"
     node_cache.mkdir()
@@ -978,7 +1167,7 @@ def build(source, apk, binary, go_bin, cache, dashboard):
                     "-e", "PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin",
                     "-w", "/src", "node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623",
                     "bash", "-ec", command], check=True)
-    return {"fleet_source": PIN, "fleet_serve_sha256": sha(serve),
+    return {"fleet_source": fleet_commit, "fleet_version": clean_ver, "fleet_serve_sha256": sha(serve),
             "fleet_frontend_sha256": sha(frontend),
             "dashboard_sha256": dashboard_digest(source), "binary_sha256": sha(binary), "apk_sha256": sha(apk)}
 
@@ -988,6 +1177,8 @@ def main():
     parser.add_argument("directory", type=Path, help="new private Linux directory")
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--fleet-source", type=Path, default=ROOT / "upstream/fleet")
+    parser.add_argument("--fleet-version", default=DEFAULT_VERSION, help="Official Fleet version string (e.g. 4.96.1)")
+    parser.add_argument("--fleet-commit", default=PIN, help="Exact official Fleet Git commit SHA to archive")
     parser.add_argument("--dashboard", type=Path, required=True, help="Gate 3 export with frozen Dashboard dependencies")
     parser.add_argument("--go", type=Path, default=Path.home() / "foundation-lab/go/bin/go")
     parser.add_argument("--cache", type=Path, default=Path.home() / "foundation-lab/cache")
@@ -998,12 +1189,15 @@ def main():
     source = args.directory / "source"
     source.mkdir()
     archive = args.directory / "fleet-source.tar"
-    subprocess.run(["git", "-C", args.fleet_source, "archive", "-o", archive, PIN], check=True)
+    subprocess.run(["git", "-C", args.fleet_source, "archive", "-o", archive, args.fleet_commit], check=True)
     subprocess.run(["tar", "xf", archive, "-C", source], check=True)
     archive.unlink()
     dst = source / TARGET
     shutil.copytree(ROOT / "custom/backend", dst, ignore=shutil.ignore_patterns("go.mod"))
-    receipt = build(source, args.apk, args.directory / "fleet", args.go, args.cache, args.dashboard.resolve())
+    receipt = build(
+        source, args.apk, args.directory / "fleet", args.go, args.cache,
+        args.dashboard.resolve(), fleet_version=args.fleet_version, fleet_commit=args.fleet_commit,
+    )
     (args.directory / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
 

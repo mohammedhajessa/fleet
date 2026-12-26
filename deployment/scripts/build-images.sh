@@ -5,7 +5,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PINNED_FLEET_REV="74050d0ebf40a13febb3b1a1d9273072a9a9a9a0"
+DEFAULT_FLEET_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$REPO_ROOT/tooling/composition.json")"
+DEFAULT_FLEET_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag"].removeprefix("fleet-"))' "$REPO_ROOT/tooling/composition.json")"
 DEFAULT_BASE_IMAGE="node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623"
 
 RELEASE_ID=""
@@ -14,6 +15,9 @@ DASHBOARD_SRC=""
 GO_BIN="$(command -v go || true)"
 GO_CACHE=""
 FLEET_BINARY=""
+FLEET_SOURCE="$REPO_ROOT/upstream/fleet"
+FLEET_VERSION="$DEFAULT_FLEET_VER"
+PINNED_FLEET_REV="$DEFAULT_FLEET_REV"
 BASE_IMAGE="$DEFAULT_BASE_IMAGE"
 OUT_DIR=""
 
@@ -30,6 +34,9 @@ Build Fleet binary from source (default):
   --dashboard <dir>       Pre-populated Fleet frontend node_modules directory
   --go <path>             Go binary path (default: go on PATH)
   --go-cache <dir>        Go build/module cache directory
+  --fleet-source <dir>    Official Fleet Git directory (default: upstream/fleet)
+  --fleet-version <ver>   Official Fleet version (default: tooling/composition.json)
+  --fleet-commit <sha>    Exact official Fleet commit SHA (default: tooling/composition.json)
 
 Or package an already-built verified Fleet binary:
   --fleet-binary <path>   Pre-built Linux/amd64 Fleet binary from candidate.py
@@ -47,6 +54,9 @@ while [[ $# -gt 0 ]]; do
     --dashboard) DASHBOARD_SRC="$2"; shift 2 ;;
     --go) GO_BIN="$2"; shift 2 ;;
     --go-cache) GO_CACHE="$2"; shift 2 ;;
+    --fleet-source) FLEET_SOURCE="$2"; shift 2 ;;
+    --fleet-version) FLEET_VERSION="$2"; shift 2 ;;
+    --fleet-commit) PINNED_FLEET_REV="$2"; shift 2 ;;
     --fleet-binary) FLEET_BINARY="$2"; shift 2 ;;
     --base-image) BASE_IMAGE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -110,14 +120,16 @@ else
     echo "ERROR: --go-cache <dir> is required when building Fleet from source" >&2
     exit 1
   fi
-  echo "==> Building Fleet Platform v4.96.0 candidate binary..."
-  python3 "$REPO_ROOT/tests/integration/candidate.py" "$OUT_DIR/candidate" \
+  echo "==> Building Fleet Platform ${FLEET_VERSION} (${PINNED_FLEET_REV:0:12}) candidate binary..."
+  python3 "$REPO_ROOT/tests/integration/candidate.py" "$STAGE/candidate" \
     --apk "$DPC_APK" \
-    --fleet-source "$REPO_ROOT/upstream/fleet" \
+    --fleet-source "$FLEET_SOURCE" \
+    --fleet-version "$FLEET_VERSION" \
+    --fleet-commit "$PINNED_FLEET_REV" \
     --dashboard "$DASHBOARD_SRC" \
     --go "$GO_BIN" \
     --cache "$GO_CACHE"
-  cp -f "$OUT_DIR/candidate/fleet" "$STAGE/fleet/fleet"
+  cp -f "$STAGE/candidate/fleet" "$STAGE/fleet/fleet"
 fi
 
 echo "==> Building static fleet-healthcheck binary (CGO_ENABLED=0)..."

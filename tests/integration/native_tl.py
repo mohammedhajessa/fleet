@@ -7,7 +7,7 @@ import secrets
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-PIN = "74050d0ebf40a13febb3b1a1d9273072a9a9a9a0"
+PIN = json.loads((Path(__file__).resolve().parents[2] / "tooling/composition.json").read_text())["commit"]
 
 
 class NoRedirect(HTTPRedirectHandler):

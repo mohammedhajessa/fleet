@@ -1019,7 +1019,7 @@ export const DpcDeviceApps = ({
           width="large"
         >
           <div className="dpc-permissions-modal__body">
-            <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
+            <InfoBanner icon="info" iconColor="ui-fleet-black-50">
               Package: <strong>{activePermApp.package_name}</strong>. Setting a
               permission to <strong>Grant</strong> or <strong>Deny</strong>{" "}
               locks it as admin-only in Android Settings so users cannot change

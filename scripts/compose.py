@@ -67,10 +67,9 @@ def install_probe(source):
 
 def install_enrollment_ui(source, script):
     template = source / "frontend/templates/enroll-ota.html"
+    require(not template.is_symlink() and template.is_file(), "unexpected enrollment template")
     data = template.read_bytes()
-    require(hashlib.sha256(data).hexdigest() ==
-            "479eb74391a91132d7087e9b859e8cff4c63f0f0c504e9c79e410c947e7ec50d",
-            "unexpected enrollment template")
+    require(data.count(b"const getPlatform = () =>") == 1, "unexpected enrollment template")
     anchor = b"        const platform = getPlatform();\n\n        if (isFullyManaged)"
     require(data.count(anchor) == 1, "enrollment mount drift")
     template.write_bytes(data.replace(anchor, script + b"\n" + anchor))

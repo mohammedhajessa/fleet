@@ -35,17 +35,21 @@ import (
 	remotemod "github.com/fleetdm/fleet/v4/server/fleetcustom/modules/remote"
 	"github.com/fleetdm/fleet/v4/server/platform/endpointer"
 	"github.com/fleetdm/fleet/v4/server/service/middleware/auth"
-	kithttp "github.com/go-kit/kit/transport/http"
 	go_mysql "github.com/go-sql-driver/mysql"
-	"github.com/gorilla/mux"
 )
+
+type routeAdder interface {
+	add(method, path string, h http.Handler)
+}
 
 // DPCRoutes builds the single feature-route registration function passed to
 // service.MakeHandler. It fails closed unless every trusted dependency exists.
 func DPCRoutes(ctx context.Context, logger *slog.Logger,
 	ds native.Datastore, limiter native.EnrollHostLimiter, svc native.Service, cfg config.FleetConfig,
 	kv native.KeyValueStore, clk clock.Clock, customDB *sql.DB, apk []byte) endpointer.HandlerRoutesFunc {
-	return func(r *mux.Router, _ []kithttp.ServerOption) {
+	return wrapDPCRoutes(func(rt routeAdder) {
+		handle := func(method, path string, h http.Handler) { rt.add(method, path, h) }
+		handleFunc := func(method, path string, fn http.HandlerFunc) { rt.add(method, path, fn) }
 		if ds == nil || limiter == nil || svc == nil || customDB == nil || kv == nil || clk == nil || len(apk) == 0 {
 			return
 		}
@@ -295,69 +299,61 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 				"apk_sha256": hex.EncodeToString(hash[:]),
 			})
 		})
-		r.Handle(base+"/settings",
+		handle(http.MethodGet, base+"/settings",
 			auth.SetRequestsContextMiddleware(svc, auth.AuthenticatedUserMiddleware(svc, http.Error, settings)),
-		).Methods(http.MethodGet)
+		)
 		if !handler.DisableLegacyEnrollment {
-			r.HandleFunc(base+"/bootstrap", handler.BootstrapHTTP).Methods(http.MethodPost)
-			r.HandleFunc(base+"/enroll", handler.EnrollHTTP).Methods(http.MethodPost)
+			handleFunc(http.MethodPost, base+"/bootstrap", handler.BootstrapHTTP)
+			handleFunc(http.MethodPost, base+"/enroll", handler.EnrollHTTP)
 		} else {
 			logger.Info("Custom DPC legacy /bootstrap and /enroll disabled; Keystore trusted enrollment required")
 		}
-		r.HandleFunc(base+"/heartbeat", handler.HeartbeatHTTP).Methods(http.MethodPost)
-		r.HandleFunc(base+"/inventory", handler.InventoryHTTP).Methods(http.MethodPost)
-		r.HandleFunc(base+"/commands/pending", handler.PendingCommandsHTTP).Methods(http.MethodGet)
-		r.HandleFunc(base+"/results", handler.ResultsHTTP).Methods(http.MethodPost)
-		r.Handle(custom.VerifyBindingPath, restoreDPCPathPrefix(
-			http.HandlerFunc(handler.VerifyBindingHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+		handleFunc(http.MethodPost, base+"/heartbeat", handler.HeartbeatHTTP)
+		handleFunc(http.MethodPost, base+"/inventory", handler.InventoryHTTP)
+		handleFunc(http.MethodGet, base+"/commands/pending", handler.PendingCommandsHTTP)
+		handleFunc(http.MethodPost, base+"/results", handler.ResultsHTTP)
+		handle(http.MethodPost, custom.VerifyBindingPath, restoreDPCPathPrefix(
+			http.HandlerFunc(handler.VerifyBindingHTTP), cfg.Server.URLPrefix))
 		if handler.AuthorizeTrustedEnrollment != nil {
-			r.Handle(base+"/trusted_enrollment/prepare", auth.SetRequestsContextMiddleware(svc,
-				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.PrepareTrustedEnrollmentHTTP)))).Methods(http.MethodPost)
-			r.Handle(custom.Path+"/trusted_enrollment/complete", restoreDPCPathPrefix(
-				http.HandlerFunc(handler.CompleteTrustedEnrollmentHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
-			r.Handle(custom.Path+"/trusted_enrollment/confirm", restoreDPCPathPrefix(
-				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			handle(http.MethodPost, base+"/trusted_enrollment/prepare", auth.SetRequestsContextMiddleware(svc,
+				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.PrepareTrustedEnrollmentHTTP))))
+			handle(http.MethodPost, custom.Path+"/trusted_enrollment/complete", restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteTrustedEnrollmentHTTP), cfg.Server.URLPrefix))
+			handle(http.MethodPost, custom.Path+"/trusted_enrollment/confirm", restoreDPCPathPrefix(
+				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix))
 		}
 		if handler.EnableKeyRotation {
-			r.Handle(custom.KeyRotationPreparePath, restoreDPCPathPrefix(
-				http.HandlerFunc(handler.PrepareRotationHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
-			r.Handle(custom.KeyRotationCompletePath, restoreDPCPathPrefix(
-				http.HandlerFunc(handler.CompleteRotationHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			handle(http.MethodPost, custom.KeyRotationPreparePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.PrepareRotationHTTP), cfg.Server.URLPrefix))
+			handle(http.MethodPost, custom.KeyRotationCompletePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteRotationHTTP), cfg.Server.URLPrefix))
 		}
 		if handler.AuthorizeKeyRecovery != nil {
-			r.Handle(base+"/key_recovery/approve", auth.SetRequestsContextMiddleware(svc,
-				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.ApproveDeviceKeyRecoveryHTTP)))).Methods(http.MethodPost)
-			r.Handle(custom.KeyRecoveryCompletePath, restoreDPCPathPrefix(
-				http.HandlerFunc(handler.CompleteDeviceKeyRecoveryHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
-			r.Handle(custom.KeyRecoveryConfirmPath, restoreDPCPathPrefix(
-				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix)).Methods(http.MethodPost)
+			handle(http.MethodPost, base+"/key_recovery/approve", auth.SetRequestsContextMiddleware(svc,
+				auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.ApproveDeviceKeyRecoveryHTTP))))
+			handle(http.MethodPost, custom.KeyRecoveryCompletePath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.CompleteDeviceKeyRecoveryHTTP), cfg.Server.URLPrefix))
+			handle(http.MethodPost, custom.KeyRecoveryConfirmPath, restoreDPCPathPrefix(
+				http.HandlerFunc(handler.ConfirmDeviceKeyHTTP), cfg.Server.URLPrefix))
 		}
 		if wake != nil {
 			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
-			r.HandleFunc(prefix+custom.WakeRegisterPath, handler.WakeRegisterHTTP).Methods(http.MethodPost)
-			r.HandleFunc(prefix+custom.WakePath, handler.WakeConnectHTTP).Methods(http.MethodGet)
+			handleFunc(http.MethodPost, prefix+custom.WakeRegisterPath, handler.WakeRegisterHTTP)
+			handleFunc(http.MethodGet, prefix+custom.WakePath, handler.WakeConnectHTTP)
 			go handler.RunWake(ctx)
 		}
-		r.Handle(base+"/commands", auth.SetRequestsContextMiddleware(svc,
-			auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.IssueCommandHTTP)))).Methods(http.MethodPost)
-		r.HandleFunc(base+"/apk", handler.APKHTTP).Methods(http.MethodGet)
-		withVars := func(next http.HandlerFunc) http.HandlerFunc {
-			return func(w http.ResponseWriter, r *http.Request) {
-				for k, v := range mux.Vars(r) {
-					r.SetPathValue(k, v)
-				}
-				next(w, r)
-			}
-		}
+		handle(http.MethodPost, base+"/commands", auth.SetRequestsContextMiddleware(svc,
+			auth.AuthenticatedUserMiddleware(svc, http.Error, http.HandlerFunc(handler.IssueCommandHTTP))))
+		handleFunc(http.MethodGet, base+"/apk", handler.APKHTTP)
 		authed := func(next http.HandlerFunc) http.Handler {
 			return auth.SetRequestsContextMiddleware(svc,
-				auth.AuthenticatedUserMiddleware(svc, http.Error, withVars(next)))
+				auth.AuthenticatedUserMiddleware(svc, http.Error, next))
 		}
-		r.Handle(base+"/devices/{host_id:[0-9]+}/assignment", authed(handler.AssignmentHTTP)).Methods(http.MethodPut)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps", authed(handler.ListDeviceAppsHTTP)).Methods(http.MethodGet)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-apps/action", authed(handler.DeviceAppActionHTTP)).Methods(http.MethodPost)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/device-actions", authed(handler.DeviceActionHTTP)).Methods(http.MethodPost)
-		r.Handle(base+"/hosts/{host_id:[0-9]+}/commands", authed(handler.ListHostCommandsHTTP)).Methods(http.MethodGet)
+		handle(http.MethodPut, base+"/devices/{host_id:[0-9]+}/assignment", authed(handler.AssignmentHTTP))
+		handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/device-apps", authed(handler.ListDeviceAppsHTTP))
+		handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/device-apps/action", authed(handler.DeviceAppActionHTTP))
+		handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/device-actions", authed(handler.DeviceActionHTTP))
+		handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/commands", authed(handler.ListHostCommandsHTTP))
 
 		if apkHandler.Valid() == nil {
 			listDPCHosts := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -411,56 +407,56 @@ func DPCRoutes(ctx context.Context, logger *slog.Logger,
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(map[string]any{"hosts": hosts})
 			})
-			r.Handle(base+"/hosts", authed(listDPCHosts)).Methods(http.MethodGet)
-			r.Handle(base+"/apps", authed(apkHandler.ListAppsHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/apps", authed(apkHandler.CreateAppHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.GetAppHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.UpdateAppHTTP)).Methods(http.MethodPut)
-			r.Handle(base+"/apps/{app_id:[0-9]+}", authed(apkHandler.DeleteAppHTTP)).Methods(http.MethodDelete)
-			r.Handle(base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.UpsertAssignmentHTTP)).Methods(http.MethodPut)
-			r.Handle(base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.DeleteAssignmentHTTP)).Methods(http.MethodDelete)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps", authed(apkHandler.ListHostAppsHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/install",
-				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandInstallApp))).Methods(http.MethodPost)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/uninstall",
-				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandUninstallApp))).Methods(http.MethodPost)
+			handle(http.MethodGet, base+"/hosts", authed(listDPCHosts))
+			handle(http.MethodGet, base+"/apps", authed(apkHandler.ListAppsHTTP))
+			handle(http.MethodPost, base+"/apps", authed(apkHandler.CreateAppHTTP))
+			handle(http.MethodGet, base+"/apps/{app_id:[0-9]+}", authed(apkHandler.GetAppHTTP))
+			handle(http.MethodPut, base+"/apps/{app_id:[0-9]+}", authed(apkHandler.UpdateAppHTTP))
+			handle(http.MethodDelete, base+"/apps/{app_id:[0-9]+}", authed(apkHandler.DeleteAppHTTP))
+			handle(http.MethodPut, base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.UpsertAssignmentHTTP))
+			handle(http.MethodDelete, base+"/apps/{app_id:[0-9]+}/assignments", authed(apkHandler.DeleteAssignmentHTTP))
+			handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/apps", authed(apkHandler.ListHostAppsHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/install",
+				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandInstallApp)))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/apps/{app_id:[0-9]+}/uninstall",
+				authed(apkHandler.HostAppActionHTTP(apkmgmt.CommandUninstallApp)))
 
-			r.HandleFunc(base+"/catalog", apkHandler.DeviceCatalogHTTP).Methods(http.MethodGet)
-			r.HandleFunc(base+"/apps/{app_id:[0-9]+}/apk", withVars(apkHandler.DeviceDownloadAPKHTTP)).Methods(http.MethodGet)
+			handleFunc(http.MethodGet, base+"/catalog", apkHandler.DeviceCatalogHTTP)
+			handleFunc(http.MethodGet, base+"/apps/{app_id:[0-9]+}/apk", apkHandler.DeviceDownloadAPKHTTP)
 		}
 		if policyHandler.Valid() == nil {
-			r.Handle(base+"/profiles/summary", authed(policyHandler.SummaryHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/profiles/hosts", authed(policyHandler.ListHostStatesHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/profiles", authed(policyHandler.ListProfilesHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/profiles", authed(policyHandler.CreateProfileHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.GetProfileHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.UpdateProfileHTTP)).Methods(http.MethodPut)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.DeleteProfileHTTP)).Methods(http.MethodDelete)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.UpsertTargetHTTP)).Methods(http.MethodPut)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.DeleteTargetHTTP)).Methods(http.MethodDelete)
-			r.Handle(base+"/profiles/{profile_id:[0-9]+}/resend", authed(policyHandler.ResendProfileHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/profile-status", authed(policyHandler.HostProfileStatusHTTP)).Methods(http.MethodGet)
+			handle(http.MethodGet, base+"/profiles/summary", authed(policyHandler.SummaryHTTP))
+			handle(http.MethodGet, base+"/profiles/hosts", authed(policyHandler.ListHostStatesHTTP))
+			handle(http.MethodGet, base+"/profiles", authed(policyHandler.ListProfilesHTTP))
+			handle(http.MethodPost, base+"/profiles", authed(policyHandler.CreateProfileHTTP))
+			handle(http.MethodGet, base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.GetProfileHTTP))
+			handle(http.MethodPut, base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.UpdateProfileHTTP))
+			handle(http.MethodDelete, base+"/profiles/{profile_id:[0-9]+}", authed(policyHandler.DeleteProfileHTTP))
+			handle(http.MethodPut, base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.UpsertTargetHTTP))
+			handle(http.MethodDelete, base+"/profiles/{profile_id:[0-9]+}/targets", authed(policyHandler.DeleteTargetHTTP))
+			handle(http.MethodPost, base+"/profiles/{profile_id:[0-9]+}/resend", authed(policyHandler.ResendProfileHTTP))
+			handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/profile-status", authed(policyHandler.HostProfileStatusHTTP))
 		}
 		if remoteHandler.Valid() == nil {
 			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.ListHostSessionsHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.StartSessionHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/remote/sessions/{session_uuid}/stop", authed(remoteHandler.StopSessionHTTP)).Methods(http.MethodPost)
-			r.HandleFunc(prefix+remotemod.DeviceWSPath, remoteHandler.DeviceWSHTTP).Methods(http.MethodGet)
-			r.HandleFunc(prefix+remotemod.ViewerWSPath, remoteHandler.ViewerWSHTTP).Methods(http.MethodGet)
-			r.HandleFunc(prefix+remotemod.ControlWSPath, remoteHandler.ControlWSHTTP).Methods(http.MethodGet)
+			handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.ListHostSessionsHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/remote/sessions", authed(remoteHandler.StartSessionHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/remote/sessions/{session_uuid}/stop", authed(remoteHandler.StopSessionHTTP))
+			handleFunc(http.MethodGet, prefix+remotemod.DeviceWSPath, remoteHandler.DeviceWSHTTP)
+			handleFunc(http.MethodGet, prefix+remotemod.ViewerWSPath, remoteHandler.ViewerWSHTTP)
+			handleFunc(http.MethodGet, prefix+remotemod.ControlWSPath, remoteHandler.ControlWSHTTP)
 		}
 		if fileHandler.Valid() == nil {
 			prefix := strings.TrimRight(cfg.Server.URLPrefix, "/")
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.ListHostSessionsHTTP)).Methods(http.MethodGet)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.StartSessionHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/reattach", authed(fileHandler.ReattachSessionHTTP)).Methods(http.MethodPost)
-			r.Handle(base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/stop", authed(fileHandler.StopSessionHTTP)).Methods(http.MethodPost)
-			r.HandleFunc(prefix+filemod.DeviceWSPath, fileHandler.DeviceWSHTTP).Methods(http.MethodGet)
-			r.HandleFunc(prefix+filemod.ClientWSPath, fileHandler.ClientWSHTTP).Methods(http.MethodGet)
+			handle(http.MethodGet, base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.ListHostSessionsHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/files/sessions", authed(fileHandler.StartSessionHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/reattach", authed(fileHandler.ReattachSessionHTTP))
+			handle(http.MethodPost, base+"/hosts/{host_id:[0-9]+}/files/sessions/{session_uuid}/stop", authed(fileHandler.StopSessionHTTP))
+			handleFunc(http.MethodGet, prefix+filemod.DeviceWSPath, fileHandler.DeviceWSHTTP)
+			handleFunc(http.MethodGet, prefix+filemod.ClientWSPath, fileHandler.ClientWSHTTP)
 		}
 		go a.reconcile(ctx, handler.Service, logger)
-	}
+	})
 }
 
 var errDPCServerURL = errors.New("invalid or missing Fleet Server URL")

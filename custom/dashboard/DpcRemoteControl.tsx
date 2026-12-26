@@ -894,7 +894,7 @@ export const DpcRemoteControl = ({
 
         {!hasActiveSession && activeServerSession && (
           <div className="dpc-remote-control__banner">
-            <InfoBanner icon="info-outline" iconColor="ui-fleet-black-50">
+            <InfoBanner icon="info" iconColor="ui-fleet-black-50">
               An active session ({activeServerSession.status},{" "}
               {activeServerSession.quality}) is running from another browser tab
               or operator. Starting a new session replaces it, or click{" "}
