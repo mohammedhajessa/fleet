@@ -559,7 +559,9 @@ export const DpcFiles = ({
           if (msg.ok === false || msg.type === "files.error") {
             pending.reject(
               new Error(
-                String(msg.error_message || "Device file operation failed.")
+                String(
+                  msg.error || msg.error_message || "Device file operation failed."
+                )
               )
             );
           } else {

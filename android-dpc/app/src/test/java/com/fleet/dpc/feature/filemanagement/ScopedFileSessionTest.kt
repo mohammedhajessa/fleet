@@ -29,6 +29,6 @@ class ScopedFileSessionTest {
         assertEquals("files.error", errMsg.getString("type"))
         assertEquals("req-43", errMsg.getString("request_id"))
         assertFalse(errMsg.getBoolean("ok"))
-        assertEquals("permission denied", errMsg.getString("error_message"))
+        assertEquals("permission denied", errMsg.getString("error"))
     }
 }
