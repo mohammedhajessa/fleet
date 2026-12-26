@@ -85,6 +85,10 @@
     min-width: 240px;
     max-width: 320px;
     flex: 1 1 240px;
+
+    .form-field {
+      margin-bottom: 0;
+    }
   }
 
   &__storage-meta {
@@ -148,7 +152,7 @@
 
   &__progress-fill {
     height: 100%;
-    background-color: $core-vibrant-blue;
+    background-color: $core-fleet-green;
     transition: width 0.15s ease;
 
     &--paused {
@@ -179,11 +183,12 @@
     background: transparent;
     padding: 2px 4px;
     border-radius: $border-radius;
-    color: $core-vibrant-blue;
+    color: $ui-fleet-black-75;
     font-size: $x-small;
     cursor: pointer;
 
     &:hover {
+      color: $core-fleet-black;
       text-decoration: underline;
     }
 
@@ -204,14 +209,16 @@
 
   &__filters {
     display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: $pad-xsmall;
   }
 
   &__search {
-    min-width: 180px;
-    max-width: 240px;
+    width: 210px;
+    flex: 0 0 210px;
 
     .form-field,
     .input-field {
@@ -222,6 +229,11 @@
 
   &__select {
     width: 165px;
+    flex: 0 0 165px;
+
+    .form-field {
+      margin-bottom: 0;
+    }
   }
 
   &__bulk-bar {
@@ -294,13 +306,14 @@
     border: 0;
     background: transparent;
     padding: 0;
-    color: $core-vibrant-blue;
+    color: $core-fleet-black;
     font-weight: $bold;
     font-size: $x-small;
     cursor: pointer;
     text-align: left;
 
     &:hover {
+      opacity: 0.85;
       text-decoration: underline;
     }
   }

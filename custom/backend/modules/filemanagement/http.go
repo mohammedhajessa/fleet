@@ -18,8 +18,8 @@ import (
 const (
 	wsHandshakeTimeout   = 5 * time.Second
 	wsWriteTimeout       = 30 * time.Second
-	wsPingInterval       = 20 * time.Second
-	wsReadPongTimeout    = 60 * time.Second
+	wsPingInterval       = 10 * time.Second
+	wsReadPongTimeout    = 25 * time.Second
 	wsLivenessInterval   = 30 * time.Second
 	wsClientIdleTimeout  = 5 * time.Minute
 	maxFileTransferBytes = 512 << 20 // 512 MiB hard upload cap per file
@@ -174,7 +174,13 @@ func (h Handler) ReattachSessionHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, contracts.ErrDenied)
 		return
 	}
-	res, err := h.ReattachSession(r.Context(), host, sessionUUID, actorID)
+	var body struct {
+		Rewake bool `json:"rewake"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	}
+	res, err := h.ReattachSession(r.Context(), host, sessionUUID, actorID, body.Rewake)
 	if err != nil {
 		h.writeError(w, r, err)
 		return

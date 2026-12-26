@@ -650,6 +650,11 @@ export const DpcFiles = ({
   const reconnectAttemptRef = useRef<number>(0);
   const restoreNavRef = useRef<{ root: string; path: string } | null>(null);
   const explorerBootstrappedRef = useRef<boolean>(false);
+  const lastRewakeAtRef = useRef<number>(0);
+  const disconnectedAtRef = useRef<number>(0);
+  const startResumeRef = useRef<((job: IDownloadJob) => Promise<void>) | null>(
+    null
+  );
 
   const pendingRef = useRef<
     Map<
@@ -787,18 +792,65 @@ export const DpcFiles = ({
     };
   }, [closeSocket]);
 
-  // Monitor slow downloads so slow cellular/Wi-Fi links show a calm status hint
-  // instead of aborting the transfer.
+  const rewakeDeviceSession = useCallback(
+    async (force = false) => {
+      const activeSession = sessionUUIDRef.current;
+      if (!hostId || !canManage || !activeSession || manualDisconnectRef.current) {
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - lastRewakeAtRef.current < 20000) {
+        return;
+      }
+      lastRewakeAtRef.current = now;
+      try {
+        await sendRequest(
+          "POST",
+          `/v1/fleet/android_dpc/hosts/${hostId}/files/sessions/${encodeURIComponent(
+            activeSession
+          )}/reattach`,
+          { rewake: true }
+        );
+      } catch {
+        // Session may have expired; ws/polling will reflect state cleanly.
+      }
+    },
+    [canManage, hostId]
+  );
+
+  // Monitor slow downloads, silent half-open stalls, and long device Wi-Fi
+  // outages so downloads resume seamlessly from the exact stopped byte offset.
   useEffect(() => {
     const timer = window.setInterval(() => {
       const job = downloadJobRef.current;
-      if (!job || job.cancelled || job.paused || job.reconnecting) return;
-      if (Date.now() - job.lastChunkAt > 15000) {
+      if (!job || job.cancelled || job.manualPaused) return;
+      const now = Date.now();
+
+      if (job.reconnecting) {
+        if (disconnectedAtRef.current > 0 && now - disconnectedAtRef.current >= 18000) {
+          void rewakeDeviceSession(false);
+        }
+        return;
+      }
+
+      if (job.paused) return;
+
+      const silentMs = now - job.lastChunkAt;
+      if (silentMs >= 22000) {
+        // Either the device TCP socket died silently or the transfer stalled:
+        // attempt an immediate byte-offset resume (which transitions to
+        // reconnecting + triggers rewake if the device is unreachable).
+        job.lastChunkAt = now;
+        updateTransferSnapshot(job, "slow");
+        if (startResumeRef.current) {
+          void startResumeRef.current(job);
+        }
+      } else if (silentMs >= 12000) {
         updateTransferSnapshot(job, "slow");
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [updateTransferSnapshot]);
+  }, [rewakeDeviceSession, updateTransferSnapshot]);
 
   // Surface immediate start_file_session failures (e.g., older DPC APK < v158).
   useEffect(() => {
@@ -1002,15 +1054,24 @@ export const DpcFiles = ({
         ) {
           job.paused = true;
           job.reconnecting = true;
+          job.transferId = "";
+          if (disconnectedAtRef.current === 0) {
+            disconnectedAtRef.current = Date.now();
+          }
           updateTransferSnapshot(job, "reconnecting");
+          void rewakeDeviceSession(false);
         } else {
           abortDownloadJob(job);
           notify.error(msg);
         }
       }
     },
-    [abortDownloadJob, sendRequestWS, updateTransferSnapshot]
+    [abortDownloadJob, rewakeDeviceSession, sendRequestWS, updateTransferSnapshot]
   );
+
+  useEffect(() => {
+    startResumeRef.current = startOrResumeCurrentDownloadItem;
+  }, [startOrResumeCurrentDownloadItem]);
 
   const completeCurrentDownloadItem = useCallback(
     (job: IDownloadJob, completedTransferId: string) => {
@@ -1189,6 +1250,7 @@ export const DpcFiles = ({
 
         if (msg.type === "files.peer" && msg.peer === "device") {
           if (msg.connected === true) {
+            disconnectedAtRef.current = 0;
             setConnState("connected");
             setBannerError(null);
             setGraceNotice(null);
@@ -1196,9 +1258,11 @@ export const DpcFiles = ({
             if (
               activeJob &&
               !activeJob.cancelled &&
-              activeJob.reconnecting &&
               !activeJob.manualPaused
             ) {
+              // Device opened a fresh WebSocket (either after connected:false
+              // or replacing a half-open TCP socket before ping timeout):
+              // always resume from exact stopped byte offset.
               notify.success(
                 `Device reconnected — resuming ${activeJob.archiveName} at ${formatBytes(
                   activeJob.completedBytes + activeJob.itemReceived
@@ -1209,6 +1273,7 @@ export const DpcFiles = ({
               void bootstrapExplorer();
             }
           } else {
+            disconnectedAtRef.current = Date.now();
             setConnState("waiting_device");
             clearPending("Device disconnected from file channel.");
             const activeJob = downloadJobRef.current;
@@ -1701,6 +1766,18 @@ export const DpcFiles = ({
     const job = downloadJobRef.current;
     if (!job || job.cancelled) return;
 
+    if (job.reconnecting || transfer?.status === "slow") {
+      job.manualPaused = false;
+      if (connState !== "connected") {
+        job.reconnecting = true;
+        updateTransferSnapshot(job, "reconnecting");
+        await rewakeDeviceSession(true);
+        return;
+      }
+      await startOrResumeCurrentDownloadItem(job);
+      return;
+    }
+
     if (!job.paused) {
       job.manualPaused = true;
       job.paused = true;
@@ -1726,6 +1803,7 @@ export const DpcFiles = ({
     if (connState !== "connected") {
       job.reconnecting = true;
       updateTransferSnapshot(job, "reconnecting");
+      await rewakeDeviceSession(true);
       return;
     }
     await startOrResumeCurrentDownloadItem(job);
@@ -2290,10 +2368,14 @@ export const DpcFiles = ({
                       <Button
                         variant="secondary"
                         size="small"
-                        disabled={transfer.status === "reconnecting"}
                         onClick={() => void handlePauseOrResumeDownload()}
                       >
-                        {transfer.status === "paused" ? "Resume" : "Pause"}
+                        {transfer.status === "reconnecting" ||
+                        transfer.status === "slow"
+                          ? "Retry now"
+                          : transfer.status === "paused"
+                          ? "Resume"
+                          : "Pause"}
                       </Button>
                     )}
                   <Button
@@ -2330,16 +2412,16 @@ export const DpcFiles = ({
                 ))}
               </nav>
 
-              <form
-                className="dpc-files__filters"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (isConnected) {
-                    void loadDirectory(currentPath, { query: searchQuery });
-                  }
-                }}
-              >
-                <div className="dpc-files__search">
+              <div className="dpc-files__filters">
+                <div
+                  className="dpc-files__search"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && isConnected) {
+                      e.preventDefault();
+                      void loadDirectory(currentPath, { query: searchQuery });
+                    }
+                  }}
+                >
                   <InputField
                     name="dpc-files-search"
                     placeholder="Filter by name…"
@@ -2375,7 +2457,7 @@ export const DpcFiles = ({
                     }}
                   />
                 </div>
-              </form>
+              </div>
             </div>
 
             {selectedList.length > 0 && (

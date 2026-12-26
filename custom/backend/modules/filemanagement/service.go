@@ -455,8 +455,11 @@ func (s Service) StartSession(ctx context.Context, host contracts.Host, actorID 
 // ReattachSession rotates a fresh single-use client WebSocket token for an
 // already-live file session owned by actorID (for example when the admin returns
 // to the Files tab within the 60s grace period or recovers a dropped browser
-// socket without sending a new Wake command to the Android device).
-func (s Service) ReattachSession(ctx context.Context, host contracts.Host, sessionUUID string, actorID uint64) (*StartSessionResult, error) {
+// socket without sending a new Wake command to the Android device). When rewake
+// is true, it also rotates device_token_digest and re-issues start_file_session
+// on the exact same session_uuid so a device that dropped Wi-Fi longer than its
+// local reconnect retries rejoins the room and resumes in-flight transfers.
+func (s Service) ReattachSession(ctx context.Context, host contracts.Host, sessionUUID string, actorID uint64, rewake bool) (*StartSessionResult, error) {
 	if s.DB == nil || s.Relay == nil || s.VerifyHost == nil {
 		return nil, ErrUnavailable
 	}
@@ -496,19 +499,52 @@ func (s Service) ReattachSession(ctx context.Context, host contracts.Host, sessi
 	s.CancelClientGrace(sessionUUID)
 
 	clientToken := newTokenHex()
-	res, err := s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
-		SET client_token_digest=?,updated_at=UTC_TIMESTAMP(6)
-		WHERE session_uuid=UUID_TO_BIN(?) AND host_id=? AND status IN ('connecting','live') AND expires_at > UTC_TIMESTAMP(6)`,
-		tokenDigest(clientToken), sessionUUID, host.ID)
-	if err != nil {
-		return nil, err
+	if rewake && s.ServerURL != nil && s.IssueCommand != nil {
+		serverURL, urlErr := s.ServerURL(ctx)
+		if urlErr != nil {
+			return nil, ErrUnavailable
+		}
+		gwURL, gwErr := deviceGatewayURL(serverURL)
+		if gwErr != nil {
+			return nil, gwErr
+		}
+		deviceToken := newTokenHex()
+		res, err := s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
+			SET client_token_digest=?,device_token_digest=?,updated_at=UTC_TIMESTAMP(6)
+			WHERE session_uuid=UUID_TO_BIN(?) AND host_id=? AND status IN ('connecting','live') AND expires_at > UTC_TIMESTAMP(6)`,
+			tokenDigest(clientToken), tokenDigest(deviceToken), sessionUUID, host.ID)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, ErrNotFound
+		}
+		cmdPayload, _ := json.Marshal(map[string]string{
+			"session_uuid": sessionUUID,
+			"gateway_url":  gwURL,
+			"token":        deviceToken,
+		})
+		if cmd, cmdErr := s.IssueCommand(ctx, host, "start_file_session", cmdPayload); cmdErr == nil {
+			_, _ = s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
+				SET start_command_uuid=UUID_TO_BIN(?),updated_at=UTC_TIMESTAMP(6)
+				WHERE session_uuid=UUID_TO_BIN(?)`, cmd.UUID, sessionUUID)
+		}
+		_, _ = s.ExtendSessionLease(ctx, sessionUUID)
+		s.RecordAudit(ctx, sessionUUID, host.ID, actorID, "session_rewoke", "", 0, "device re-woken for active file session")
+	} else {
+		res, err := s.DB.ExecContext(ctx, `UPDATE dpc_file_sessions
+			SET client_token_digest=?,updated_at=UTC_TIMESTAMP(6)
+			WHERE session_uuid=UUID_TO_BIN(?) AND host_id=? AND status IN ('connecting','live') AND expires_at > UTC_TIMESTAMP(6)`,
+			tokenDigest(clientToken), sessionUUID, host.ID)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, ErrNotFound
+		}
+		_, _ = s.ExtendSessionLease(ctx, sessionUUID)
+		s.RecordAudit(ctx, sessionUUID, host.ID, actorID, "session_reattached", "", 0, "client reattached within grace window")
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, ErrNotFound
-	}
-
-	_, _ = s.ExtendSessionLease(ctx, sessionUUID)
-	s.RecordAudit(ctx, sessionUUID, host.ID, actorID, "session_reattached", "", 0, "client reattached within grace window")
 
 	sess, err := s.getSession(ctx, host.ID, sessionUUID)
 	if err != nil {
