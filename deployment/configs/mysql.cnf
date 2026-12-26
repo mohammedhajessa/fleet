@@ -1,0 +1,25 @@
+# Fleet Platform Production MySQL 8.4 Configuration
+# Calibrated for single-VM deployment (~600 managed Android DPC devices).
+# Increase innodb_buffer_pool_size to 1G-2G on VMs with >= 8 GiB RAM.
+
+[mysqld]
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+
+# Connection & packet ceilings (accommodates Fleet core pool + custom pool + migrations/backups)
+max_connections = 300
+max_allowed_packet = 64M
+
+# InnoDB durability and memory bounds
+innodb_buffer_pool_size = 512M
+innodb_flush_log_at_trx_commit = 1
+innodb_file_per_table = ON
+innodb_lock_wait_timeout = 30
+
+# Bound binary log retention so /var/lib/mysql cannot fill VM disk
+binlog_expire_logs_seconds = 604800
+
+# Slow query visibility without logging secrets
+slow_query_log = ON
+slow_query_log_file = /var/lib/mysql/slow.log
+long_query_time = 2

@@ -848,5 +848,20 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - `python3 tests/mysql_recovery.py` (on VM, disposable MySQL `8.4.13`, all 22 migrations `001`–`022`, partial DDL rejection, privilege/journal drift rejection, backup/restore witness, concurrency & revocation fence): **PASS** (`witness 777fae2cc1a9084c3d68399295361261f5f977b8816026d6cb2148656fbee0f0`).
   - Full Android DPC Gradle 9.9.2 offline `:app:testDebugUnitTest` (on VM): **775/775 PASS** (`BUILD SUCCESSFUL in 1m 8s`).
 - **Production touched:** No.
-- **Next exact action:** Present Gate 4 summary to owner for explicit approval to merge PR #10, close Gate 4, and start **Phase 5 (Production Docker Runtime)**.
+- **Closure:** Merged PR #10 into `main` at `5a051c3` (D-064).
+
+### 2026-12-26 — Phase 5: Production Single-VM Docker Runtime (`deployment/`)
+
+- **Branch & PR:** `feature/p5-docker-runtime` (PR #11, branched from `main` `5a051c3`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Deliverables (`14b2587`):**
+  - `custom/services/remote-gateway/{main.go,healthcheck_test.go}`: added authenticated TLS `GET /healthz`, graceful `SIGINT`/`SIGTERM` shutdown, and built-in `-healthcheck` probe pinned to `FLEET_WAKE_GATEWAY_CERT`.
+  - `deployment/docker/{fleet.Dockerfile,remote-gateway.Dockerfile,healthcheck.go}`: hardened non-root (`USER 1000:1000`) production Dockerfiles (`remote-gateway` `FROM scratch` ~9.75 MB; `fleet` pinned Debian glibc runtime + static `fleet-healthcheck` + pre-chowned `/var/lib/fleet-dpc-apps`).
+  - `deployment/{compose.yaml,.env.example,README.md}` and `deployment/configs/{mysql.cnf,redis.conf}`: hardened 4-service single-VM Compose runtime (`fleet`, `remote-gateway`, pinned `mysql:8.4.13.1`, pinned `redis:7.4.12-alpine`) with mandatory end-to-end TLS, read-only external IAM PEM mounts, mandatory Keystore RFC 9421 enrollment, `read_only: true`, `cap_drop: [ALL]`, internal `data`/`transport` networks, JSON log rotation, 600-device resource limits, zero `--dev_license`, zero Nginx/OpenBao, and zero `:latest` tags.
+  - `deployment/scripts/{build-images.sh,preflight.sh,prepare-db.sh}`: reproducible image builder with JSON manifest, fail-closed preflight validator (checking `.env` perms/placeholders, UID 1000 cert/key readability, TLS cert/key match & expiry, Gateway CA + `DNS:remote-gateway` SAN, APK validity, pinned images, Compose config, and disk headroom), and idempotent `fleet_core` + `fleet_custom` (`001`–`022`) migrator with least-privilege grants.
+- **Verification:**
+  - Local devbox: `bash -n`, `scripts/check-boundaries.py`, `remote-gateway` 7/7 `-race` tests, `FROM scratch` gateway build (`9.75 MB`), `fleet-healthcheck` static build, `docker compose config --quiet`, and `preflight.sh` (21/21 PASS + negative mismatch/placeholder/in-Git rejections).
+  - Operator VM isolated smoke (`fleet-p5-smoke` on port `19284`, existing lab untouched): `build-images.sh` built `fleet-platform:v4.96.0-p5smoke` (`sha256:bdc5b565...`) + `fleet-platform-gateway:v4.96.0-p5smoke` (`sha256:17a770d5...`), `preflight.sh` PASS (0 errors, 1 disk warning), `prepare-db.sh` initialized `fleet_core` (247 tables) + `fleet_custom` (version 22, least-privilege grants verified), all 4 containers reached `Healthy` with TLS `/healthz` `200 OK`, survived full `docker compose restart` + idempotent `prepare-db.sh` (`+0 applied`) with `/healthz` `200 OK`, and stopped cleanly without `-v`.
+- **Production touched:** No.
+- **Next exact action:** Present Gate 5 summary and Phase 6 plan to owner for approval to merge PR #11 and start **Phase 6 (Manual Update, Backup/Restore & Rollback Engine)**.
+
 

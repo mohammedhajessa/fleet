@@ -1,0 +1,172 @@
+# Fleet Platform — Production Single-VM Docker Compose Runtime
+# Scope rules (AGENTS.md):
+# - 4 services only: fleet, remote-gateway, mysql, redis.
+# - No Nginx/reverse proxy, no OpenBao client, no CI/CD, no :latest tags.
+# - End-to-end TLS mandatory on Fleet (r.TLS != nil for RFC 9421 & Wake) and Remote Gateway.
+# - External IAM-issued PEM certificates and secrets live outside Git on the VM host.
+# - Never run `docker compose down -v` in production.
+
+name: ${COMPOSE_PROJECT_NAME:-fleet-platform}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  fleet:
+    image: ${FLEET_IMAGE:?Set FLEET_IMAGE to a verified release image tag or digest}
+    pull_policy: never
+    command: [serve]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      FLEET_SERVER_ADDRESS: 0.0.0.0:8080
+      FLEET_SERVER_TLS: "true"
+      FLEET_SERVER_CERT: /opt/fleet/tls/server.crt
+      FLEET_SERVER_KEY: /opt/fleet/tls/server.key
+      FLEET_SERVER_PRIVATE_KEY: ${FLEET_SERVER_PRIVATE_KEY:?Set FLEET_SERVER_PRIVATE_KEY in .env}
+      FLEET_APP_TOKEN_KEY: ${FLEET_APP_TOKEN_KEY:?Set FLEET_APP_TOKEN_KEY in .env}
+      FLEET_LICENSE_KEY: ${FLEET_LICENSE_KEY:-}
+      FLEET_MYSQL_ADDRESS: mysql:3306
+      FLEET_MYSQL_DATABASE: fleet_core
+      FLEET_MYSQL_USERNAME: core_app
+      FLEET_MYSQL_PASSWORD: ${CORE_APP_PASSWORD:?Set CORE_APP_PASSWORD in .env}
+      FLEET_MYSQL_MAX_OPEN_CONNS: ${FLEET_MYSQL_MAX_OPEN_CONNS:-50}
+      FLEET_MYSQL_MAX_IDLE_CONNS: ${FLEET_MYSQL_MAX_IDLE_CONNS:-25}
+      FLEET_REDIS_ADDRESS: redis:6379
+      FLEET_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      FLEET_CUSTOM_USER: custom_app
+      FLEET_CUSTOM_PASSWORD: ${CUSTOM_APP_PASSWORD:?Set CUSTOM_APP_PASSWORD in .env}
+      FLEET_CUSTOM_MAX_OPEN_CONNS: ${FLEET_CUSTOM_MAX_OPEN_CONNS:-32}
+      FLEET_DPC_APK: /opt/fleet/dpc.apk
+      FLEET_DPC_APPS_DIR: /var/lib/fleet-dpc-apps
+      FLEET_DPC_REQUIRE_KEYSTORE_ENROLLMENT: "true"
+      FLEET_DPC_ALLOW_LEGACY_ENROLLMENT: "false"
+      FLEET_DPC_DISABLE_LEGACY_ENROLLMENT: ${FLEET_DPC_DISABLE_LEGACY_ENROLLMENT:-false}
+      FLEET_DPC_ENABLE_KEY_ROTATION: ${FLEET_DPC_ENABLE_KEY_ROTATION:-true}
+      FLEET_DPC_CONFIG_UPDATE_PUBLIC_KEY: ${FLEET_DPC_CONFIG_UPDATE_PUBLIC_KEY:-}
+      FLEET_WAKE_GATEWAY_URL: https://remote-gateway:8443
+      FLEET_WAKE_GATEWAY_TOKEN: ${GATEWAY_SHARED_TOKEN:?Set GATEWAY_SHARED_TOKEN in .env}
+      FLEET_WAKE_GATEWAY_CA: /opt/fleet/tls/gateway-ca.crt
+      FLEET_VULNERABILITIES_DISABLE_SCHEDULE: ${FLEET_VULNERABILITIES_DISABLE_SCHEDULE:-true}
+    volumes:
+      - ${DPC_APK_FILE:?Set DPC_APK_FILE to verified signed DPC APK path}:/opt/fleet/dpc.apk:ro
+      - ${FLEET_TLS_CERT_FILE:?Set FLEET_TLS_CERT_FILE (IAM-issued PEM cert)}:/opt/fleet/tls/server.crt:ro
+      - ${FLEET_TLS_KEY_FILE:?Set FLEET_TLS_KEY_FILE (IAM-issued PEM key)}:/opt/fleet/tls/server.key:ro
+      - ${GATEWAY_CA_CERT_FILE:?Set GATEWAY_CA_CERT_FILE (Gateway TLS CA PEM)}:/opt/fleet/tls/gateway-ca.crt:ro
+      - dpc_apps:/var/lib/fleet-dpc-apps:rw
+    ports:
+      - "${FLEET_BIND_ADDRESS:-127.0.0.1}:${FLEET_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      remote-gateway:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "${FLEET_CPU_LIMIT:-2.0}"
+          memory: "${FLEET_MEM_LIMIT:-2G}"
+    logging: *default-logging
+    networks: [ingress, data, transport]
+
+  remote-gateway:
+    image: ${GATEWAY_IMAGE:?Set GATEWAY_IMAGE to a verified release image tag or digest}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 20s
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      FLEET_WAKE_GATEWAY_ADDRESS: ":8443"
+      FLEET_WAKE_GATEWAY_TOKEN: ${GATEWAY_SHARED_TOKEN:?Set GATEWAY_SHARED_TOKEN in .env}
+      FLEET_WAKE_GATEWAY_CERT: /opt/fleet/tls/gateway.crt
+      FLEET_WAKE_GATEWAY_KEY: /opt/fleet/tls/gateway.key
+    volumes:
+      - ${GATEWAY_TLS_CERT_FILE:?Set GATEWAY_TLS_CERT_FILE (SAN DNS:remote-gateway)}:/opt/fleet/tls/gateway.crt:ro
+      - ${GATEWAY_TLS_KEY_FILE:?Set GATEWAY_TLS_KEY_FILE}:/opt/fleet/tls/gateway.key:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "${GATEWAY_CPU_LIMIT:-1.0}"
+          memory: "${GATEWAY_MEM_LIMIT:-256M}"
+    logging: *default-logging
+    networks: [transport]
+
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./configs/mysql.cnf:/etc/mysql/conf.d/fleet-platform.cnf:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -uroot -Nse "SELECT 1"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "${MYSQL_CPU_LIMIT:-2.0}"
+          memory: "${MYSQL_MEM_LIMIT:-1536M}"
+    logging: *default-logging
+    networks: [data]
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 20s
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    command:
+      - sh
+      - -ec
+      - 'exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDISCLI_AUTH"'
+    volumes:
+      - redis_data:/data
+      - ./configs/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_CPU_LIMIT:-0.5}"
+          memory: "${REDIS_MEM_LIMIT:-384M}"
+    logging: *default-logging
+    networks: [data]
+
+networks:
+  ingress: {}
+  data:
+    internal: true
+  transport:
+    internal: true
+
+volumes:
+  mysql_data:
+  redis_data:
+  dpc_apps:
