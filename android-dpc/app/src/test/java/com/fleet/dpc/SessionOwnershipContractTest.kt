@@ -53,7 +53,11 @@ class SessionOwnershipContractTest {
         assertTrue(connect.contains("mapOf(\"device_identifier\" to deviceIdentifier)"))
         assertTrue(connect.contains("token,"))
         assertTrue("retry only while file channel owns the socket", closed.contains("if (!running.get()) return"))
-        assertTrue("capped exponential retry", closed.contains("min(30L, 1L shl min(reconnectAttempt++, 5))"))
+        assertTrue(
+            "capped exponential retry",
+            closed.contains("val attempt = reconnectAttempt++") &&
+                closed.contains("min(30L, 1L shl min(attempt, 5))"),
+        )
         assertTrue("reconnect reuses both credentials", closed.contains("if (running.get()) connectNow()"))
         for (release in listOf("transport.disconnect()", "metadataExecutor.shutdownNow()",
             "transferExecutor.shutdownNow()", "scheduler.shutdownNow()", "directoryIndex.close()")) {

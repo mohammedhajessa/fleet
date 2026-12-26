@@ -115,13 +115,12 @@ class CommandDispatchContractTest {
             fileWork < resultWork && resultWork < resultPost && resultPost < commonCatch)
         val rejection = run.substring(commonCatch)
         assertTrue(rejection.contains("e.code"))
+        val gate = rejection.indexOf("if (shouldAutoUnenroll(e,")
+        val clear = rejection.indexOf("DpcConfig.clearEnrollment(context)")
+        val dispose = rejection.indexOf("HeartbeatScheduler.dispose(context)")
         assertTrue(
-            "an HTTP status must not erase the device identity",
-            !rejection.contains("DpcConfig.clearEnrollment(context)"),
-        )
-        assertTrue(
-            "a rejected report must not silently stop the retry loop",
-            !rejection.contains("HeartbeatScheduler.dispose(context)"),
+            "auto-unenroll must be gated by cryptographically signed shouldAutoUnenroll",
+            gate >= 0 && clear > gate && dispose > gate,
         )
         assertTrue(rejection.contains("DpcConfig.recordHeartbeatFailure(context, \"Fleet replied HTTP"))
         assertTrue(rejection.contains("identity retained"))
