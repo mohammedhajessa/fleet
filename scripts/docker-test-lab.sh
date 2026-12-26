@@ -31,13 +31,12 @@ DISABLE_LEGACY="false"
 REQUIRE_KEYSTORE="true"
 DEV_LICENSE="false"
 LICENSE_KEY_FILE=""
-DISABLE_VULNS="false"
 PULL_PINNED="true"
 COMMAND="up"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks|inspect-devices|sync-software] [options]
+Usage: ./scripts/docker-test-lab.sh [up|status|stop|logs|checks|inspect-devices] [options]
 
 Commands:
   up               Prepare secrets/TLS, build Remote Gateway, migrate DBs, start all 4
@@ -45,8 +44,6 @@ Commands:
   status           Show container status and check Fleet healthz.
   inspect-devices  Read-only MySQL summary of active hosts' auth mode (KEYSTORE vs LEGACY),
                    active key versions, and recent RFC 9421 nonces (prints zero secrets).
-  sync-software    Run Fleet's built-in software inventory aggregation & Android OSV/CVE
-                   vulnerability processor immediately and print updated counts.
   stop             Stop containers safely without touching volumes (never runs down -v).
   logs             Tail Compose logs (optional service name as trailing argument).
   checks           Run offline Go unit tests, vet, and module boundary checks.
@@ -66,7 +63,6 @@ Options:
   --require-keystore           Require RFC 9421 Keystore proof on /enroll (default when TLS on)
   --allow-legacy-enrollment    Allow older v151-v154 static-secret /enroll requests
   --disable-legacy             Disable /bootstrap and /enroll completely (Trusted Enrollment only)
-  --disable-vulns              Disable Fleet software-inventory aggregation & vulnerability cron
   --dev-license                Run official Fleet `serve --dev_license` (lab-only,
                                matches tests/integration/run_p403.py; never production)
   --license-key-file <p>       Load a valid Fleet license key from a private file
@@ -79,7 +75,7 @@ EOF
 LOG_SERVICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    up|status|stop|logs|checks|inspect-devices|sync-software) COMMAND="$1"; shift ;;
+    up|status|stop|logs|checks|inspect-devices) COMMAND="$1"; shift ;;
     --project) PROJECT="$2"; shift 2 ;;
     --lab-dir) LAB_DIR="$2"; shift 2 ;;
     --fleet-image) FLEET_IMAGE="$2"; shift 2 ;;
@@ -90,7 +86,6 @@ while [[ $# -gt 0 ]]; do
     --require-keystore) REQUIRE_KEYSTORE="true"; shift ;;
     --allow-legacy-enrollment) REQUIRE_KEYSTORE="false"; shift ;;
     --disable-legacy) DISABLE_LEGACY="true"; shift ;;
-    --disable-vulns) DISABLE_VULNS="true"; shift ;;
     --dev-license) DEV_LICENSE="true"; shift ;;
     --license-key-file) LICENSE_KEY_FILE="$2"; shift 2 ;;
     --http-only) ENABLE_TLS="false"; REQUIRE_KEYSTORE="false"; shift ;;
@@ -343,25 +338,6 @@ case "$COMMAND" in
       "'
     exit 0
     ;;
-  sync-software)
-    require_cmd docker
-    [[ -f "${LAB_DIR}/.env" ]] || { echo "Lab not initialized at ${LAB_DIR}" >&2; exit 1; }
-    echo "==> Running Fleet software inventory aggregation & Android OSV/CVE vulnerability processor..."
-    vuln_args=(vuln_processing)
-    [[ -f "${LAB_DIR}/dev-license.yaml" ]] && vuln_args+=(--dev_license)
-    compose_cmd exec -T fleet /usr/local/bin/fleet "${vuln_args[@]}" </dev/null
-    echo "==> Updated fleet_core software & vulnerability counts:"
-    compose_cmd exec -T mysql sh -ec \
-      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -t fleet_core -e "
-        SELECT
-          (SELECT COUNT(*) FROM host_software) AS host_software_rows,
-          (SELECT COUNT(*) FROM software_titles) AS software_titles,
-          (SELECT COUNT(*) FROM software_titles_host_counts) AS inventory_counts,
-          (SELECT COUNT(*) FROM operating_system_vulnerabilities) AS os_vulns,
-          (SELECT COUNT(*) FROM software_cve) AS software_cves;
-      "'
-    exit 0
-    ;;
   stop)
     require_cmd docker
     [[ -f "${LAB_DIR}/.env" ]] || { echo "Lab not initialized at ${LAB_DIR}" >&2; exit 1; }
@@ -445,13 +421,10 @@ case "$COMMAND" in
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CA "${LAB_DIR}/tls/ca.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_CERT "${LAB_DIR}/tls/wake.crt"
     set_env_var "${LAB_DIR}/.env" LAB_WAKE_GATEWAY_KEY "${LAB_DIR}/tls/wake.key"
-    mkdir -p "${LAB_DIR}/apps" "${LAB_DIR}/vuln-db"
-    chmod 777 "${LAB_DIR}/apps" "${LAB_DIR}/vuln-db"
+    mkdir -p "${LAB_DIR}/apps"
+    chmod 777 "${LAB_DIR}/apps"
 
     set_env_var "${LAB_DIR}/.env" LAB_DPC_APPS_DIR "${LAB_DIR}/apps"
-    set_env_var "${LAB_DIR}/.env" LAB_VULN_DB_DIR "${LAB_DIR}/vuln-db"
-    set_env_var "${LAB_DIR}/.env" LAB_VULNERABILITIES_DISABLE_SCHEDULE "$DISABLE_VULNS"
-    set_env_var "${LAB_DIR}/.env" LAB_VULNERABILITIES_PERIODICITY "15m"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_ENABLE_KEY_ROTATION "true"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_DISABLE_LEGACY_ENROLLMENT "$DISABLE_LEGACY"
     set_env_var "${LAB_DIR}/.env" LAB_DPC_REQUIRE_KEYSTORE_ENROLLMENT "$REQUIRE_KEYSTORE"
@@ -489,7 +462,6 @@ YAML
     elif [[ "$DEV_LICENSE" == "true" ]]; then
       license_mode="development-premium (official Fleet --dev_license, lab-only)"
     fi
-    vuln_mode="$([[ "$DISABLE_VULNS" == "true" ]] && echo disabled || echo 'enabled (every 15m -> Software Inventory & Vulnerabilities)')"
     cat <<EOF
 
 ====================================================================
@@ -505,7 +477,6 @@ Fleet Platform Docker Test Lab is READY
   License mode:          ${license_mode}
   Keystore enroll req:   ${REQUIRE_KEYSTORE}
   Legacy enrollment off: ${DISABLE_LEGACY}
-  Software/Vuln cron:    ${vuln_mode}
 
 Notes:
   - MySQL and Redis remain internal-only (never exposed on host ports).

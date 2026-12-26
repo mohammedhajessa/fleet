@@ -19,10 +19,7 @@ services:
       FLEET_REDIS_PASSWORD: ${LAB_REDIS_PASSWORD:?}
       FLEET_LICENSE_KEY: ${LAB_LICENSE_KEY:-}
       FLEET_APP_TOKEN_KEY: ${LAB_APP_TOKEN_KEY:?}
-      FLEET_VULNERABILITIES_DISABLE_SCHEDULE: ${LAB_VULNERABILITIES_DISABLE_SCHEDULE:-true}
-      FLEET_VULNERABILITIES_DATABASES_PATH: /var/lib/fleet-vuln-db
-      FLEET_VULNERABILITIES_PERIODICITY: ${LAB_VULNERABILITIES_PERIODICITY:-15m}
-      FLEET_VULNERABILITIES_OSV_FOR_VULNERABILITIES: ${LAB_VULNERABILITIES_OSV:-true}
+      FLEET_VULNERABILITIES_DISABLE_SCHEDULE: "true"
       FOUNDATION_TEST_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
       FLEET_CUSTOM_USER: custom_app
       FLEET_CUSTOM_PASSWORD: ${LAB_CUSTOM_APP_PASSWORD:?}
@@ -39,7 +36,6 @@ services:
     volumes:
       - ${LAB_DPC_APK:?set the verified DPC APK path}:/opt/fleet/dpc.apk:ro
       - ${LAB_DPC_APPS_DIR:-dpc_apps}:/var/lib/fleet-dpc-apps:rw
-      - ${LAB_VULN_DB_DIR:-vuln_db}:/var/lib/fleet-vuln-db:rw
       - ${LAB_SERVER_CERT:-/dev/null}:/opt/fleet/server.crt:ro
       - ${LAB_SERVER_KEY:-/dev/null}:/opt/fleet/server.key:ro
       - ${LAB_WAKE_GATEWAY_CA:-/dev/null}:/opt/fleet/wake-ca.pem:ro
@@ -108,4 +104,3 @@ volumes:
   mysql:
   redis:
   dpc_apps:
-  vuln_db:
