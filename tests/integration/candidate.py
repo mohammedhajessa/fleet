@@ -1140,6 +1140,7 @@ def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_V
     clean_ver = fleet_version.lstrip("fleet-").lstrip("v")
     flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=" + clean_ver + " -X "
              + version + ".revision=" + fleet_commit + " -X " + version + ".goVersion=" + go_ver_out)
+    go_tags = "fleetembedded,fleetv5,full,fts5,netgo" if (source / "server/platform/endpointer/router.go").is_file() else "fleetembedded,full,fts5,netgo"
     # Build inside the verified offline toolchain image (provides gcc for CGO).
     command = ("set -e; export CGO_ENABLED=1 GOTOOLCHAIN=local GOPROXY=off GOWORK=off NODE_ENV=production; "
                "yarn --offline generate:osquery-sql-parser; "
@@ -1149,7 +1150,7 @@ def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_V
                "/opt/go/bin/go run -mod=readonly github.com/kevinburke/go-bindata/go-bindata "
                "-pkg=bindata -tags full -o=server/bindata/generated.go "
                "frontend/templates/ assets/... server/mail/templates; "
-               "/opt/go/bin/go build -mod=readonly -trimpath -tags fleetembedded,full,fts5,netgo "
+               "/opt/go/bin/go build -mod=readonly -trimpath -tags " + go_tags + " "
                "-ldflags '" + flags + "' -o /out/fleet ./cmd/fleet")
     node_cache = binary.parent / "node-cache"
     node_cache.mkdir()
