@@ -827,4 +827,26 @@ D-041 approves the Phase 3 foundation reviewed at `45c83ea`. The active branch a
   - Stopped 15-second global `/hosts` table auto-refresh flicker in `custom/dashboard/DpcMonitoring.tsx` (kept gentle 30s refresh on the single DPC host detail view only) and unmasked **Private IP address**, **Public IP address**, **MAC address**, and **Last restarted** for Fleet DPC hosts in `HostTableConfig.tsx` and `Vitals.tsx` via `tests/integration/candidate.py`.
 - **Verification:** `python3 -m py_compile tests/integration/candidate.py`, `python3 scripts/check-boundaries.py`, `go vet ./...`, `go test ./modules/android ./adapters/fleet`, exact-once check of all 8 Fleet v4.96.0 patch anchors, plus live VM build (Gradle 9.9.2 unit tests + signed `artifacts/android/161/fleet-dpc-161-test.apk` + embedded Fleet candidate) and physical tablet verification; operator confirmed and requested merge of PR #9.
 - **Production touched:** No.
-- **Next exact action:** Merge PR #9 into `main` and proceed to **P4-07 (Gate 4 Combined Regression)** or **Phase 5 (Production Docker Runtime)** per owner direction.
+- **Closure:** Merged PR #9 into `main` at `8ad2652`.
+
+### 2026-12-26 — P4-07: Gate 4 Combined Regression, Surviving Hook Audit & MySQL 001–022 Recovery
+
+- **Branch & PR:** `feature/p4-07-gate4-regression` (PR #10, branched from `main` `8ad2652`; `upstream/fleet` untouched at `74050d0ebf40a13febb3b1a1d9273072a9a9a9a0`).
+- **Regressions caught & fixed (`f1eab2b`, `50a3c24`):**
+  - Removed the last 4 `$core-vibrant-blue` usages from `custom/dashboard/_dpc-profiles.scss` and `custom/dashboard/_dpc-remote-control.scss` so all 5 custom Dashboard SCSS partials use 100% native Fleet theme tokens.
+  - Updated `tests/test_contracts.py` (`test_import_identity`) from the Phase 3 `versionCode = 152` diff check to enforce permanent Phase 4 Android DPC identity invariants (`com.fleet.dpc`, `versionName = "1.0.0"`, monotonic `versionCode >= 152`, `FleetDeviceAdminReceiver`).
+  - Aligned `CommandDispatchContractTest.kt` (verifying `shouldAutoUnenroll` cryptographic gate precedes `clearEnrollment`/`dispose`) and `SessionOwnershipContractTest.kt` (scoped-session `attempt` counter extraction) with approved PR #8/#9 contracts.
+- **Surviving hook & ledger disposition audit:**
+  - Verified narrow backend integration hooks in `tests/integration/candidate.py` (8 Fleet Go call sites + isolated `frontend/fleetcustom/` UI mounts), zero edits to `upstream/fleet`, zero direct `fleet_core` writes from custom modules, all 7 licensing inputs (`A01`, `B01`, `C01`, `P01`, `P36`, `P37`, `P42`) quarantined under B-007, zero `notifications` module, and zero Kiosk profile surface.
+- **Combined regression results:**
+  - `python3 scripts/check-boundaries.py`: PASS (9 backend packages).
+  - `custom/backend`: `go vet ./... && go test -count=1 -race ./...` — **9/9 packages PASS**.
+  - `custom/services/remote-gateway`: `go vet ./... && go test -count=1 -race ./...` — **PASS**.
+  - `tests/loadtest`: `go vet ./... && go build` — **PASS**.
+  - `custom/dashboard/*.scss` token audit: **PASS** (0 hardcoded colors / `$core-vibrant-blue`).
+  - `custom/database/001`–`022` static audit + `PYTHONPATH=tests python3 -m unittest discover -s tests -p "test_*.py" -v` (on VM with pinned `upstream/fleet`): **10/10 PASS** (`0.040s`).
+  - `python3 tests/mysql_recovery.py` (on VM, disposable MySQL `8.4.13`, all 22 migrations `001`–`022`, partial DDL rejection, privilege/journal drift rejection, backup/restore witness, concurrency & revocation fence): **PASS** (`witness 777fae2cc1a9084c3d68399295361261f5f977b8816026d6cb2148656fbee0f0`).
+  - Full Android DPC Gradle 9.9.2 offline `:app:testDebugUnitTest` (on VM): **775/775 PASS** (`BUILD SUCCESSFUL in 1m 8s`).
+- **Production touched:** No.
+- **Next exact action:** Present Gate 4 summary to owner for explicit approval to merge PR #10, close Gate 4, and start **Phase 5 (Production Docker Runtime)**.
+
