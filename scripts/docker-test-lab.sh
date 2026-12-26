@@ -349,7 +349,7 @@ case "$COMMAND" in
     echo "==> Running Fleet software inventory aggregation & Android OSV/CVE vulnerability processor..."
     vuln_args=(vuln_processing)
     [[ -f "${LAB_DIR}/dev-license.yaml" ]] && vuln_args+=(--dev_license)
-    compose_cmd exec -T fleet /usr/local/bin/fleet "${vuln_args[@]}"
+    compose_cmd exec -T fleet /usr/local/bin/fleet "${vuln_args[@]}" </dev/null
     echo "==> Updated fleet_core software & vulnerability counts:"
     compose_cmd exec -T mysql sh -ec \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root -t fleet_core -e "
