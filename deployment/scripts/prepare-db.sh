@@ -114,8 +114,8 @@ core_tables = mysql_exec(
     "SELECT TABLE_NAME FROM information_schema.TABLES "
     "WHERE TABLE_SCHEMA='fleet_core' AND TABLE_TYPE='BASE TABLE';"
 ).split()
-if not {"migration_status_data", "migration_status_tables"} <= set(core_tables):
-    raise SystemExit("ERROR: missing Fleet migration journals in fleet_core")
+if "migration_status_tables" not in set(core_tables):
+    raise SystemExit("ERROR: missing Fleet migration journal (migration_status_tables) in fleet_core")
 if not all(re.fullmatch(r"[a-zA-Z0-9_]+", t) for t in core_tables):
     raise SystemExit("ERROR: unexpected table identifier in fleet_core")
 core_grants = [

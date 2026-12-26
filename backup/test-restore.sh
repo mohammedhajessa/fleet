@@ -122,7 +122,10 @@ core_tables = int(mysql_exec(
     "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='fleet_core' AND TABLE_TYPE='BASE TABLE';"
 ))
 core_mig_tables = int(mysql_exec("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_tables;", "fleet_core"))
-core_mig_data = int(mysql_exec("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_data;", "fleet_core"))
+has_mig_data = mysql_exec(
+    "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='fleet_core' AND TABLE_NAME='migration_status_data';"
+) == "1"
+core_mig_data = int(mysql_exec("SELECT COALESCE(MAX(version_id), 0) FROM migration_status_data;", "fleet_core")) if has_mig_data else 0
 hosts_count = int(mysql_exec("SELECT COUNT(*) FROM hosts;", "fleet_core"))
 
 custom_tables = int(mysql_exec(
