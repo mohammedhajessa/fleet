@@ -219,13 +219,20 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Platform Git identity
     _, head_commit = run_cmd(["git", "rev-parse", "HEAD"])
     _, branch_name = run_cmd(["git", "rev-parse", "--abbrev-ref", "HEAD"])
-    _, status_out = run_cmd(["git", "status", "--porcelain"])
-    git_dirty = bool(status_out.strip())
+    _, tracked_status = run_cmd(["git", "status", "--porcelain", "--untracked-files=no"])
+    _, build_untracked = run_cmd([
+        "git", "status", "--porcelain", "--",
+        "custom", "deployment", "update-engine", "backup", "scripts",
+        "android-dpc", "tests", "update.sh", "deploy.sh",
+    ])
+    dirty_lines = sorted({line for line in (tracked_status + "\n" + build_untracked).splitlines() if line.strip()})
+    git_dirty = bool(dirty_lines)
 
     blockers: list[str] = []
     known_issues: list[str] = []
     if git_dirty:
-        blockers.append("Platform Git working tree has uncommitted changes; commit clean tree before deployable release.")
+        preview = ", ".join(dirty_lines[:5])
+        blockers.append(f"Platform Git working tree has uncommitted changes ({preview}); commit clean tree before deployable release.")
 
     print(f"==> [Approval 1: {args.approve_prepare}] Preparing release candidate '{release_id}' for official Fleet {version} ({tag})")
 

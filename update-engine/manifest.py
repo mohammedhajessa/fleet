@@ -49,7 +49,6 @@ INTEGRATION_ANCHOR_FILES = [
     "frontend/router/index.tsx",
     "frontend/router/paths.ts",
     "frontend/templates/enroll-ota.html",
-    "frontend/templates/react.tmpl",
 ]
 
 
