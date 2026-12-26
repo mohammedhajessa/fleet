@@ -111,13 +111,13 @@ else
     exit 1
   fi
   echo "==> Building Fleet Platform v4.96.0 candidate binary..."
-  python3 "$REPO_ROOT/tests/integration/candidate.py" "$OUT_DIR/candidate" \
+  python3 "$REPO_ROOT/tests/integration/candidate.py" "$STAGE/candidate" \
     --apk "$DPC_APK" \
     --fleet-source "$REPO_ROOT/upstream/fleet" \
     --dashboard "$DASHBOARD_SRC" \
     --go "$GO_BIN" \
     --cache "$GO_CACHE"
-  cp -f "$OUT_DIR/candidate/fleet" "$STAGE/fleet/fleet"
+  cp -f "$STAGE/candidate/fleet" "$STAGE/fleet/fleet"
 fi
 
 echo "==> Building static fleet-healthcheck binary (CGO_ENABLED=0)..."
