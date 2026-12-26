@@ -20,6 +20,9 @@ IMPORT = '\tembedded "github.com/fleetdm/fleet/v4/server/fleetcustom/adapters/fl
 MAKE = ("apiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, redisPool, carveStore,\n"
         "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), activityRoutes, "
         "notificationsRoutes, acmeRoutes, chartRoutes}, extra...)")
+MAKE_V5 = ("apiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, redisPool, carveStore,\n"
+           "\t\t\tservice.FeatureRoutes(android_service.GetRoutes(svc, eeAndroidSvc), activityRoutes, "
+           "notificationsRoutes, acmeRoutes, chartRoutes), extra...)")
 
 
 def sha(path):
@@ -31,6 +34,13 @@ def replace_once(contents, old, new):
     if contents.count(old) != 1:
         raise ValueError(f"unexpected anchor: {old[:80]!r}")
     return contents.replace(old, new, 1)
+
+
+def replace_any_once(contents, variants):
+    for old, new in variants:
+        if contents.count(old) == 1:
+            return contents.replace(old, new, 1)
+    raise ValueError(f"unexpected anchor (none of {len(variants)} exact variants matched): {variants[0][0][:80]!r}")
 
 
 def dashboard_digest(source):
@@ -94,10 +104,14 @@ def install_android_pubsub(source):
     # Do not redirect POSTs from subscriptions already registered with a
     # double slash. Keep dispatch inside Fleet's original router and auth.
     serve = source / "cmd/fleet/serve.go"
-    anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
-    serve.write_bytes(replace_once(
-        serve.read_bytes(), anchor,
-        b"\thandler = embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix), config.Server.URLPrefix)\n" + anchor,
+    v4_anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, handler)\n"
+    v5_anchor = b"\tsrv = config.Server.DefaultHTTPServer(ctx, rootMux)\n"
+    serve.write_bytes(replace_any_once(
+        serve.read_bytes(),
+        [
+            (v4_anchor, b"\thandler = embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(handler, config.Server.URLPrefix), config.Server.URLPrefix)\n" + v4_anchor),
+            (v5_anchor, b"\tdpcHTTPHandler := embedded.WithDPCTransferDeadlines(embedded.NormalizeAndroidPubSubPath(rootMux, config.Server.URLPrefix), config.Server.URLPrefix)\n\tsrv = config.Server.DefaultHTTPServer(ctx, dpcHTTPHandler)\n"),
+        ],
     ))
     # Generate a clean callback URL for new subscriptions.
     android = source / "server/mdm/android/service/service.go"
@@ -440,8 +454,9 @@ def install_dpc_monitoring_dashboard(source, dashboard):
         <TextCell value={cellProps.cell.value ?? DEFAULT_EMPTY_CELL_VALUE} />
       );
     },""")
-    text = replace_once(text,
-        b"""    accessor: "last_restarted_at",
+    text = replace_any_once(text, [
+        (
+            b"""    accessor: "last_restarted_at",
     id: "last_restarted_at",
     Cell: (cellProps: IHostTableStringCellProps) => {
       const { platform, last_restarted_at } = cellProps.row.original;
@@ -449,14 +464,34 @@ def install_dpc_monitoring_dashboard(source, dashboard):
       if (isMobilePlatform(platform) || platform === "chrome") {
         return NotSupported;
       }""",
-        b"""    accessor: "last_restarted_at",
+            b"""    accessor: "last_restarted_at",
     id: "last_restarted_at",
     Cell: (cellProps: IHostTableStringCellProps) => {
       const { platform, last_restarted_at } = cellProps.row.original;
 
       if ((isMobilePlatform(platform) && !isDpcHost(cellProps.row.original)) || platform === "chrome") {
         return NotSupported;
-      }""")
+      }""",
+        ),
+        (
+            b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if (isMobilePlatform(platform)) {
+        return NotSupported;
+      }""",
+            b"""    accessor: "last_restarted_at",
+    id: "last_restarted_at",
+    Cell: (cellProps: IHostTableStringCellProps) => {
+      const { platform, last_restarted_at } = cellProps.row.original;
+
+      if (isMobilePlatform(platform) && !isDpcHost(cellProps.row.original)) {
+        return NotSupported;
+      }""",
+        ),
+    ])
     table.write_bytes(replace_once(text, b"  // Fleet\n", b"""  {
     title: "Assignment-To",
     Header: () => <HeaderCell value="Assignment-To" />,
@@ -472,9 +507,16 @@ def install_dpc_monitoring_dashboard(source, dashboard):
     vtext = replace_once(vitals.read_bytes(),
         b"  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isChromeHost = isChrome(vitalsData.platform);\n",
         b'  const isAndroidHost = isAndroid(vitalsData.platform);\n  const isDpcAndroidHost = isAndroidHost && mdm?.android_provider === "fleet_dpc";\n  const isChromeHost = isChrome(vitalsData.platform);\n')
-    vtext = replace_once(vtext,
-        b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost && !isChromeHost) {\n",
-        b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost) && !isChromeHost) {\n")
+    vtext = replace_any_once(vtext, [
+        (
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost && !isChromeHost) {\n",
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost) && !isChromeHost) {\n",
+        ),
+        (
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && !isAndroidHost) {\n",
+            b"  // Last restarted\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost)) {\n",
+        ),
+    ])
     vtext = replace_once(vtext,
         b"  // IP addresses\n  if (!isIosOrIpadosHost && !isAndroidHost) {\n",
         b"  // IP addresses\n  if (!isIosOrIpadosHost && (!isAndroidHost || isDpcAndroidHost)) {\n")
@@ -1029,20 +1071,34 @@ def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_V
                                     b'\t"database/sql"\n\t"database/sql/driver"\n', 1)
     original = original.replace(b'\t"github.com/fleetdm/fleet/v4/server/service"\n',
                                 b'\t"github.com/fleetdm/fleet/v4/server/service"\n' + IMPORT.encode(), 1)
-    if original.count(MAKE.encode()) != 1:
-        raise ValueError("unexpected MakeHandler anchor")
     hook = ("\t\tvar dpcDB *sql.DB\n\t\tdpcDB, dpcErr := embedded.CustomDatabase()\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"custom enrollment database\")\n\t\t}\n"
             + DPC_REVOCATION_STARTUP + "\t\tdpcAPK, dpcErr := os.ReadFile(os.Getenv(\"FLEET_DPC_APK\"))\n"
             "\t\tif dpcErr != nil {\n\t\t\tinitFatal(dpcErr, \"DPC APK\")\n\t\t}\n")
-    replacement = ("\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
-                   "redisPool, carveStore,\n"
-                   "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), "
-                   "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes, "
-                    "embedded.DPCRoutes(ctx, logger, ds, redisWrapperDS, svc, config, "
-                     "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK)}, "
-                   "extra...)")
-    mounted = original.replace(MAKE.encode(), (hook + replacement).encode(), 1)
+    dpc_routes_call = (
+        "embedded.DPCRoutes(ctx, logger, ds, redisWrapperDS, svc, config, "
+        "redis_key_value.New(redisPool), clock.C, dpcDB, dpcAPK)"
+    )
+    if original.count(MAKE.encode()) == 1:
+        replacement = (
+            "\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
+            "redisPool, carveStore,\n"
+            "\t\t\t[]endpointer.HandlerRoutesFunc{android_service.GetRoutes(svc, eeAndroidSvc), "
+            "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes, "
+            + dpc_routes_call + "}, extra...)"
+        )
+        mounted = original.replace(MAKE.encode(), (hook + replacement).encode(), 1)
+    elif original.count(MAKE_V5.encode()) == 1:
+        replacement = (
+            "\t\tapiHandler, err = service.MakeHandler(svc, config, httpLogger, limiterStore, "
+            "redisPool, carveStore,\n"
+            "\t\t\tappend(service.FeatureRoutes(android_service.GetRoutes(svc, eeAndroidSvc), "
+            "activityRoutes, notificationsRoutes, acmeRoutes, chartRoutes), "
+            + dpc_routes_call + "), extra...)"
+        )
+        mounted = original.replace(MAKE_V5.encode(), (hook + replacement).encode(), 1)
+    else:
+        raise ValueError("unexpected MakeHandler anchor")
     wake_mount = b'\trootMux.Handle("/api/latest/fleet/scim/details", apiHandler)\n'
     serve.write_bytes(replace_once(mounted, wake_mount, wake_mount +
         b"\tembedded.MountDPCWake(rootMux, apiHandler, config.Server.URLPrefix)\n"))
@@ -1079,10 +1135,11 @@ def build(source, apk, binary, go_bin, cache, dashboard, fleet_version=DEFAULT_V
     if sha(source / "yarn.lock") != sha(dashboard / "yarn.lock") or not (dashboard / "node_modules").is_dir():
         raise ValueError("cached Dashboard dependencies must match the pinned yarn.lock")
 
+    go_ver_out = subprocess.check_output([str(go_bin), "env", "GOVERSION"], text=True).strip() or "go1.27.3"
     version = "github.com/fleetdm/fleet/v4/server/version"
     clean_ver = fleet_version.lstrip("fleet-").lstrip("v")
     flags = ("-s -w -X " + version + ".appName=fleet -X " + version + ".version=" + clean_ver + " -X "
-             + version + ".revision=" + fleet_commit + " -X " + version + ".goVersion=go1.27.3")
+             + version + ".revision=" + fleet_commit + " -X " + version + ".goVersion=" + go_ver_out)
     # Build inside the verified offline toolchain image (provides gcc for CGO).
     command = ("set -e; export CGO_ENABLED=1 GOTOOLCHAIN=local GOPROXY=off GOWORK=off NODE_ENV=production; "
                "yarn --offline generate:osquery-sql-parser; "

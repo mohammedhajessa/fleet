@@ -72,7 +72,15 @@ def verify_anchors_strict(fleet_source: Path) -> tuple[bool, list[str], str]:
         import candidate as cand  # type: ignore
         import compose as comp  # type: ignore
 
-        try:
+        conflicts: list[str] = []
+
+        def _check(label: str, owner: str, fn) -> None:
+            try:
+                fn()
+            except Exception as exc:
+                conflicts.append(f"- **{label}** (edit `{owner}`): {exc}")
+
+        def _check_serve() -> None:
             serve = stage / "cmd/fleet/serve.go"
             original = serve.read_bytes()
             if b'"database/sql"' not in original:
@@ -86,16 +94,16 @@ def verify_anchors_strict(fleet_source: Path) -> tuple[bool, list[str], str]:
                 b'\t"github.com/fleetdm/fleet/v4/server/service"\n',
                 b'\t"github.com/fleetdm/fleet/v4/server/service"\n' + cand.IMPORT.encode(),
             )
-            if original.count(cand.MAKE.encode()) != 1:
+            if original.count(cand.MAKE.encode()) == 1:
+                mounted = original.replace(cand.MAKE.encode(), cand.MAKE.encode(), 1)
+            elif original.count(cand.MAKE_V5.encode()) == 1:
+                mounted = original.replace(cand.MAKE_V5.encode(), cand.MAKE_V5.encode(), 1)
+            else:
                 raise ValueError("unexpected MakeHandler anchor in cmd/fleet/serve.go")
-            mounted = original.replace(cand.MAKE.encode(), cand.MAKE.encode(), 1)
             wake_mount = b'\trootMux.Handle("/api/latest/fleet/scim/details", apiHandler)\n'
             serve.write_bytes(cand.replace_once(mounted, wake_mount, wake_mount))
 
-            cand.install_android_pubsub(stage)
-            cand.install_dpc_team_transfer(stage)
-            cand.install_dpc_monitoring(stage)
-
+        def _check_frontend_go() -> None:
             frontend = stage / "server/service/frontend.go"
             content = cand.replace_once(
                 frontend.read_bytes(),
@@ -105,6 +113,7 @@ def verify_anchors_strict(fleet_source: Path) -> tuple[bool, list[str], str]:
             anchor = b"\tssnID, ssnDurationSecs, idpURL, err := svc.InitiateMDMSSO"
             frontend.write_bytes(cand.replace_once(content, anchor, anchor))
 
+        def _check_mysql_identity() -> None:
             mysql = stage / "server/datastore/mysql"
             for path, sql_anchor in (
                 (mysql / "android.go", b"platform IN ('android', '') ORDER BY (node_key = ?)"),
@@ -115,12 +124,19 @@ def verify_anchors_strict(fleet_source: Path) -> tuple[bool, list[str], str]:
                     path.read_bytes(), sql_anchor, prefix + b" AND platform_like <> 'fleet-dpc' ORDER BY" + order,
                 ))
 
-            comp.install_enrollment_ui(stage, (mf.REPO_ROOT / "custom/dashboard/enrollment.js").read_bytes())
-            cand.install_dashboard(stage)
-            cand.install_dpc_monitoring_dashboard(stage, mf.REPO_ROOT / "custom/dashboard")
-            cand.install_dpc_apps_dashboard(stage, mf.REPO_ROOT / "custom/dashboard")
-        except Exception as exc:
-            return False, [], f"STRICT ANCHOR CONFLICT (no 3-way merge allowed): {exc}"
+        _check("cmd/fleet/serve.go (DPC routes & wake mount)", "tests/integration/candidate.py:MAKE/MAKE_V5", _check_serve)
+        _check("cmd/fleet/serve.go (Android PubSub hook)", "tests/integration/candidate.py:install_android_pubsub", lambda: cand.install_android_pubsub(stage))
+        _check("server/service/hosts.go + cmd/fleet/serve.go (team transfer)", "tests/integration/candidate.py:install_dpc_team_transfer", lambda: cand.install_dpc_team_transfer(stage))
+        _check("cmd/fleet/serve.go (DPC monitoring & HTTP server)", "tests/integration/candidate.py:install_dpc_monitoring", lambda: cand.install_dpc_monitoring(stage))
+        _check("server/service/frontend.go (SSO enrollment hook)", "tests/integration/candidate.py:build", _check_frontend_go)
+        _check("server/datastore/mysql/{android,hosts}.go (identity filter)", "tests/integration/candidate.py:build", _check_mysql_identity)
+        _check("frontend/templates/enroll-ota.html (enrollment JS mount)", "scripts/compose.py:install_enrollment_ui", lambda: comp.install_enrollment_ui(stage, (mf.REPO_ROOT / "custom/dashboard/enrollment.js").read_bytes()))
+        _check("frontend/* (enrollment modal & host DPC cards)", "tests/integration/candidate.py:install_dashboard", lambda: cand.install_dashboard(stage))
+        _check("frontend/* (monitoring columns & vitals)", "tests/integration/candidate.py:install_dpc_monitoring_dashboard", lambda: cand.install_dpc_monitoring_dashboard(stage, mf.REPO_ROOT / "custom/dashboard"))
+        _check("frontend/* (apps, controls, remote & files tabs)", "tests/integration/candidate.py:install_dpc_apps_dashboard", lambda: cand.install_dpc_apps_dashboard(stage, mf.REPO_ROOT / "custom/dashboard"))
+
+        if conflicts:
+            return False, [], "STRICT ANCHOR CONFLICT (no 3-way merge allowed):\n" + "\n".join(conflicts)
 
     return True, [], f"All {len(mf.INTEGRATION_ANCHOR_FILES)} integration anchors matched strictly (1:1 exact match)."
 
@@ -344,6 +360,38 @@ def main(argv: list[str] | None = None) -> int:
                             blockers.append(f"Automatic yarn.lock cache refresh failed for {version}")
                             build_log = y_out
                     effective_dashboard = str(cache_dir)
+
+            if not blockers and not args.fleet_binary and source_path is not None and (source_path / "go.mod").is_file():
+                req_go = ""
+                for line in (source_path / "go.mod").read_text().splitlines()[:12]:
+                    m = re.match(r"^go\s+(\d+\.\d+(?:\.\d+)?)", line.strip())
+                    if m:
+                        req_go = m.group(1)
+                        break
+                ok_gv, gv_out = run_cmd([args.go_bin, "env", "GOVERSION"])
+                cur_go = gv_out.strip().removeprefix("go") if ok_gv else ""
+                def _ver_tuple(v: str) -> tuple[int, ...]:
+                    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+                if req_go and cur_go and _ver_tuple(cur_go) < _ver_tuple(req_go):
+                    blockers.append(
+                        f"Official Fleet {version} requires Go >= {req_go}, but --go is Go {cur_go}. "
+                        f"Install Go {req_go} and pass --go /path/to/go{req_go}/bin/go."
+                    )
+                elif tag != mf.PINNED_FLEET_TAG and args.go_cache:
+                    print(f"==> Warming Go module cache for official Fleet {version} into {args.go_cache}...")
+                    cache_abs = str(Path(args.go_cache).resolve())
+                    dl_env = dict(
+                        os.environ,
+                        HOME=cache_abs,
+                        GOPATH=f"{cache_abs}/go",
+                        GOMODCACHE=f"{cache_abs}/go/pkg/mod",
+                        GOCACHE=f"{cache_abs}/.cache/go-build",
+                        GOTOOLCHAIN="local",
+                    )
+                    dl_ok, dl_out = run_cmd([args.go_bin, "mod", "download"], cwd=source_path, env=dl_env)
+                    if not dl_ok:
+                        blockers.append(f"go mod download failed for {version}")
+                        build_log = dl_out
 
             if not blockers:
                 build_cmd = [
