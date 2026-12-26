@@ -396,6 +396,16 @@ func (s Service) Deleted(ctx context.Context, h contracts.Host) error {
 	if n != 2 {
 		return ErrRecovery
 	}
+	if s.Wake != nil {
+		// Best-effort Wake hint wakes the device immediately (instead of waiting
+		// up to 60s for its next periodic heartbeat) so it observes HTTP 401
+		// host_revoked and clears local enrollment right away.
+		wakeCtx, cancel := context.WithTimeout(ctx, wakeIOTimeout)
+		if reply, werr := s.Wake.gateway(wakeCtx, "/wake/signal", wakeScope(h.UUID, h.Generation)); werr == nil {
+			reply.Close()
+		}
+		cancel()
+	}
 	return nil
 }
 
